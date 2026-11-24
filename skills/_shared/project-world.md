@@ -21,7 +21,7 @@
 - 已有任务沿项目中的 `run_refs` 和原生任务 ID 查询、恢复和下载。响应丢失或等待超时不能触发新的收费生成、训练或导入。
 - 结果通过技术校验后仍是候选。人工批准、World 入库和 Project 选用是不同动作，不能由文件名、哈希或工具成功状态推断。
 
-中央字段与操作以工作区的 [Project / World 操作契约](../../../docs/design/contracts/project-world-v1.md) 和 v2 Schema 为准；本文件不复制 Artifact URL、凭据或存储路径。
+中央字段与操作以工作区的 [Project / World 操作契约](https://github.com/verdantflarehub/verdantflare-design/blob/909c528c44f87b782d93922956fc676c87080221/docs/design/contracts/project-world-v1.md) 和 v2 Schema 为准；本文件不复制 Artifact URL、凭据或存储路径。
 
 ## 3. AI 短剧阶段归档
 
