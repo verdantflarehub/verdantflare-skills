@@ -15,4 +15,10 @@ description: 剪辑与后期专员，负责段落剪辑与换镜。在项目导�
 
 ## 3. 工具与命令
 
-通过宿主取得固定的项目引用，按[专员接单与回交](../_shared/crew-task.md)记录输入、执行轮次和交付。
+通过宿主取得固定的项目引用，按[专员接单与回交](../_shared/crew-task.md)记录输入、执行轮次和交付。面向 iOS 与全平台传播导出或修复 MP4 时，使用包内[iOS 安全封装脚本](scripts/export_ios_mp4.py)（支持单片修复 `fix`、视频配母带 `mux`、24fps 防漂移拼接 `concat`，导出后自动调用[iOS 兼容体检脚本](scripts/check_ios_mp4.py)执行六项强制校验）：
+
+```text
+python -X utf8 scripts/export_ios_mp4.py fix /path/to/broken.mp4 -o /path/to/ios_ready.mp4
+python -X utf8 scripts/export_ios_mp4.py concat --inputs c1.mp4 c2.mp4 --fps 24 -o /path/to/synced.mp4
+python -X utf8 scripts/check_ios_mp4.py /path/to/output.mp4
+```

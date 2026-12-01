@@ -27,8 +27,9 @@ description: 剧组角色设计专员（Crew），负责角色全链路视觉设
 
 ## 3. 工具与命令
 
-出图、视频取姿态与项目归档分别委托[图像技能](../verdantflare-image/SKILL.md)、[视频技能](../verdantflare-video/SKILL.md)、[资产技能](../verdantflare-artifact/SKILL.md)与[项目技能](../verdantflare-project/SKILL.md)。包内[图片取证脚本](scripts/audit_images.py)（Python 3.10+ 与 Pillow）用于对清单实测解码尺寸、SHA-256、编号重复与缺图：
+出图、视频取姿态与项目归档分别委托[图像技能](../verdantflare-image/SKILL.md)、[视频技能](../verdantflare-video/SKILL.md)、[资产技能](../verdantflare-artifact/SKILL.md)与[项目技能](../verdantflare-project/SKILL.md)。包内[图片取证脚本](scripts/audit_images.py)（Python 3.10+ 与 Pillow）用于对清单实测解码尺寸、SHA-256、编号重复与缺图；[27 机位切图放大脚本](scripts/split_27grid.py)用于将 3×9 总表无重绘切出 27 张单图并做 4× 放大：
 
 ```text
+python -X utf8 scripts/split_27grid.py /path/to/sheet.png --out /path/to/out --prefix SN-A
 python -X utf8 scripts/audit_images.py /path/to/manifest.json --output /path/to/audit.json
 ```
