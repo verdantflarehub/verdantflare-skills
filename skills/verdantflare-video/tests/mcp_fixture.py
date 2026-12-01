@@ -2,7 +2,7 @@
 from copy import deepcopy
 
 CREATE_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["project_id", "idempotency_key", "model", "route", "prompt", "references"], "properties": {
-    **{key: {"type": "string"} for key in ("project_id", "idempotency_key", "model", "route", "prompt", "aspect_ratio", "resolution", "mode", "budget_limit", "channel_account_id", "title", "quality_profile")},
+    **{key: {"type": "string"} for key in ("project_id", "idempotency_key", "model", "route", "prompt", "aspect_ratio", "resolution", "upscale", "mode", "budget_limit", "channel_account_id", "title", "quality_profile")},
     "duration_seconds": {"type": "integer", "default": 5, "minimum": 1, "maximum": 30},
     "price_ceiling": {"type": "number", "minimum": 0},
     "references": {"type": "object", "properties": {kind: {"type": "array", "items": {
@@ -10,6 +10,33 @@ CREATE_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["
             "artifact_id": {"type": "string"}, "purpose": {"type": "string"}}}}
         for kind in ("images", "videos", "audios")}},
     "postprocess": {"type": "object"}}}
+
+CHARACTER_SWAP_SCHEMA = {'type': 'object',
+ 'additionalProperties': False,
+ 'required': ['project_id',
+              'idempotency_key',
+              'source_artifact_id',
+              'character_image_artifact_id',
+              'prompt'],
+ 'properties': {'project_id': {'type': 'string'},
+                'idempotency_key': {'type': 'string'},
+                'source_artifact_id': {'type': 'string'},
+                'character_image_artifact_id': {'type': 'string'},
+                'prompt': {'type': 'string',
+                           'minLength': 1,
+                           'maxLength': 16384},
+                'seed': {'type': 'integer',
+                         'minimum': 0,
+                         'maximum': 4294967295,
+                         'default': 7},
+                'seed_mode': {'enum': ['fixed']},
+                'character_lora_version': {'enum': ['v1.5', 'v1']},
+                'turbo_variant': {'enum': ['fl2v_turbo_8step',
+                                           'pika_h3_flex_turbo_8step_hd_ref2va']},
+                'resolution_preset': {'enum': ['768p', '480p']},
+                'lora_strength': {'type': 'number',
+                                  'minimum': 0.5,
+                                  'maximum': 1.2}}}
 
 REGENERATE_2K_SCHEMA = {
     "type": "object",
@@ -41,11 +68,14 @@ def schemas():
         "grid_mode": {"type": "string", "enum": ["budget_1440p", "exact_2x"]},
         "seed": {"type": "integer", "minimum": 0, "maximum": 4294967295},
     })
+    preflight["properties"].update({key: value for key,value in CHARACTER_SWAP_SCHEMA["properties"].items()
+                                     if key != "idempotency_key"})
     preflight["required"] = ["project_id"]
     return {
         "video.create": create,
         "video.generate": deepcopy(create),
         "video.preflight": preflight,
+        "video.character_swap": deepcopy(CHARACTER_SWAP_SCHEMA),
         "video.regenerate_2k": deepcopy(REGENERATE_2K_SCHEMA),
     }
 
