@@ -1,0 +1,388 @@
+{
+  "skills": [
+    {
+      "id": "verdantflare-project",
+      "requires": [
+        "verdantflare-artifact"
+      ],
+      "files": [
+        "SKILL.md",
+        "agents/openai.yaml",
+        "references/00.common.rules.md",
+        "references/01.project-ops.entrypoint.md",
+        "references/02.display-binding.entrypoint.md",
+        "references/common-connection.md",
+        "references/common-crew-task.md",
+        "references/common-project-world.md",
+        "references/common-workspace.md",
+        "scripts/check_video_display.py",
+        "scripts/test_check_video_display.py"
+      ]
+    },
+    {
+      "id": "verdantflare-artifact",
+      "requires": [],
+      "files": [
+        "SKILL.md",
+        "agents/openai.yaml",
+        "references/01.transfer.entrypoint.md",
+        "references/common-connection.md",
+        "references/common-crew-task.md",
+        "references/common-project-world.md",
+        "references/common-workspace.md"
+      ]
+    },
+    {
+      "id": "verdantflare-blender",
+      "requires": [
+        "verdantflare-project"
+      ],
+      "files": [
+        "SKILL.md",
+        "agents/openai.yaml",
+        "references/01.live-edit.entrypoint.md",
+        "references/02.project-save.entrypoint.md",
+        "references/common-connection.md",
+        "references/common-crew-task.md",
+        "references/common-project-world.md",
+        "references/common-workspace.md"
+      ]
+    },
+    {
+      "id": "x-verdantflare-short-drama",
+      "requires": [
+        "verdantflare-blender",
+        "verdantflare-crew-character",
+        "verdantflare-image",
+        "verdantflare-video",
+        "verdantflare-music",
+        "verdantflare-speech",
+        "verdantflare-reference-learning"
+      ],
+      "files": [
+        "SKILL.md",
+        "agents/openai.yaml",
+        "references/01.base-acceptance.md",
+        "references/01.base-category.md",
+        "references/01.base-rules.md",
+        "references/01.base-workflow.md",
+        "references/commercial/guide.md",
+        "references/commercial/workflow.md",
+        "references/common-connection.md",
+        "references/common-crew-task.md",
+        "references/common-project-world.md",
+        "references/common-workspace.md",
+        "references/content-rating-rubric.md",
+        "references/content-rating-step.md",
+        "references/directing/advertising.md",
+        "references/directing/guide.md",
+        "references/directing/plan-contract.md",
+        "references/directing/storyboard.md",
+        "references/local-breakdown/guide.md",
+        "references/local-breakdown/handoff.md",
+        "references/migration.md",
+        "references/performance/action-analysis.md",
+        "references/performance/canonical-restart.md",
+        "references/performance/dialogue.md",
+        "references/performance/guide.md",
+        "references/performance/microexpressions.md",
+        "references/performance/output-evidence.md",
+        "references/performance/performance.md",
+        "references/performance/request-evidence.md",
+        "references/performance/rework-evidence.md",
+        "references/production/asset-bible-template.md",
+        "references/production/blender-whitebox.md",
+        "references/production/character-consistency-package.md",
+        "references/production/execution-gate.md",
+        "references/production/execution-plan-template.md",
+        "references/production/execution-planning.md",
+        "references/production/generation-preparation.schema.json",
+        "references/production/generation-review.md",
+        "references/production/guide.md",
+        "references/production/scene-keyframe-video.md",
+        "references/production/series-workflow-template.md",
+        "references/production/workflow.md",
+        "references/review/guide.md",
+        "references/review/script-review-standard.md",
+        "references/studio-sync.md",
+        "references/writing/delivery-templates.md",
+        "references/writing/guide.md",
+        "references/writing/script-package-standard.md",
+        "scripts/breakdown.py",
+        "scripts/build_identity_comparison.py",
+        "scripts/production_gate.py",
+        "scripts/validate_plan.py",
+        "scripts/validate_preparation.py",
+        "scripts/validate_reference_reuse.py",
+        "scripts/validate_visual_review.py"
+      ]
+    },
+    {
+      "id": "x-verdantflare-screenwriting",
+      "requires": [],
+      "files": [
+        "SKILL.md",
+        "agents/openai.yaml",
+        "references/01.base-acceptance.md",
+        "references/01.base-category.md",
+        "references/01.base-rules.md",
+        "references/01.base-workflow.md",
+        "references/common-connection.md",
+        "references/common-crew-task.md",
+        "references/common-project-world.md",
+        "references/common-workspace.md",
+        "references/type-and-style.md"
+      ]
+    },
+    {
+      "id": "x-verdantflare-directing",
+      "requires": [],
+      "files": [
+        "SKILL.md",
+        "agents/openai.yaml",
+        "references/01.base-acceptance.md",
+        "references/01.base-category.md",
+        "references/01.base-rules.md",
+        "references/01.base-workflow.md",
+        "references/channel-prompts.md",
+        "references/common-connection.md",
+        "references/common-crew-task.md",
+        "references/common-project-world.md",
+        "references/common-workspace.md",
+        "references/long-take.md",
+        "scripts/compile_prompt.py"
+      ]
+    },
+    {
+      "id": "x-verdantflare-video-edit",
+      "requires": [],
+      "files": [
+        "SKILL.md",
+        "agents/openai.yaml",
+        "references/01.base-acceptance.md",
+        "references/01.base-category.md",
+        "references/01.base-rules.md",
+        "references/01.base-workflow.md",
+        "references/common-connection.md",
+        "references/common-crew-task.md",
+        "references/common-project-world.md",
+        "references/common-workspace.md",
+        "references/edit-ranges.md",
+        "references/sound-compositing-promo.md",
+        "scripts/check_edit.py"
+      ]
+    },
+    {
+      "id": "verdantflare-reference-learning",
+      "requires": [
+        "verdantflare-project"
+      ],
+      "files": [
+        "SKILL.md",
+        "agents/openai.yaml",
+        "references/00.common.rules.md",
+        "references/01.media-breakdown.entrypoint.md",
+        "references/02.world-asset.entrypoint.md",
+        "references/03.prompt-adapt.entrypoint.md",
+        "references/common-connection.md",
+        "references/common-crew-task.md",
+        "references/common-project-world.md",
+        "references/common-workspace.md",
+        "references/learning-contracts.generated.json",
+        "scripts/check_learning.py"
+      ]
+    },
+    {
+      "id": "verdantflare-crew-character",
+      "requires": [
+        "verdantflare-image",
+        "verdantflare-video"
+      ],
+      "files": [
+        "SKILL.md",
+        "agents/openai.yaml",
+        "references/00.common.rules.md",
+        "references/01.five-views.entrypoint.md",
+        "references/02.portrait.entrypoint.md",
+        "references/03.character-sheet.entrypoint.md",
+        "references/04.multi-angle-lib.entrypoint.md",
+        "references/05.local-repair.entrypoint.md",
+        "references/common-connection.md",
+        "references/common-crew-task.md",
+        "references/common-project-world.md",
+        "references/common-workspace.md",
+        "scripts/audit_images.py"
+      ]
+    },
+    {
+      "id": "verdantflare-image",
+      "requires": [
+        "verdantflare-project"
+      ],
+      "files": [
+        "SKILL.md",
+        "agents/openai.yaml",
+        "references/00.common.rules.md",
+        "references/01.t2i.entrypoint.md",
+        "references/02.i2i-edit.entrypoint.md",
+        "references/03.inpaint.entrypoint.md",
+        "references/channels.md",
+        "references/common-connection.md",
+        "references/common-crew-task.md",
+        "references/common-project-world.md",
+        "references/common-workspace.md",
+        "references/content-rating-rubric.md",
+        "references/google.md",
+        "references/grok.md",
+        "references/moss-image.md",
+        "references/surface-quality.md",
+        "scripts/image_client.py",
+        "scripts/load_env.py"
+      ]
+    },
+    {
+      "id": "verdantflare-video",
+      "requires": [
+        "verdantflare-project"
+      ],
+      "files": [
+        "SKILL.md",
+        "agents/openai.yaml",
+        "references/00.common.acceptance.md",
+        "references/00.common.rules.md",
+        "references/01.t2v.entrypoint.md",
+        "references/02.i2v.entrypoint.md",
+        "references/03.fl2v.entrypoint.md",
+        "references/04.ref2v.entrypoint.md",
+        "references/api.md",
+        "references/channels.md",
+        "references/common-connection.md",
+        "references/common-crew-task.md",
+        "references/common-project-world.md",
+        "references/common-workspace.md",
+        "references/content-rating-rubric.md",
+        "references/google-flow.md",
+        "references/google.md",
+        "references/grok.md",
+        "references/higgsfield-LICENSE.txt",
+        "references/higgsfield.md",
+        "references/shot-acceptance.md",
+        "scripts/channel_contract.py",
+        "scripts/load_env.py",
+        "scripts/validate_h3_prompt.py",
+        "scripts/video_client.py"
+      ]
+    },
+    {
+      "id": "verdantflare-music",
+      "requires": [
+        "verdantflare-project"
+      ],
+      "files": [
+        "SKILL.md",
+        "agents/openai.yaml",
+        "references/00.common.acceptance.md",
+        "references/00.common.rules.md",
+        "references/00.common.workflow.md",
+        "references/01.song-compose.entrypoint.md",
+        "references/02.cover-score.entrypoint.md",
+        "references/03.duet-ensemble.entrypoint.md",
+        "references/03.duet-ensemble.rules.md",
+        "references/03.duet-ensemble.workflow.md",
+        "references/04.voice-replace.entrypoint.md",
+        "references/05.redraw-master.entrypoint.md",
+        "references/common-connection.md",
+        "references/common-crew-task.md",
+        "references/common-project-world.md",
+        "references/common-workspace.md",
+        "references/content-rating-rubric.md",
+        "references/duet-reference-water-crystal.md",
+        "references/jpop-electronic-production.md",
+        "references/picture-scoring.md",
+        "references/score-plan-checks.md",
+        "references/全局-审核规范.md",
+        "references/歌词-City Pop与Funk-审核规范.md",
+        "references/歌词-R&B-审核规范.md",
+        "references/歌词-华语流行摇滚-审核规范.md",
+        "references/歌词-审核规范.md",
+        "references/歌词-朋克与金属-审核规范.md",
+        "references/歌词-独立流行与Dream Pop-审核规范.md",
+        "references/歌词-现代日系电子流行-审核规范.md",
+        "references/歌词-电影感流行-审核规范.md",
+        "references/歌词-说唱-审核规范.md",
+        "references/编曲-City Pop与Funk-审核规范.md",
+        "references/编曲-R&B-审核规范.md",
+        "references/编曲-乡村音乐-审核规范.md",
+        "references/编曲-华语流行摇滚-审核规范.md",
+        "references/编曲-审核规范.md",
+        "references/编曲-对唱与合唱-审核规范.md",
+        "references/编曲-日式二次元燃系-审核规范.md",
+        "references/编曲-朋克与金属-审核规范.md",
+        "references/编曲-独立流行与Dream Pop-审核规范.md",
+        "references/编曲-现代日系电子流行-审核规范.md",
+        "references/编曲-现代电子-审核规范.md",
+        "references/编曲-电影感流行-审核规范.md",
+        "references/编曲-英式摇滚-审核规范.md",
+        "references/编曲-说唱-审核规范.md",
+        "scripts/analyze_tail.py",
+        "scripts/audit_performance_voice_source.py",
+        "scripts/lift_duet_singer_mask.py",
+        "scripts/load_env.py",
+        "scripts/prepare_duet_replacement_backing.py",
+        "scripts/replace_performance_duet_voice.py",
+        "scripts/replace_singer_in_mix.py",
+        "scripts/validate_duet.py",
+        "scripts/validate_performance_duet.py",
+        "scripts/validate_score_plan.py"
+      ]
+    },
+    {
+      "id": "verdantflare-speech",
+      "requires": [
+        "verdantflare-project"
+      ],
+      "files": [
+        "SKILL.md",
+        "agents/openai.yaml",
+        "references/00.common.rules.md",
+        "references/01.dialogue-narration.entrypoint.md",
+        "references/02.voice-design.entrypoint.md",
+        "references/common-connection.md",
+        "references/common-crew-task.md",
+        "references/common-project-world.md",
+        "references/common-workspace.md",
+        "references/content-rating-rubric.md",
+        "scripts/morph_voice_reference.py",
+        "scripts/prepare_voice_profile.py"
+      ]
+    },
+    {
+      "id": "verdantflare-director-mv",
+      "requires": [
+        "verdantflare-crew-character",
+        "verdantflare-image",
+        "verdantflare-video",
+        "verdantflare-music"
+      ],
+      "files": [
+        "SKILL.md",
+        "agents/openai.yaml",
+        "references/00.common.acceptance.md",
+        "references/00.common.rules.md",
+        "references/01.mv-30s.entrypoint.md",
+        "references/02.mv-tv-pool.entrypoint.md",
+        "references/03.performance.entrypoint.md",
+        "references/04.dance.entrypoint.md",
+        "references/05.narrative.entrypoint.md",
+        "references/06.mixed.entrypoint.md",
+        "references/common-connection.md",
+        "references/common-crew-task.md",
+        "references/common-project-world.md",
+        "references/common-workspace.md",
+        "references/content-rating-rubric.md",
+        "references/schemas.md",
+        "scripts/load_env.py"
+      ]
+    }
+  ]
+}

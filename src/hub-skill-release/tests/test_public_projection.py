@@ -1,0 +1,44 @@
+import importlib.util
+from pathlib import Path
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import public_projection as p
+
+
+class PublicProjectionTests(unittest.TestCase):
+    def test_shared_reference_is_local_and_preserves_anchor(self):
+        data = b'[connect](../../ENVIRONMENT.md#auth)'
+        out = p.document('verdantflare-image', 'references/use.md', data)
+        self.assertEqual(out, b'[connect](common-connection.md#auth)')
+
+    def test_shared_resources_keep_references_valid(self):
+        raw = b'[project](project-world.md)'
+        self.assertEqual(p.document('verdantflare-image', 'references/common-crew-task.md', raw),
+                         b'[project](common-project-world.md)')
+
+    def test_missing_and_escaped_references_reject(self):
+        for target in ('../not-published/SKILL.md', '../../outside.md', '%2e%2e/escape.md'):
+            with self.subTest(target=target), self.assertRaisesRegex(ValueError, 'missing published'):
+                p.verify_links({'skill/SKILL.md': ('[read](' + target + ')').encode()})
+
+    def test_utf8_reference_and_optional_external_navigation(self):
+        payload = {'skill/SKILL.md': '[审阅](references/审核.md)\n[docs](https://example.org)'.encode(),
+                   'skill/references/审核.md': b'# Review'}
+        p.verify_links(payload)
+
+    def test_examples_are_not_file_dependencies(self):
+        p.verify_links({'skill/SKILL.md': b'```md\n[example](not-a-file)\n```\n`[sample](placeholder)`\n[external](<https://example.org/a_(b)>)'})
+
+    def test_admin_section_is_removed_not_runtime_exported(self):
+        raw = '# Vendor\n\n## 3. 管理员私有 CLI\n\nsecret-export-command\n\n## 4. 验证边界\n\nUnverified\n'.encode()
+        result = p.document('verdantflare-video', 'references/higgsfield.md', raw).decode()
+        self.assertNotIn('secret-export-command', result)
+        self.assertIn('Unverified', result)
+        with self.assertRaisesRegex(ValueError, 'review projection'):
+            p.document('verdantflare-video', 'references/higgsfield.md', b'# Changed')
+
+
+if __name__ == '__main__':
+    unittest.main()

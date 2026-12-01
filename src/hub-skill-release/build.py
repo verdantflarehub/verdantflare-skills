@@ -11,6 +11,8 @@ import stat
 import subprocess
 import zipfile
 
+import public_projection
+
 SCHEMA = 'vf.skills.handoff/v3'
 ID = re.compile(r'[a-z0-9][a-z0-9-]{1,62}')
 RELEASE = re.compile(r'[a-z0-9][a-z0-9.-]{0,63}')
@@ -41,7 +43,7 @@ def safe_path(name):
     require(isinstance(name, str) and bool(name) and '\\' not in name,
             'invalid relative path')
     parts = name.split('/')
-    require(all(re.fullmatch(r'[A-Za-z0-9_.-]+', p) and p not in ('.', '..')
+    require(all(re.fullmatch(r'[\w.& -]+', p) and p.strip() == p and p not in ('.', '..')
                 for p in parts), 'unsafe relative path')
     return PurePosixPath(name)
 
@@ -132,10 +134,22 @@ def build(root, recipe_name, release_id, *, allow_dirty=False):
 
     recipe = json.loads(source(recipe_name))
     skills = validate_recipe(recipe)
-    files, packages = {}, []
+    files, packages, all_payloads = {}, [], {}
+    public = recipe_name == 'src/hub-skill-release/recipes/public.json'
+    if public:
+        source('src/hub-skill-release/public_projection.py')
+        source(public_projection.VIDEO_PROJECTOR)
     for sid, item in sorted(skills.items()):
-        payload = {sid + '/' + name: source('skills/' + sid + '/' + name)
-                   for name in item['files']}
+        payload = {}
+        for name in item['files']:
+            key = public_projection.source_path(sid, name) if public else 'skills/' + sid + '/' + name
+            raw = source(key)
+            if public and name.endswith('.md'):
+                raw = public_projection.document(sid, name, raw)
+            elif public and (sid, name) == ('verdantflare-video', 'scripts/video_client.py'):
+                raw = public_projection.video_client(root, raw)
+            payload[sid + '/' + name] = raw
+        all_payloads.update(payload)
         require(payload[sid + '/SKILL.md'].strip(), 'empty SKILL.md')
         package = zip_bytes(payload)
         manifest = encoded({'skill_id': sid, 'files': [
@@ -147,6 +161,8 @@ def build(root, recipe_name, release_id, *, allow_dirty=False):
                          'status': 'assembled', 'blockers': [], 'artifact': {
                              'path': archive_path, **record(package), 'file_manifest': manifest_path,
                              'file_manifest_sha256': sha(manifest)}})
+    if public:
+        public_projection.verify_links(all_payloads)
     guides = {}
     selected = '\n'.join('- `' + sid + '`' for sid in sorted(skills))
     for name in ('Install.md', 'USER-SKILLS.md'):

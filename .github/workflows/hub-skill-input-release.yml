@@ -36,6 +36,6 @@ jobs:
           fi
           gh api "repos/$GITHUB_REPOSITORY/releases?per_page=1" >/dev/null
           archive="$RUNNER_TEMP/$tag.zip"
-          python3 -B src/hub-skill-release/build.py --source "$GITHUB_WORKSPACE" --release "$RELEASE_ID" --output "$archive"
+          python3 -B src/hub-skill-release/build.py --source "$GITHUB_WORKSPACE" --recipe src/hub-skill-release/recipes/public.json --release "$RELEASE_ID" --output "$archive"
           test -z "$(git status --porcelain)"
-          gh release create "$tag" "$archive" --target "$GITHUB_SHA" --title "$tag" --notes 'Selected Artifact skill release input; unsigned integration candidate. Desktop installation and business execution are not certified.'
+          gh release create "$tag" "$archive" --target "$GITHUB_SHA" --title "$tag" --notes 'Complete public VF skill snapshot with same-release guides and source-locked public projections; unsigned integration candidate. Desktop installation and business execution are not certified.'

@@ -1,0 +1,4 @@
+interface:
+  display_name: "影视导演与分镜"
+  short_description: "为已有文本设计逐场分镜、立体机位预演、群戏调度、光影和表演，制作可供人审及实际生成使用的拍摄依据。"
+  default_prompt: "使用 $x-verdantflare-directing 完成当前委托，按作品类型交付可核验的影视导演与分镜成果。"

@@ -13,22 +13,20 @@ ROOTS = (
     'load_mcp_config', 'check_mcp_tools', 'import_mcp_artifact', 'generate_mcp',
     'regenerate_2k_mcp', 'resume_mcp', 'mcp_status', 'mcp_result',
     'download_mcp_result', 'MCPToolError', 'ClientError', 'redact_message',
-    'make_parser', 'STUDIO_VIDEO_CLIENT_CONTRACT',
+    'make_parser', 'STUDIO_VIDEO_CLIENT_CONTRACT', 'character_swap_mcp',
 )
 ALLOWED_IMPORTS = {
     'argparse', 'base64', 'datetime', 'decimal', 'hashlib', 'ipaddress', 'json',
     'math', 'os', 'pathlib', 're', 'shutil', 'subprocess', 'tempfile', 'time',
+    'email.utils', 'hmac', 'random', 'signal', 'socket', 'threading', 'uuid',
     'typing', 'urllib.error', 'urllib.parse', 'urllib.request', 'dataclasses',
     'channel_contract', 'load_env',
 }
-H3_CHANGES = (
-    ('quality_profile not in {"fasth3-nvfp4", "du-0"}',
-     'quality_profile not in {"fasth3-nvfp4"}'),
-    ('--quality-profile supports fasth3-nvfp4 or du-0 on route=h3-singularity only',
-     '--quality-profile supports fasth3-nvfp4 on route=h3-singularity only'),
-    ('choices=["fasth3-nvfp4", "du-0"]', 'choices=["fasth3-nvfp4"]'),
-    ('H3-Sing quality profile (fasth3-nvfp4 8-NFE default or du-0 4-NFE fallback)',
-     'H3-Sing quality profile (fasth3-nvfp4 8-NFE)'),
+H3_SOURCE = (
+    'expected_profile = {"h3-fasth3": "fasth3-nvfp4", "h3-singularity": "du-0"}.get(route)',
+    'if expected_profile is None or quality_profile != expected_profile:',
+    'choices=["fasth3-nvfp4", "du-0"]',
+    'Route-matched quality profile (fasth3-nvfp4 for h3-fasth3; du-0 for h3-singularity cold standby)',
 )
 ENTRY = '''
 def main():
@@ -43,6 +41,8 @@ def main():
             value = generate_mcp(config, args)
         elif args.command == "regenerate-2k":
             value = regenerate_2k_mcp(config, args)
+        elif args.command == "character-swap":
+            value = character_swap_mcp(config, args)
         elif args.command == "status":
             value = mcp_status(config, args.video_task_id)
         elif args.command == "result":
@@ -71,10 +71,9 @@ def project(source: bytes, expected_sha256: str):
     if not re.fullmatch('[0-9a-f]{64}', expected_sha256) or digest != expected_sha256:
         raise ValueError('SOURCE_LOCK_MISMATCH')
     text = source.decode('utf-8')
-    for old, new in H3_CHANGES:
-        if text.count(old) != 1:
+    for expected in H3_SOURCE:
+        if text.count(expected) != 1:
             raise ValueError('H3_SOURCE_SHAPE_CHANGED')
-        text = text.replace(old, new)
     tree = ast.parse(text)
     definitions, imports = {}, []
     for node in tree.body:
@@ -147,7 +146,8 @@ def project(source: bytes, expected_sha256: str):
     record = {'source_sha256': digest, 'output_sha256': hashlib.sha256(output).hexdigest(),
               'python_version': platform.python_version(), 'python_implementation': platform.python_implementation(),
               'selected_definitions': sorted(selected), 'imports': sorted(import_names),
-              'removed_legacy_parser_statements': removed, 'h3_public_profiles': ['fasth3-nvfp4'],
+              'removed_legacy_parser_statements': removed,
+              'h3_public_profiles': {'h3-fasth3': 'fasth3-nvfp4', 'h3-singularity': 'du-0'},
               'scope': 'offline source projection; not installed, packaged or desktop-accepted'}
     return output, record
 

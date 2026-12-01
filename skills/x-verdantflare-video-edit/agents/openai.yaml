@@ -1,0 +1,4 @@
+interface:
+  display_name: "影视与创意视频剪辑"
+  short_description: "剪辑已有短剧、创意视频、MV、广告、预告或纪实素材，处理素材选段、动作接点、声音、局部合成与可重建的时间线交付。"
+  default_prompt: "使用 $x-verdantflare-video-edit 完成当前委托，按作品类型交付可核验的影视与创意视频剪辑成果。"
