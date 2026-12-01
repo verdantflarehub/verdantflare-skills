@@ -66,6 +66,26 @@ if __name__ == "__main__":
 '''
 
 
+class PortableStrings(ast.NodeTransformer):
+    """Avoid Python 3.12 unparse emitting PEP 701-only f-string quotes."""
+
+    def visit_JoinedStr(self, node):
+        parts = []
+        for value in node.values:
+            if isinstance(value, ast.Constant):
+                parts.append(value)
+                continue
+            expression = self.visit(value.value)
+            if value.conversion != -1:
+                conversion = {ord('s'): 'str', ord('r'): 'repr', ord('a'): 'ascii'}[value.conversion]
+                expression = ast.Call(func=ast.Name(id=conversion, ctx=ast.Load()), args=[expression], keywords=[])
+            spec = self.visit(value.format_spec) if value.format_spec is not None else ast.Constant(value='')
+            parts.append(ast.Call(func=ast.Name(id='format', ctx=ast.Load()), args=[expression, spec], keywords=[]))
+        return ast.copy_location(ast.Call(
+            func=ast.Attribute(value=ast.Constant(value=''), attr='join', ctx=ast.Load()),
+            args=[ast.List(elts=parts, ctx=ast.Load())], keywords=[]), node)
+
+
 def project(source: bytes, expected_sha256: str):
     digest = hashlib.sha256(source).hexdigest()
     if not re.fullmatch('[0-9a-f]{64}', expected_sha256) or digest != expected_sha256:
@@ -141,7 +161,8 @@ def project(source: bytes, expected_sha256: str):
     body += projected_imports
     body += sorted({id(definitions[n]): definitions[n] for n in selected}.values(), key=lambda n: n.lineno)
     body += ast.parse(ENTRY).body
-    output = (ast.unparse(ast.Module(body=body, type_ignores=[])) + '\n').encode('utf-8')
+    module = PortableStrings().visit(ast.Module(body=body, type_ignores=[]))
+    output = (ast.unparse(ast.fix_missing_locations(module)) + '\n').encode('utf-8')
     compile(output, '<video-mcp-projection>', 'exec')  # Syntax only, never exec.
     record = {'source_sha256': digest, 'output_sha256': hashlib.sha256(output).hexdigest(),
               'python_version': platform.python_version(), 'python_implementation': platform.python_implementation(),
