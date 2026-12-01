@@ -25,6 +25,8 @@ description: 通过 VerdantFlare Image MCP 执行文生图（T2I）、图生图/
 
 跨能力公共契约、模型/渠道自动路由与 K09 分级见 [00.common.rules](references/00.common.rules.md) 及渠道附录 [channels](references/channels.md)（由各能力入口引用）。
 
+写实画面出现假纹理、过锐或质感返修需求时，按[表面质感控制](references/surface-quality.md)核对原图与既有对照结论；不将未经验证的去纹理写法作为默认后缀。
+
 ## 3. 工具与命令
 
 主客户端为 [image_client.py](scripts/image_client.py)（支持 Studio `/mcp` JSON-RPC 网关与受控下载校验），环境加载脚本为 [load_env.py](scripts/load_env.py)。完整参数与恢复流程见 [02.i2i-edit.entrypoint.md](references/02.i2i-edit.entrypoint.md)。

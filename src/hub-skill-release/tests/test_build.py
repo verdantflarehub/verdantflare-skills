@@ -3,11 +3,13 @@ import io
 import json
 from pathlib import Path
 import tempfile
+import sys
 import unittest
 from unittest.mock import patch
 import zipfile
 
 MODULE = Path(__file__).resolve().parents[1] / 'build.py'
+sys.path.insert(0, str(MODULE.parent))
 spec = importlib.util.spec_from_file_location('hub_skill_build', MODULE)
 b = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(b)
@@ -119,6 +121,14 @@ class BuildTests(unittest.TestCase):
                                                      {'commit': 'd'*40, 'dirty': False}]), \
                 self.assertRaisesRegex(ValueError, 'source changed'):
             b.build(self.root, 'recipe.json', '0.1.0')
+
+    def test_utf8_names_do_not_relax_traversal_rejection(self):
+        b.safe_path('references/歌词-R&B-审核规范.md')
+        b.safe_path('references/编曲-City Pop-审核规范.md')
+        for name in ('../private', 'references/../private', '/absolute', 'ref\\private',
+                     'references/.. /private', 'references/a\nsecret', 'references/／private'):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                b.safe_path(name)
 
 
 if __name__ == '__main__':

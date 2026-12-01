@@ -1,0 +1,4 @@
+interface:
+  display_name: "影视编剧"
+  short_description: "为剧情片、短剧、MV、广告与纪实视频编写逐场剧本、人物小传、对白和声音动机，交接给导演与剪辑。适用于独立编剧及改稿"
+  default_prompt: "使用 $x-verdantflare-screenwriting 完成当前委托，按作品类型交付可核验的影视编剧成果。"
