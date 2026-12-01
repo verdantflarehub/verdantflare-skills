@@ -1,0 +1,194 @@
+#!/usr/bin/env python3
+"""Compile shot intent against actual request references. No generation or network calls."""
+import copy
+from decimal import Decimal, InvalidOperation
+import re
+
+GROUPS = (("image", "images", "Image"), ("video", "videos", "Video"), ("audio", "audios", "Audio"))
+
+
+def h3_tag(kind, native, position, slot, mapping, used_tags):
+    mapped = [row for row in mapping if row.get("artifact_id") == slot["artifact_id"]]
+    tags = [row["tag"] for row in mapped]
+    # A video may also supply its embedded audio, numbered by the service.
+    media_type = "Picture" if kind == "image" else native
+    primary = f"<{media_type} {position}>"
+    if kind == "audio":
+        primary_ok = len(tags) == 1 and bool(re.fullmatch(r"<Audio [1-9][0-9]*>", tags[0]))
+    elif kind == "video":
+        primary_ok = primary in tags and all(t == primary or re.fullmatch(r"<Audio [1-9][0-9]*>", t) for t in tags)
+    else:
+        primary_ok = tags == [primary]
+    if not primary_ok or len(set(tags)) != len(tags) or used_tags.intersection(tags):
+        raise ValueError(f"{kind} {position}: preflight tag does not match this reference")
+    if any(row.get("purpose", slot["purpose"]) != slot["purpose"] for row in mapped):
+        raise ValueError(f"{kind} {position}: preflight purpose changed")
+    used_tags.update(tags)
+    return " / ".join(tags)
+
+
+def director_notes(entry):
+    direction = entry.get("direction")
+    if not isinstance(direction, dict):
+        raise ValueError("signed shot direction required")
+    notes = []
+    for label, key in (("镜头目的", "purpose"), ("机位／运镜", "camera"),
+                       ("表演与对手反应", "performance"), ("声音与剪点", "edit")):
+        value = direction.get(key)
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError("missing signed shot direction: " + key)
+        notes.append(label + "　" + value)
+    events = direction.get("events")
+    if not isinstance(events, list):
+        raise ValueError("signed ordered shot events required")
+    seen = set()
+    for event in events:
+        if not isinstance(event, dict) or not all(isinstance(event.get(k), str) and event[k].strip()
+                                                   for k in ("id", "description")) or event["id"] in seen:
+            raise ValueError("invalid or repeated signed shot event")
+        seen.add(event["id"])
+        notes.append("本镜节拍　" + event["description"])
+    return notes
+
+
+def reference_purpose(label, character, visible, offscreen, note, opening):
+    """Derive the channel slot text and prompt label from this shot's direction."""
+    if opening:
+        return "first_frame", "写实开场帧"
+    if character in visible:
+        label += "（本镜画内）"
+    elif character in offscreen:
+        label += "（本镜画外）"
+    purpose = " ".join(filter(None, (label, note.strip())))
+    return purpose, label
+
+
+def compile_request(shot, template, preflight, imports, scene_index):
+    """Compile a new request from a reviewed scene and the channel's actual imported inputs."""
+    envelope = copy.deepcopy(template)
+    request = envelope.get("arguments", envelope)
+    route = (request["route"], request["model"])
+    h3 = route == ("h3-fasth3", "minimax-h3-ref2va")
+    if not h3 and route != ("fal", "bytedance-seedance-2.0-reference-to-video"):
+        raise ValueError("no verified prompt dialect for selected route/model")
+    if h3 and request.get("quality_profile") != "fasth3-nvfp4":
+        raise ValueError("local production requires the FastH3 Omni NVFP4 profile")
+    if not h3 and ("image_guidance" in request or "quality_profile" in request
+                   or request.get("mode", "reference_to_video") != "reference_to_video"):
+        raise ValueError("Seedance reference-to-video requires its own request parameters")
+    if not h3:
+        try:
+            budget = Decimal(str(request.get("budget_limit")))
+        except InvalidOperation:
+            budget = Decimal("NaN")
+        if not budget.is_finite() or budget <= 0:
+            raise ValueError("selected fal channel requires its authorized positive budget")
+    if scene_index.get("version") != 3 or scene_index["book_sha256"] != shot["book_sha256"]:
+        raise ValueError("director scene index v3 with matching review book required")
+    if shot["id"] in scene_index.get("blocked_shots", {}):
+        raise ValueError("shot inputs incomplete: " + ", ".join(scene_index["blocked_shots"][shot["id"]]))
+    entry = scene_index["shots"][shot["id"]]
+    direction = director_notes(entry)
+    expected = entry["references"]
+    camera = entry["camera"]
+    purpose_by_key = {}
+    for key, item in expected.items():
+        role = item["role"]
+        if role in {"camera_frame", "lighting"}:
+            if item.get("camera_id") != camera or item.get("space_sha256") != entry["space_sha256"]:
+                raise ValueError("camera or space revision changed: " + key)
+            if role == "lighting":
+                purpose_by_key[key] = f"机位 {camera} 的照明预览，参照主光来向、阴影与人物受光"
+            else:
+                purpose_by_key[key] = f"机位 {camera} 的空间画框，参照方位、透视与遮挡"
+        elif role == "prop":
+            purpose_by_key[key] = f"当场道具 {key} 的形态与状态"
+        else:
+            roles = {"identity": "面部身份", "wardrobe": "当场服装与妆造",
+                     "body_board": "全身造型三视图（正面、侧面、背面）。各格展示同一角色的不同观察角度，按本镜画内名单安排人物，按本镜机位和分镜构图", "body_view": "当场造型的全身方位 " + item.get("angle", "")}
+            purpose_by_key[key] = item["character_id"] + "的" + roles[role]
+    if expected.get(entry.get("lighting_preview"), {}).get("role") != "lighting":
+        raise ValueError("matching lighting preview required")
+    if not entry["camera_frames"] or any(expected.get(k, {}).get("role") != "camera_frame"
+                                         for k in entry["camera_frames"]):
+        raise ValueError("matching camera frames required")
+    visible, offscreen = set(entry["actors"]), set(entry["offscreen_cast"])
+    if visible & offscreen or visible | offscreen != set(entry["narrative_cast"]):
+        raise ValueError("narrative cast differs from signed shot roster")
+    intents = []
+    for person, bio in entry["narrative_cast"].items():
+        if not (re.fullmatch(r"[a-f0-9]{64}", bio.get("biography_sha256", "")) and
+                bio.get("revision", "").strip() and bio.get("scene_intent", "").strip()):
+            raise ValueError("biography or scene intention missing: " + person)
+        where = "画内" if person in visible else "仅画外参与"
+        intents.append(f"{person}（{where}）　{bio['scene_intent']}")
+    rows = {row["artifact_id"]: row for row in imports}
+    if len(rows) != len(imports) or len({row["key"] for row in imports}) != len(imports):
+        raise ValueError("ambiguous import records")
+    definitions, retentions = [], []
+    mapping = preflight.get("reference_mapping", [])
+    used_tags = set()
+    used_keys = set()
+    first = shot.get("first_frame_sha256")
+    guidance = request.get("image_guidance", "reference")
+    if guidance not in {"first_frame", "reference"} or bool(first) != (h3 and guidance == "first_frame"):
+        raise ValueError("requested first frame and route guidance differ")
+    if first and (request["references"].get("videos") or not request["references"].get("images")):
+        raise ValueError("first-frame mode needs an opening image and no video input")
+    notes = shot.get("reference_notes", {})
+    if not isinstance(notes, dict) or any(not isinstance(v, str) for v in notes.values()):
+        raise ValueError("reference_notes must map input keys to text")
+    for kind, plural, native in GROUPS:
+        for i, slot in enumerate(request["references"].get(plural, [])):
+            row = rows[slot["artifact_id"]]
+            key = row["key"]
+            if key in used_keys:
+                raise ValueError("duplicate reference input: " + key)
+            used_keys.add(key)
+            retention = notes.get(key, "").strip()
+            if key in expected:
+                if kind != "image" or expected[key]["sha256"] != row["sha256"]:
+                    raise ValueError("reviewed asset or image slot changed: " + key)
+                retention = " ".join(filter(None, (purpose_by_key[key], retention)))
+            is_opening = bool(first) and kind == "image" and i == 0
+            if is_opening:
+                if row["sha256"] != first or key in expected:
+                    raise ValueError("slot zero requires the reviewed photographic opening frame")
+                retention = "写实开场帧，第零帧以此构图与人物姿态起步。" + retention
+            elif slot["purpose"] in {"first_frame", "last_frame"}:
+                raise ValueError("soft reference cannot claim a first or last frame")
+            else:
+                if not retention.strip():
+                    raise ValueError("missing reference intent: " + key)
+                retention = "参考用途　" + retention
+            if not re.fullmatch(r"[a-f0-9]{64}", row["sha256"]) or not slot["purpose"].strip():
+                raise ValueError("missing import digest or purpose: " + key)
+            position = i + 1
+            tag = (h3_tag(kind, native, position, slot, mapping, used_tags)
+                   if h3 else f"@{native}{position}")
+            slot["purpose"], definition = reference_purpose(
+                purpose_by_key.get(key, native + " reference"), expected.get(key, {}).get("character_id"),
+                visible, offscreen, notes.get(key, ""), is_opening)
+            definitions.append(f"{tag} {definition}")
+            retentions.append(f"{tag} {retention}")
+    missing_notes = notes.keys() - used_keys
+    if missing_notes:
+        raise ValueError("reference notes have no input slot: " + ", ".join(sorted(missing_notes)))
+    if not expected.keys() <= used_keys:
+        raise ValueError("missing scene inputs: " + ", ".join(sorted(expected.keys() - used_keys)))
+    used_ids = {record["artifact_id"] for record in imports if record["key"] in used_keys}
+    if h3 and {item["artifact_id"] for item in mapping} != used_ids:
+        raise ValueError("preflight and request reference identities differ")
+    if not isinstance(shot["beats"], list) or not shot["beats"]:
+        raise ValueError("ordered shot beats required")
+    detail = "\n".join(direction + intents + shot["beats"] + shot.get("styles", []))
+    sections = [("subject_definitions", "\n".join(definitions)), ("summary", shot["summary"]),
+                ("retention_analysis", "\n".join(retentions)), ("detailed_description", detail),
+                ("overall_soundscape", shot["sound"]), ("non_diegetic_music", shot["music"])]
+    if not all(isinstance(value, str) and value.strip() for _, value in sections):
+        raise ValueError("incomplete shot intent")
+    if h3:
+        request["prompt"] = "\n".join(f"{key}:\n{value}" for key, value in sections)
+    else:
+        request["prompt"] = "\n".join([shot["summary"], *definitions, *retentions, detail, shot["sound"], shot["music"]])
+    return envelope

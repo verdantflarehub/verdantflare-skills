@@ -17,4 +17,6 @@ description: 为主镜、反打与插入镜安排轴线、机位、景别和焦�
 
 ## 3. 工具与命令
 
-采用现有平面图、白模或获准的片场资产生成候选视图。已有三维场景可委托 verdantflare-blender 提供按同一锚点导出的机位预览。 项目数据通过宿主已有的 verdantflare-project 能力登记。
+采用现有平面图、白模或获准的片场资产生成候选视图。已有三维场景可委托 verdantflare-blender 提供按同一锚点导出的机位预览。
+
+通过宿主的 verdantflare-project 能力登记项目数据，按[专员接单与回交](../_shared/crew-task.md)领取委托、报告进展和恢复待审任务。

@@ -37,3 +37,5 @@ python scripts/video_client.py generate --project-id <project_id> --idempotency-
 python scripts/video_client.py result <task_id> --output <out.mp4>
 python scripts/validate_h3_prompt.py request.json preflight.json
 ```
+
+接到执行导演逐镜索引时，通过 `scripts/video_client.py compile-shot` 读取已签收的第三版索引、逐镜行动、实际有序输入与导入记录，按所选渠道编译并冻结本镜请求。参数与参考用途见[逐镜编译](references/prompting.md#导演逐镜索引编译)。

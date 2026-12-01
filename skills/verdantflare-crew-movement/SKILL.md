@@ -17,4 +17,6 @@ description: 把演员动作、固定机位和剪辑出口转成运镜路径，�
 
 ## 3. 工具与命令
 
-可通过 verdantflare-blender 在受托场景试走路径，或在已有片场工具中按锚点预演。用正常速度和相邻剪辑复看路径。 项目数据通过宿主已有的 verdantflare-project 能力登记。
+可通过 verdantflare-blender 在受托场景试走路径，或在已有片场工具中按锚点预演。用正常速度和相邻剪辑复看路径。
+
+通过宿主的 verdantflare-project 能力登记项目数据，按[专员接单与回交](../_shared/crew-task.md)领取委托、报告进展和恢复待审任务。

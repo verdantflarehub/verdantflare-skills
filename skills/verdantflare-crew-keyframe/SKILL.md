@@ -16,3 +16,5 @@ description: 正式关键帧设计专员，负责首尾帧与输入用途。在�
 ## 3. 工具与命令
 
 通过宿主取得固定的项目引用，按[专员接单与回交](../_shared/crew-task.md)记录输入、执行轮次和交付。
+
+单集短剧正式制作用[逐镜投送检查](../verdantflare-crew-shot/scripts/production_gate.py)执行 `check`、`submit-image` 和原任务恢复，操作见本岗位第 2 节的能力入口。
