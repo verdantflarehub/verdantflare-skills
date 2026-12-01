@@ -9,6 +9,14 @@ from unittest.mock import patch
 import zipfile
 
 MODULE = Path(__file__).resolve().parents[1] / 'build.py'
+REPOSITORY = MODULE.parents[2]
+# Stand-in for the repository linter: fails a skill that carries a LINT_FAIL marker.
+FAKE_LINTER = '''import pathlib, sys
+assert sys.argv[1] == 'lint' and sys.argv[3:] == ['--style', 'numbered'], sys.argv
+if (pathlib.Path(sys.argv[2]) / 'LINT_FAIL').exists():
+    print('FAIL: 1 errors'); sys.exit(1)
+print('PASS')
+'''
 sys.path.insert(0, str(MODULE.parent))
 spec = importlib.util.spec_from_file_location('hub_skill_build', MODULE)
 b = importlib.util.module_from_spec(spec)
@@ -27,6 +35,7 @@ class BuildTests(unittest.TestCase):
             'skills/verdantflare-artifact/SKILL.md': '# Artifact\n',
             'skills/verdantflare-artifact/references/use.md': 'Reference\n',
             'src/hub-skill-release/build.py': MODULE.read_text(),
+            b.LINTER: FAKE_LINTER,
             'src/hub-skill-release/guides/Install.md': '# Install {{release_id}}\n\n{{skills}}\n',
             'src/hub-skill-release/guides/USER-SKILLS.md': '# Skills {{release_id}}\n\n{{skills}}\n',
         }
@@ -129,6 +138,35 @@ class BuildTests(unittest.TestCase):
                      'references/.. /private', 'references/a\nsecret', 'references/／private'):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 b.safe_path(name)
+
+    def test_lint_failure_blocks_release(self):
+        (self.root / 'skills/verdantflare-artifact/LINT_FAIL').write_text('')
+        with self.assertRaisesRegex(ValueError, r'skill lint failed:\nverdantflare-artifact:\nFAIL'):
+            self.build()
+
+    def test_linter_is_source_locked(self):
+        with zipfile.ZipFile(io.BytesIO(self.build())) as archive:
+            lock = json.loads(archive.read('candidate/source-lock.json'))
+        self.assertEqual(lock['files'][b.LINTER], b.record(FAKE_LINTER.encode()))
+
+    def test_missing_linter_blocks_release(self):
+        (self.root / b.LINTER).unlink()
+        with self.assertRaises((ValueError, FileNotFoundError)):
+            self.build()
+
+
+class RepositoryLintTests(unittest.TestCase):
+    """Every skill the shipped recipes select must already pass the real repository lint."""
+
+    def test_recipe_skills_pass_repository_lint(self):
+        try:
+            import markdown_it, yaml  # noqa: F401  (the linter's own dependencies)
+        except ImportError:
+            self.skipTest('linter dependencies not installed')
+        for recipe in sorted((MODULE.parent / 'recipes').glob('*.json')):
+            skills = b.validate_recipe(json.loads(recipe.read_text()))
+            with self.subTest(recipe=recipe.name):
+                b.lint_skills(REPOSITORY, skills)
 
 
 if __name__ == '__main__':

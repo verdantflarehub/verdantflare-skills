@@ -9,6 +9,7 @@ from pathlib import Path, PurePosixPath
 import re
 import stat
 import subprocess
+import sys
 import zipfile
 
 import public_projection
@@ -20,6 +21,9 @@ MAX_FILE = 4 * 1024 * 1024
 MAX_ARCHIVE = 32 * 1024 * 1024
 MAX_ENTRIES = 512
 MAX_EXPANDED = 64 * 1024 * 1024
+# Repository skill-structure gate (verdantflare-meta-skill); its dependencies must be installed.
+LINTER = 'skills/verdantflare-meta-skill/scripts/lint_skill.py'
+LINT_TIMEOUT = 120
 
 
 def require(condition, message):
@@ -112,6 +116,19 @@ def validate_recipe(recipe):
     return skills
 
 
+def lint_skills(root, skill_ids):
+    """Reject the whole release unless every selected source skill passes the repository lint."""
+    failures = []
+    for sid in sorted(skill_ids):
+        result = subprocess.run(
+            [sys.executable, '-I', '-B', '-X', 'utf8', str(root / LINTER), 'lint',
+             str(root / 'skills' / sid), '--style', 'numbered'],
+            capture_output=True, text=True, timeout=LINT_TIMEOUT)
+        if result.returncode:
+            failures.append(sid + ':\n' + (result.stdout + result.stderr).strip())
+    require(not failures, 'skill lint failed:\n' + '\n'.join(failures))
+
+
 def git_state(root):
     def git(*args):
         return subprocess.check_output(['git', '-C', str(root), *args], text=True).strip()
@@ -134,6 +151,9 @@ def build(root, recipe_name, release_id, *, allow_dirty=False):
 
     recipe = json.loads(source(recipe_name))
     skills = validate_recipe(recipe)
+    # Trusted source is not the same as conforming content: lint before anything is packaged.
+    source(LINTER)
+    lint_skills(root, skills)
     files, packages, all_payloads = {}, [], {}
     public = recipe_name == 'src/hub-skill-release/recipes/public.json'
     if public:

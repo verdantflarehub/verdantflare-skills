@@ -7,13 +7,20 @@ metadata:
 
 # 影视编剧
 
+## 1. 适用范围
+
 交付故事方向、完整场次、对白与反应，并说明每场结束后发生了什么变化。
+
+已有项目沿用固定版本与同一份项目审核 Markdown，逐轮登记真实决定及其适用范围。需要跨专业制作时将产物和引用交回 `x-verdantflare-short-drama`。
+
+## 2. 按任务读取
 
 - [分类与边界](references/01.base-category.md)
 - [工作流程](references/01.base-workflow.md)
 - [创作与返修](references/01.base-rules.md)
 - [交付与验收](references/01.base-acceptance.md)
+- 片型与风格：按[类型与风格](references/type-and-style.md)把片型与固定风格落实到场次、音频窗口和故事信息。
 
-已有项目沿用固定版本与同一份项目审核 Markdown，逐轮登记真实决定及其适用范围。需要跨专业制作时将产物和引用交回 `x-verdantflare-short-drama`。
+## 3. 工具与依赖
 
-按[类型与风格](references/type-and-style.md)把片型与固定风格落实到场次、音频窗口和故事信息。
+纯文字创作，不附脚本。
