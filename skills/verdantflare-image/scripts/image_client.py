@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import hashlib
 import json
 import mimetypes
@@ -396,6 +397,39 @@ def cmd_list(args: argparse.Namespace) -> int:
     return 0
 
 
+def _is_wait_unsupported_error(exc: Exception) -> bool:
+    msg = str(exc).lower()
+    return any(
+        needle in msg
+        for needle in (
+            "not registered",
+            "unknown tool",
+            "method not found",
+            "-32601",
+            "http 404",
+            "tool not found",
+        )
+    )
+
+
+def _merge_completed_status_and_result(
+    base_url: str,
+    token: str,
+    task_id: str,
+    status_res: dict[str, Any],
+) -> dict[str, Any]:
+    embedded = status_res.get("result")
+    if isinstance(embedded, dict) and embedded.get("artifact_id"):
+        res_data = embedded
+    else:
+        res_data = call_mcp_tool(base_url, token, "image.result", {"task_id": task_id}, timeout=30.0)
+    merged = dict(status_res)
+    merged.update(res_data)
+    if "artifact_id" not in merged and isinstance(merged.get("artifact"), dict):
+        merged["artifact_id"] = merged["artifact"].get("artifact_id")
+    return merged
+
+
 def poll_task_completion(
     base_url: str,
     token: str,
@@ -403,31 +437,48 @@ def poll_task_completion(
     project_id: str,
     timeout: float = 180.0,
     poll_interval: float = 2.0,
+    use_long_poll: bool = True,
 ) -> dict[str, Any]:
-    """轮询等待单笔任务进入终态。"""
+    """等待单笔任务进入终态：MCP 模式下优先使用服务端 `image.wait` 长轮询，旧服务端自动回退 `image.status` 轮询。"""
     start_time = time.time()
     last_status = ""
     mcp_mode = is_mcp_endpoint(base_url)
+    can_use_wait = mcp_mode and use_long_poll
 
     while True:
         elapsed = time.time() - start_time
-        if elapsed > timeout:
+        remaining = timeout - elapsed
+        if remaining <= 0:
             raise ImageClientError(f"任务 {task_id} 轮询超时 ({timeout:.0f}s)")
 
         if mcp_mode:
-            status_res = call_mcp_tool(base_url, token, "image.status", {"task_id": task_id}, timeout=30.0)
+            status_res: dict[str, Any]
+            if can_use_wait:
+                wait_slice = min(90.0, max(5.0, remaining))
+                try:
+                    status_res = call_mcp_tool(
+                        base_url,
+                        token,
+                        "image.wait",
+                        {"task_id": task_id, "timeout_seconds": wait_slice},
+                        timeout=wait_slice + 30.0,
+                    )
+                except ImageClientError as exc:
+                    if _is_wait_unsupported_error(exc):
+                        can_use_wait = False
+                        status_res = call_mcp_tool(base_url, token, "image.status", {"task_id": task_id}, timeout=30.0)
+                    else:
+                        raise
+            else:
+                status_res = call_mcp_tool(base_url, token, "image.status", {"task_id": task_id}, timeout=30.0)
+
             curr_status = status_res.get("status", "")
             if curr_status != last_status:
                 last_status = curr_status
-                print(f"[*] 任务状态: {curr_status} (已耗时 {elapsed:.1f}s)")
+                print(f"[*] 任务状态: {curr_status} (已耗时 {time.time() - start_time:.1f}s)")
 
             if curr_status == "completed":
-                res_data = call_mcp_tool(base_url, token, "image.result", {"task_id": task_id}, timeout=30.0)
-                merged = dict(status_res)
-                merged.update(res_data)
-                if "artifact_id" not in merged and isinstance(merged.get("artifact"), dict):
-                    merged["artifact_id"] = merged["artifact"].get("artifact_id")
-                return merged
+                return _merge_completed_status_and_result(base_url, token, task_id, status_res)
             if curr_status in ("failed", "canceled"):
                 err = status_res.get("error") or "未知错误"
                 raise ImageClientError(f"任务已终结 ({curr_status}): {err}")
@@ -440,6 +491,9 @@ def poll_task_completion(
                     f"任务 {task_id} 处于未决状态 (phase={status_res.get('phase')}, error={status_res.get('error')})，"
                     "请勿更换幂等键重提，先按原任务对账恢复"
                 )
+            if can_use_wait:
+                # 服务端已阻塞等待一个窗口，未终态时立即续等，无需额外本地 sleep
+                continue
         else:
             query = {"project_id": project_id, "limit": "50"}
             url = f"{base_url}/api/tasks?{urllib.parse.urlencode(query)}"
@@ -960,6 +1014,104 @@ def cmd_status(args: argparse.Namespace) -> int:
     return 0
 
 
+def _build_batch_item_args(defaults: argparse.Namespace, item: dict[str, Any], index: int) -> argparse.Namespace:
+    out_path = item.get("output") or ""
+    if not out_path and getattr(defaults, "output_dir", ""):
+        out_dir = Path(defaults.output_dir)
+        name = item.get("filename") or f"batch_{index + 1:02d}.png"
+        out_path = str(out_dir / name)
+    return argparse.Namespace(
+        prompt=item.get("prompt", ""),
+        engine=item.get("engine", getattr(defaults, "engine", None)),
+        model=item.get("model", getattr(defaults, "model", "")),
+        aspect_ratio=item.get("aspect_ratio", getattr(defaults, "aspect_ratio", "16:9")),
+        resolution=item.get("resolution", getattr(defaults, "resolution", None)),
+        upscale=item.get("upscale", getattr(defaults, "upscale", None)),
+        speed=item.get("speed", getattr(defaults, "speed", None)),
+        stylize=item.get("stylize", getattr(defaults, "stylize", None)),
+        chaos=item.get("chaos", getattr(defaults, "chaos", None)),
+        seed=item.get("seed", getattr(defaults, "seed", None)),
+        sref=item.get("sref", getattr(defaults, "sref", "")),
+        cref=item.get("cref", getattr(defaults, "cref", "")),
+        cw=item.get("cw", getattr(defaults, "cw", None)),
+        upscale_index=item.get("upscale_index", getattr(defaults, "upscale_index", None)),
+        quality=item.get("quality", getattr(defaults, "quality", None)),
+        background=item.get("background", getattr(defaults, "background", "auto")),
+        project_id=item.get("project_id", defaults.project_id),
+        idempotency_key=item.get("idempotency_key", ""),
+        budget_limit=item.get("budget_limit", getattr(defaults, "budget_limit", None)),
+        channel_account_id=item.get("channel_account_id", getattr(defaults, "channel_account_id", "")),
+        wait=True,
+        timeout=float(item.get("timeout", defaults.timeout)),
+        image=item.get("image", getattr(defaults, "image", "")),
+        source_artifact_id=item.get("source_artifact_id", getattr(defaults, "source_artifact_id", "")),
+        ref_images=list(item.get("ref_images", getattr(defaults, "ref_images", []) or [])),
+        output=out_path,
+        rate_rating=item.get("rate_rating", getattr(defaults, "rate_rating", None)),
+        rate_reason=item.get("rate_reason", getattr(defaults, "rate_reason", "")),
+    )
+
+
+def cmd_generate_batch(args: argparse.Namespace) -> int:
+    """并发提交多笔生图任务并并行等待下载，降低多候选总等待时长。"""
+    items: list[dict[str, Any]] = []
+    if getattr(args, "manifest", ""):
+        manifest_path = Path(args.manifest).resolve()
+        if not manifest_path.is_file():
+            print(f"[-] 错误: 批量清单文件不存在: {manifest_path}", file=sys.stderr)
+            return 1
+        raw = json.loads(manifest_path.read_text(encoding="utf-8"))
+        if isinstance(raw, dict) and isinstance(raw.get("tasks"), list):
+            items = raw["tasks"]
+        elif isinstance(raw, list):
+            items = raw
+        else:
+            print("[-] 错误: 清单 JSON 必须是任务对象数组或包含 tasks 数组的对象", file=sys.stderr)
+            return 1
+    elif getattr(args, "prompts", None):
+        items = [{"prompt": p} for p in args.prompts]
+
+    if not items:
+        print("[-] 错误: 请通过 --manifest 或至少一个 --prompt 提供批量任务", file=sys.stderr)
+        return 1
+
+    max_workers = max(1, min(int(getattr(args, "concurrency", 4) or 4), len(items)))
+    wall_start = time.time()
+    print(f"[*] 启动批量并发出图: 共 {len(items)} 笔任务，并发度 {max_workers}")
+
+    results: list[dict[str, Any]] = [{} for _ in range(len(items))]
+
+    def _run_one(idx: int, item: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        item_args = _build_batch_item_args(args, item, idx)
+        t0 = time.time()
+        rc = cmd_generate(item_args)
+        return idx, {
+            "index": idx,
+            "ok": rc == 0,
+            "output": item_args.output,
+            "idempotency_key": item_args.idempotency_key,
+            "wall_seconds": round(time.time() - t0, 2),
+        }
+
+    with ThreadPoolExecutor(max_workers=max_workers) as pool:
+        futures = [pool.submit(_run_one, idx, item) for idx, item in enumerate(items)]
+        for fut in as_completed(futures):
+            idx, rec = fut.result()
+            results[idx] = rec
+
+    ok_count = sum(1 for r in results if r.get("ok"))
+    wall_total = round(time.time() - wall_start, 2)
+    summary = {
+        "total": len(items),
+        "succeeded": ok_count,
+        "failed": len(items) - ok_count,
+        "wall_seconds": wall_total,
+        "items": results,
+    }
+    print(json.dumps(summary, indent=2, ensure_ascii=False))
+    return 0 if ok_count == len(items) else 1
+
+
 def cmd_download(args: argparse.Namespace) -> int:
     """单独下载指定产物。"""
     base_url, token = load_config()
@@ -1034,6 +1186,30 @@ def main() -> int:
     sub_gen.add_argument("--rate-rating", choices=["general", "nsfw"], default=None, help="生成完成后自动调用 image.rate_content 提交分级 (K09)")
     sub_gen.add_argument("--rate-reason", default="", help="内容分级评估说明")
     sub_gen.set_defaults(func=cmd_generate)
+
+    # generate-batch
+    sub_batch = subparsers.add_parser("generate-batch", help="并发提交并等待多笔生图任务")
+    sub_batch.add_argument("--manifest", default="", help="JSON 任务清单路径（数组或 {\"tasks\": [...]}）")
+    sub_batch.add_argument("--prompt", dest="prompts", action="append", default=[], help="快速多条提示词（可重复指定）")
+    sub_batch.add_argument("--project-id", required=True, help="当前 Studio Project 的小写 UUIDv7 标识")
+    sub_batch.add_argument("--engine", choices=["codex", "gemini", "google-flow", "grok", "apimart", "moss-image"], default=None)
+    sub_batch.add_argument("--model", default="")
+    sub_batch.add_argument("--aspect-ratio", choices=["16:9", "9:16", "1:1", "4:3", "3:4", "3:2", "2:3"], default="16:9")
+    sub_batch.add_argument("--resolution", choices=["1k", "2k", "4k"], default=None)
+    sub_batch.add_argument("--upscale", choices=["2k", "4k"], default=None)
+    sub_batch.add_argument("--quality", choices=["auto", "low", "medium", "high", "xhigh", "max", "hd", "standard"], default=None)
+    sub_batch.add_argument("--background", choices=["auto", "transparent", "opaque"], default="auto")
+    sub_batch.add_argument("--budget-limit", default=None)
+    sub_batch.add_argument("--channel-account-id", default="")
+    sub_batch.add_argument("--image", "--reference", dest="image", default="")
+    sub_batch.add_argument("--source-artifact-id", dest="source_artifact_id", default="")
+    sub_batch.add_argument("--ref-image", "--ref", dest="ref_images", action="append", default=[])
+    sub_batch.add_argument("--output-dir", default="", help="未单独指定 output 时的默认输出目录")
+    sub_batch.add_argument("--concurrency", type=int, default=4, help="并发任务数 (默认 4)")
+    sub_batch.add_argument("--timeout", type=float, default=600.0, help="单笔任务超时时间 (秒，默认 600)")
+    sub_batch.add_argument("--rate-rating", choices=["general", "nsfw"], default=None)
+    sub_batch.add_argument("--rate-reason", default="")
+    sub_batch.set_defaults(func=cmd_generate_batch)
 
     # download
     sub_dl = subparsers.add_parser("download", help="下载指定 Artifact 图像")

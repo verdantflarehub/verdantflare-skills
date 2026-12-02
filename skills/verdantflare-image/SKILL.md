@@ -7,7 +7,7 @@ description: 通过 VerdantFlare Image MCP 执行文生图（T2I）、图生图/
 
 ## 1. 范围与边界
 
-本技能通过 Studio Image MCP（`image.create/edit/inpaint/status/result/rate_content` 及 `image.import*`）生成、编辑、恢复与下载具有不可变 Artifact 与 SHA-256 的图像候选。已绑定 Studio 项目的创作与返修默认完成素材传输、原项目保存及角色关联核验，沿用真实 `project_id`；仅本地、只讨论或暂不上传的明确限定优先。不负责 MV 导演或视频剪辑，不绕过 MCP/受控客户端直连供应商。
+本技能通过 Studio Image MCP（`image.create/edit/inpaint/status/wait/result/rate_content` 及 `image.import*`）生成、编辑、恢复与下载具有不可变 Artifact 与 SHA-256 的图像候选。已绑定 Studio 项目的创作与返修默认完成素材传输、原项目保存及角色关联核验，沿用真实 `project_id`；仅本地、只讨论或暂不上传的明确限定优先。不负责 MV 导演或视频剪辑，不绕过 MCP/受控客户端直连供应商。
 
 **模型选型与自动路由**：上层专员或调用方通过逻辑模型入参 `model` 选引擎，渠道网关由本技能内部自动映射（失败不静默切渠道）——默认 **GPT Image 2.6**（`engine="codex"`，`gpt-image-2.6-sunburst`）；指定 **Nano Banana 2 / 2.1 / Pro** 时默认一律走 **Google Flow**（`engine="google-flow"`，`nano2` / `nano21` / `nano-pro`，支持免费 `2k`/`4k` 超分），仅显式指定时用 Google AI Studio（`gemini`）；另有 **Grok**（单图轻编辑）与 **MOSS-Image**（文字海报/坐标排版，不保人脸一致）。生成产物在展示与同步前必须完成 K09 `image.rate_content`。
 
@@ -33,7 +33,8 @@ description: 通过 VerdantFlare Image MCP 执行文生图（T2I）、图生图/
 
 ```text
 python3 scripts/image_client.py stats
-python3 scripts/image_client.py generate --project-id <project_id> --idempotency-key <key> --prompt "<prompt>"
+python3 scripts/image_client.py generate --project-id <project_id> --idempotency-key <key> --prompt "<prompt>" --wait -o <path>
+python3 scripts/image_client.py generate-batch --project-id <project_id> --manifest <tasks.json> --concurrency 4
 python3 scripts/image_client.py status <task_id>
 python3 scripts/image_client.py download <artifact_id> --output <path>
 python3 scripts/image_client.py rate <task_id> --rating general --rubric-version "rubric v1.0"
