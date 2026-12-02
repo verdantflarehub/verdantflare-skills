@@ -23,7 +23,8 @@ HUB_RESOURCE_RE = re.compile(
 
 
 def resolve_vf_hub_token():
-    for key in ("VF_HUB_MCP_TOKEN", "HUB_MCP_TOKEN", "VERDANTFLARE_HUB_TOKEN"):
+    keys = ("HUB_MCP_BEARER_TOKEN", "VF_HUB_MCP_TOKEN", "HUB_MCP_TOKEN", "VERDANTFLARE_HUB_TOKEN")
+    for key in keys:
         val = os.environ.get(key, "").strip()
         if val:
             return val
@@ -39,7 +40,7 @@ def resolve_vf_hub_token():
                 if not line or line.startswith("#") or "=" not in line:
                     continue
                 k, _, v = line.partition("=")
-                if k.strip() in {"VF_HUB_MCP_TOKEN", "HUB_MCP_TOKEN", "VERDANTFLARE_HUB_TOKEN"}:
+                if k.strip() in keys:
                     cleaned = v.strip().strip('"').strip("'")
                     if cleaned:
                         return cleaned
