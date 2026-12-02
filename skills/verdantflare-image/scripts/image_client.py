@@ -781,6 +781,21 @@ def cmd_generate(args: argparse.Namespace) -> int:
         if engine == "apimart":
             for key in ("quality", "resolution", "background"):
                 mcp_args.pop(key, None)
+            if getattr(args, "upscale", None):
+                mcp_args["upscale"] = args.upscale.lower()
+            for attr, key in (
+                ("speed", "speed"),
+                ("stylize", "stylize"),
+                ("chaos", "chaos"),
+                ("seed", "seed"),
+                ("sref", "sref"),
+                ("cref", "cref"),
+                ("cw", "cw"),
+                ("upscale_index", "upscale_index"),
+            ):
+                val = getattr(args, attr, None)
+                if val is not None and val != "":
+                    mcp_args[key] = val
         if engine == "google-flow":
             for key in ("quality", "resolution"):
                 mcp_args.pop(key)
@@ -995,7 +1010,15 @@ def main() -> int:
     sub_gen.add_argument("--model", default="", help="指定模型覆盖默认值 (google-flow 默认 nano2，可选 nano21 / nano-pro；codex 默认 gpt-image-2.6-sunburst)")
     sub_gen.add_argument("--aspect-ratio", choices=["16:9", "9:16", "1:1", "4:3", "3:4", "3:2", "2:3"], default="16:9", help="画幅比例 (默认 16:9)")
     sub_gen.add_argument("--resolution", choices=["1k", "2k", "4k"], default=None, help="分辨率 (默认 2k)")
-    sub_gen.add_argument("--upscale", choices=["2k", "4k"], default=None, help="Google Flow 生成时可选免费超分导出 (2k | 4k，默认关闭)")
+    sub_gen.add_argument("--upscale", choices=["2k", "4k"], default=None, help="Google Flow / APIMart 生成时可选超分/高清放大导出 (2k | 4k，默认关闭)")
+    sub_gen.add_argument("--speed", choices=["fast", "relax", "turbo"], default=None, help="APIMart Midjourney 速度档位 (fast | relax | turbo)")
+    sub_gen.add_argument("--stylize", type=int, default=None, help="APIMart Midjourney --stylize [0, 1000]")
+    sub_gen.add_argument("--chaos", type=int, default=None, help="APIMart Midjourney --chaos [0, 100]")
+    sub_gen.add_argument("--seed", type=int, default=None, help="随机种子 (APIMart Midjourney / 本地引擎)")
+    sub_gen.add_argument("--sref", default="", help="APIMart Midjourney --sref 风格参考 HTTPS 图片地址")
+    sub_gen.add_argument("--cref", default="", help="APIMart Midjourney --cref 角色参考 HTTPS 图片地址")
+    sub_gen.add_argument("--cw", type=int, default=None, help="APIMart Midjourney --cw 角色权重 [0, 100]")
+    sub_gen.add_argument("--upscale-index", type=int, choices=[1, 2, 3, 4], default=None, help="APIMart Midjourney 放大象限 1–4 (默认 1)")
     sub_gen.add_argument("--quality", choices=["auto", "low", "medium", "high", "xhigh", "max", "hd", "standard"], default=None, help="图像质量 (默认 high)")
     sub_gen.add_argument("--background", choices=["auto", "transparent", "opaque"], default="auto", help="背景模式 (transparent 生成纯透明通道 PNG)")
     sub_gen.add_argument("--project-id", required=True, help="当前 Studio Project 的小写 UUIDv7 标识")
