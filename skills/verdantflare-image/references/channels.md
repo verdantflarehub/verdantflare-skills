@@ -10,6 +10,7 @@
 | Nano Banana 2    | `google-flow`（默认，支持 `2k`/`4k` 超分）                          |
 | Google AI Studio | `gemini`（仅显式指定），见[google.md](google.md)                    |
 | Grok             | `grok`（1K/2K 文生图与单图编辑），见[grok.md](grok.md)              |
+| Midjourney v8.2 / Niji 8 | `apimart`（APIMart 渠道，`midjourney-v8.2` / `midjourney-niji-8`）  |
 | MOSS-Image       | `moss-image`（文字海报/坐标排版），见[moss-image.md](moss-image.md) |
 
 ## 2. 各渠道参数边界与 GPU 租约
@@ -19,6 +20,7 @@
    - **Google Flow（`engine="google-flow"`）**：默认 `nano2`，可选 `nano21`、`nano-pro`；画幅 `1:1`、`16:9` 或 `9:16`，最多 3 张参考图；可选 `upscale="2k" | "4k"`（默认关闭，0 积分免费超分，`4k` 需 Ultra 账号，偶发失败降级保留 1K 原图并标 `upscale_status="fallback_original"`）；可通过 `--budget-limit` 指定整数积分上限。
    - **Google AI Studio（`engine="gemini"`）**：仅显式指定时使用，区分展示名与 `model_id`（默认 `gemini-nano-banana-2.1`），支持 1–6 张参考图（`<=24MB`），不支持遮罩重绘，详见[google.md](google.md)。
    - **Grok（`engine="grok"`）**：模型取 `image.capabilities` 声明，`image.edit` 仅接受 1 张同项目 `source_artifact_id` 且继承画幅，不走 REST CLI，详见[grok.md](grok.md)。
+   - **APIMart（`engine="apimart"`）**：提供 `midjourney-v8.2`（默认）与 `midjourney-niji-8`，支持画幅 `1:1`、`16:9`、`9:16`、`4:3`、`3:4`、`3:2`、`2:3` 与 0–4 张参考图，不支持遮罩重绘（`inpaint`）；需传入正数十进制 `budget_limit`（USD 上限）。
    - **MOSS-Image（`engine="moss-image"`）**：传入显式 `width`/`height`（16 倍数、`[512, 2048]`、总像素 `<=2M`）、可选 `layout`（`meta/items`，`box_2d=[x1,y1,x2,y2]`，最多 32 项）、`steps`/`cfg_scale`/`seed` 与独立 `negative_prompt`，详见[moss-image.md](moss-image.md)。
 3. **GPU 排队与恢复**：自托管本地 GPU 引擎（`moss-image` 及 CUDA 版 `face-fusion`）由 Image MCP 自动向 Station GPU 调度器（`:5056`）申请显存租约并执行按需冷启动（`0 -> 1`）；云渠道与 CPU 模式 `face-fusion` 不占用本地 GPU 租约。返回 `queued`（`waiting_gpu_lease`）或 `ENGINE_NOT_READY` 属正常排队，继续轮询原 `task_id`，严禁重提或手动卸载其他 GPU 应用。
 

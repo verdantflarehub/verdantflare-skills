@@ -1,6 +1,6 @@
 ---
 name: verdantflare-image
-description: 通过 VerdantFlare Image MCP 执行文生图（T2I）、图生图/多参考编辑（I2I）与遮罩局部重绘（Inpaint），支持按场景指定逻辑模型（默认 GPT Image 2.6，可选 Nano Banana 2 / Grok / MOSS-Image），内部自动映射对应渠道并执行像素核验与 K09 内容分级。
+description: 通过 VerdantFlare Image MCP 执行文生图（T2I）、图生图/多参考编辑（I2I）与遮罩局部重绘（Inpaint），支持按场景指定逻辑模型（默认 GPT Image 2.6，可选 Nano Banana 2 / Grok / Midjourney v8.2 & Niji 8 / MOSS-Image），内部自动映射对应渠道并执行像素核验与 K09 内容分级。
 ---
 
 # VerdantFlare Image

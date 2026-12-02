@@ -655,6 +655,7 @@ def cmd_rate(args: argparse.Namespace) -> int:
         return 1
 
 
+_APIMART_MODELS = {"midjourney-v8.2", "midjourney-niji-8"}
 _GOOGLE_FLOW_MODELS = {"nano2", "nano21", "nano-pro"}
 _GOOGLE_FLOW_MODEL_ALIASES = {
     "nano-banana-2": "nano2",
@@ -683,6 +684,8 @@ def cmd_generate(args: argparse.Namespace) -> int:
         engine = "google-flow"
         if raw_model.lower() in _GOOGLE_FLOW_MODEL_ALIASES:
             args.model = _GOOGLE_FLOW_MODEL_ALIASES[raw_model.lower()]
+    elif raw_model.lower() in _APIMART_MODELS:
+        engine = "apimart"
     else:
         engine = "codex"
     if engine == "google-flow":
@@ -699,7 +702,7 @@ def cmd_generate(args: argparse.Namespace) -> int:
         args.resolution = args.resolution or "2k"
     project_id = validate_project_id(args.project_id)
     idempotency_key = args.idempotency_key or f"cli-{int(time.time() * 1000)}-{os.urandom(3).hex()}"
-    resolved_model = args.model or ("gpt-image-2.6-sunburst" if engine == "codex" else "nano2" if engine == "google-flow" else "gemini-nano-banana-2.1")
+    resolved_model = args.model or ("gpt-image-2.6-sunburst" if engine == "codex" else "nano2" if engine == "google-flow" else "midjourney-v8.2" if engine == "apimart" else "gemini-nano-banana-2.1")
 
     target_quality = getattr(args, "quality", "high") or "high"
     background = getattr(args, "background", "auto") or "auto"
@@ -773,8 +776,11 @@ def cmd_generate(args: argparse.Namespace) -> int:
             mcp_args["source_artifact_id"] = source_artifact_id
         if ref_artifact_ids:
             mcp_args["reference_artifact_ids"] = ref_artifact_ids
-        if engine in ("codex", "gemini", "grok"):
+        if engine in ("codex", "gemini", "grok", "apimart"):
             mcp_args["budget_limit"] = getattr(args, "budget_limit", None) or "1.00"
+        if engine == "apimart":
+            for key in ("quality", "resolution", "background"):
+                mcp_args.pop(key, None)
         if engine == "google-flow":
             for key in ("quality", "resolution"):
                 mcp_args.pop(key)
@@ -971,7 +977,7 @@ def main() -> int:
     # list
     sub_list = subparsers.add_parser("list", help="列出任务列表")
     sub_list.add_argument("--project-id", default=None, help="按项目筛选")
-    sub_list.add_argument("--engine", choices=["codex", "gemini", "google-flow"], default=None, help="按引擎筛选")
+    sub_list.add_argument("--engine", choices=["codex", "gemini", "google-flow", "apimart"], default=None, help="按引擎筛选")
     sub_list.add_argument("--status", choices=["queued", "running", "completed", "failed", "canceled"], default=None, help="按状态筛选")
     sub_list.add_argument("--limit", type=int, default=20, help="展示条数")
     sub_list.add_argument("--json", action="store_true", help="以完整 JSON 输出")
@@ -985,7 +991,7 @@ def main() -> int:
     # generate
     sub_gen = subparsers.add_parser("generate", help="提交生图或编辑任务")
     sub_gen.add_argument("--prompt", required=True, help="生图提示词")
-    sub_gen.add_argument("--engine", choices=["codex", "gemini", "google-flow", "grok", "moss-image"], default=None, help="底层引擎驱动 (未指定时：Google Nano Banana 模型默认走 google-flow，其余默认 codex)")
+    sub_gen.add_argument("--engine", choices=["codex", "gemini", "google-flow", "grok", "apimart", "moss-image"], default=None, help="底层引擎驱动 (未指定时：Google Nano Banana 模型默认走 google-flow，Midjourney 走 apimart，其余默认 codex)")
     sub_gen.add_argument("--model", default="", help="指定模型覆盖默认值 (google-flow 默认 nano2，可选 nano21 / nano-pro；codex 默认 gpt-image-2.6-sunburst)")
     sub_gen.add_argument("--aspect-ratio", choices=["16:9", "9:16", "1:1", "4:3", "3:4", "3:2", "2:3"], default="16:9", help="画幅比例 (默认 16:9)")
     sub_gen.add_argument("--resolution", choices=["1k", "2k", "4k"], default=None, help="分辨率 (默认 2k)")
