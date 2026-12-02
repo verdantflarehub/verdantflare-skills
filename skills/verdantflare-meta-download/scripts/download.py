@@ -2,6 +2,7 @@
 import argparse
 import json
 import mimetypes
+import os
 import re
 from email.message import Message
 from pathlib import Path
@@ -15,6 +16,128 @@ from mk_video_download import (
     extract_preview_frame, parse_media_input, sanitize_filename,
 )
 from research_media import collect_evidence
+
+HUB_RESOURCE_RE = re.compile(
+    r"^/(?:prompts/(?:videos|images)|resources)/(res_[A-Za-z0-9_]+)(?:/.*)?$"
+)
+
+
+def resolve_vf_hub_token():
+    for key in ("VF_HUB_MCP_TOKEN", "HUB_MCP_TOKEN", "VERDANTFLARE_HUB_TOKEN"):
+        val = os.environ.get(key, "").strip()
+        if val:
+            return val
+    # Fallback: scan current working directory and parent .env files for token without printing secrets.
+    cwd = Path.cwd().resolve()
+    for base in (cwd, *cwd.parents[:3]):
+        env_file = base / ".env"
+        if not env_file.is_file():
+            continue
+        try:
+            for line in env_file.read_text(encoding="utf-8", errors="ignore").splitlines():
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, _, v = line.partition("=")
+                if k.strip() in {"VF_HUB_MCP_TOKEN", "HUB_MCP_TOKEN", "VERDANTFLARE_HUB_TOKEN"}:
+                    cleaned = v.strip().strip('"').strip("'")
+                    if cleaned:
+                        return cleaned
+        except OSError:
+            continue
+    return ""
+
+
+def download_vf_hub_resource(url, directory, research):
+    parts = urlsplit(url)
+    match = HUB_RESOURCE_RE.match(parts.path)
+    if not match:
+        raise ValueError(f"Unsupported VF Hub resource URL: {url}")
+    resource_id = match.group(1)
+    origin = f"{parts.scheme}://{parts.netloc}"
+    token = resolve_vf_hub_token()
+    if not token:
+        raise RuntimeError(
+            "缺少 VF Hub MCP Bearer Token：请设置环境变量 VF_HUB_MCP_TOKEN（或在工作区根目录 .env 中配置 VF_HUB_MCP_TOKEN）后再拉取 Hub 创意资产。"
+        )
+    headers = {"Authorization": f"Bearer {token}"}
+    with httpx.Client(follow_redirects=True, timeout=120, headers=headers) as client:
+        meta_resp = client.get(f"{origin}/api/control/mcp/resources/{resource_id}")
+        meta_resp.raise_for_status()
+        meta = meta_resp.json()
+
+        meta_path = directory / f"{resource_id}.meta.json"
+        meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+
+        prompt_lines = [
+            f"# {meta.get('title') or resource_id}",
+            "",
+            f"- **resource_id**: `{resource_id}`",
+            f"- **media_type**: `{meta.get('mediaType', '')}`",
+            f"- **subject_category**: `{meta.get('subjectCategory', '')}`",
+            f"- **aspect_ratio**: `{meta.get('aspectRatio', '')}`",
+            f"- **source_author**: `{meta.get('sourceAuthor', '')}`",
+            f"- **source_url**: {meta.get('sourceUrl', '')}",
+            "",
+            "## 提示词（Prompt）",
+            "",
+            meta.get("prompt", ""),
+        ]
+        if meta.get("analysisSummary"):
+            prompt_lines.extend(["", "## 镜头与画面拆解（Analysis）", "", meta["analysisSummary"]])
+        prompt_path = directory / f"{resource_id}.prompt.md"
+        prompt_path.write_text("\n".join(prompt_lines).strip() + "\n", encoding="utf-8")
+
+        files = {"meta": str(meta_path), "prompt": str(prompt_path)}
+
+        def save_media(rel_or_abs_url, stem, default_ext):
+            if not rel_or_abs_url:
+                return None
+            target = rel_or_abs_url if rel_or_abs_url.startswith("http") else f"{origin}{rel_or_abs_url}"
+            with client.stream("GET", target) as resp:
+                resp.raise_for_status()
+                mime = resp.headers.get("content-type", "").partition(";")[0].lower()
+                ext = mimetypes.guess_extension(mime) or default_ext
+                if ext == ".jpe":
+                    ext = ".jpg"
+                out_path = directory / f"{stem}{ext}"
+                with out_path.open("wb") as fh:
+                    for chunk in resp.iter_bytes():
+                        fh.write(chunk)
+                return str(out_path)
+
+        cover_path = save_media(meta.get("imageUrl"), f"{resource_id}_cover", ".jpg")
+        if cover_path:
+            files["cover"] = cover_path
+
+        video_path = save_media(meta.get("videoUrl"), f"{resource_id}", ".mp4")
+        if video_path:
+            files["video"] = video_path
+
+        items = meta.get("items") or []
+        if len(items) > 1:
+            item_paths = []
+            for idx, item in enumerate(items, start=1):
+                p = save_media(item.get("imageUrl"), f"{resource_id}_item_{idx:02d}", ".png")
+                if p:
+                    item_paths.append(p)
+            if item_paths:
+                files["items"] = item_paths
+
+    manifest = {
+        "source_url": url,
+        "platform": "vf_hub_creative_resource",
+        "resource_id": resource_id,
+        "title": meta.get("title", ""),
+        "media_type": meta.get("mediaType", ""),
+        "subject_category": meta.get("subjectCategory", ""),
+        "files": files,
+    }
+    if research and "video" in files:
+        manifest["research"] = collect_evidence({"video": files["video"]}, directory, extract_preview_frame)
+    elif research:
+        manifest["research"] = {"prompt": files["prompt"], "meta": files["meta"]}
+    return manifest
 
 
 def download_file(url, directory, research):
@@ -55,18 +178,22 @@ def main():
     parser.add_argument("--mode", choices=["auto", "file", "media"], default="auto")
     args = parser.parse_args()
     url = extract_first_url(args.input)
-    host = urlsplit(url).hostname
-    if not host or urlsplit(url).scheme not in {"http", "https"}:
+    parts = urlsplit(url)
+    host = parts.hostname
+    if not host or parts.scheme not in {"http", "https"}:
         parser.error("需要 HTTP(S) 地址")
     args.output_dir.mkdir(parents=True, exist_ok=True)
     directory = Path(mkdtemp(prefix=sanitize_filename(host) + "_", dir=args.output_dir.resolve()))
-    _, platform = classify_platform_and_category(url)
-    if args.mode == "media" or (args.mode == "auto" and platform != "ytdlp_generic"):
-        manifest = execute_download(parse_media_input(args.input), directory)
-        if args.research:
-            manifest["research"] = collect_evidence(manifest["files"], directory, extract_preview_frame)
+    if host.endswith("verdantflare.ai") and HUB_RESOURCE_RE.match(parts.path):
+        manifest = download_vf_hub_resource(url, directory, args.research)
     else:
-        manifest = download_file(url, directory, args.research)
+        _, platform = classify_platform_and_category(url)
+        if args.mode == "media" or (args.mode == "auto" and platform != "ytdlp_generic"):
+            manifest = execute_download(parse_media_input(args.input), directory)
+            if args.research:
+                manifest["research"] = collect_evidence(manifest["files"], directory, extract_preview_frame)
+        else:
+            manifest = download_file(url, directory, args.research)
     index = directory / "manifest.json"
     index.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     print(index)
