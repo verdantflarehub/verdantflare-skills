@@ -18,7 +18,7 @@ from mk_video_download import (
 from research_media import collect_evidence
 
 HUB_RESOURCE_RE = re.compile(
-    r"^/(?:prompts/(?:videos|images)|resources)/(res_[A-Za-z0-9_]+)(?:/.*)?$"
+    r"^/(?:prompts/(?:videos|images|knowledge)|resources)/(res_[A-Za-z0-9_]+)(?:/.*)?$"
 )
 
 
