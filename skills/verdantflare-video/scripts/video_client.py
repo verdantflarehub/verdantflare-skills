@@ -2229,6 +2229,11 @@ def make_parser() -> argparse.ArgumentParser:
     artifact_parser.add_argument("--filename", required=True)
     artifact_parser.add_argument("--sha256", required=True)
     artifact_parser.add_argument("--purpose", default="reference")
+    compiler = sub.add_parser("compile-shot", help="compile a reviewed production shot to a Video request")
+    for field in ("scene-index", "shot", "request", "imports"):
+        compiler.add_argument("--" + field, type=Path, required=True)
+    compiler.add_argument("--scene-index-sha256", required=True)
+    compiler.add_argument("--preflight", type=Path, help="actual H3 preflight with reference_mapping")
     generate_parser = sub.add_parser("generate")
     generate_parser.add_argument(
         "--model",
@@ -2323,6 +2328,19 @@ def main() -> int:
     parser = make_parser()
     args = parser.parse_args()
     try:
+        if args.command == "compile-shot":
+            from shot_prompt import compile_request
+            try:
+                index = args.scene_index.read_bytes()
+                if hashlib.sha256(index).hexdigest() != args.scene_index_sha256:
+                    raise ValueError("director scene index digest changed")
+                value = compile_request(json.loads(args.shot.read_bytes()), json.loads(args.request.read_bytes()),
+                                        json.loads(args.preflight.read_bytes()) if args.preflight else {},
+                                        json.loads(args.imports.read_bytes()), json.loads(index))
+            except (ValueError, KeyError, TypeError, AttributeError) as exc:
+                raise ClientError(str(exc)) from exc
+            print(json.dumps(value, ensure_ascii=False, indent=2))
+            return 0
         if args.command in {"check", "import", "status", "result"}:
             mcp_config = load_mcp_config()
             if args.command == "check":

@@ -1,0 +1,229 @@
+import io
+import json
+from pathlib import Path
+import sys
+import tempfile
+import threading
+import unittest
+from unittest.mock import Mock, patch
+from contextlib import redirect_stdout
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
+import production_gate as gate
+
+
+class SubmissionTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.packet = self.root / 'packet.json'
+        self.journal = self.root / 'journal.json'
+        self.request = {'project_id': 'project1', 'idempotency_key': 'take1'}
+        self.checked = {'unit': 'shot1', 'request': self.request, 'fingerprints': {'visual': 'a'},
+                        'request_sha256': gate.refs.request_digest(self.request),
+                        'core_sha256': gate.refs.request_digest({'project_id': 'project1'})}
+        gate.atomic_write(self.packet, {'unit': 'shot1'})
+        self.adapter = Mock()
+        self.adapter.create.return_value = {'task_id': 'accepted'}
+        self.adapter.recover.side_effect = lambda old: {'state': 'recovered', 'task_id': old.get('task_id')}
+
+    def submit(self):
+        return gate.submit(self.packet, self.root / 'basis.json', 'fixed', self.journal, self.adapter)
+
+    def test_preflight_requires_echoed_primary_purposes_but_allows_embedded_sound(self):
+        request = {"references": {"videos": [{"artifact_id": "clip", "purpose": "body movement"}]}}
+        picture = {"artifact_id": "clip", "tag": "<Video 1>", "role": "videos", "purpose": "body movement"}
+        soundtrack = {"artifact_id": "clip", "tag": "<Audio 1>", "role": "video_soundtrack"}
+        def mapping(*rows):
+            return gate.prompt_mapping({"reference_mapping": list(rows)}, request)
+        self.assertEqual(mapping(picture, soundtrack), mapping(soundtrack, picture))
+        for row in ({k: v for k, v in picture.items() if k != "purpose"},
+                    dict(picture, purpose="previous angle"),
+                    dict(picture, role="video_soundtrack"),
+                    dict(soundtrack, role="audios")):
+            with self.subTest(row=row), self.assertRaises(gate.GateError):
+                mapping(row)
+
+    def test_accepted_task_needs_the_same_references_and_reopen_never_resubmits(self):
+        slots = [{'artifact_id': name, 'purpose': name} for name in ('father', 'daughter')]
+        self.request['references'] = {'images': slots}
+        mapping = [dict(slot, role='images', tag=f'<Picture {i}>') for i, slot in enumerate(slots, 1)]
+        quote = {'reference_mapping': mapping}
+        self.checked.update(request_sha256=gate.refs.request_digest(self.request),
+                            prompt_mapping=gate.prompt_mapping(quote, self.request))
+        self.adapter.preflight.return_value = quote
+        for rows in (None, mapping[:1], mapping + mapping[:1],
+                     [dict(mapping[0], purpose='other'), mapping[1]],
+                     [dict(mapping[0], tag='<Picture 2>'), dict(mapping[1], tag='<Picture 1>')],
+                     list(reversed(mapping))):
+            receipt = {'task_id': 'accepted'}
+            if rows is not None:
+                receipt['reference_mapping'] = rows
+            self.adapter.create.return_value = receipt
+            self.adapter.create.reset_mock()
+            with self.subTest(rows=rows), patch.object(gate, 'check', return_value=self.checked):
+                record = self.submit()
+                valid = rows == list(reversed(mapping))
+                self.assertEqual(record['state'], 'submitted' if valid else 'reconciliation_required')
+                self.assertEqual(record['task_id'], 'accepted')
+                self.assertEqual(self.submit()['state'], 'recovered' if valid else 'reconciliation_required')
+                if not valid:
+                    self.assertIn('reference_receipt_error', record)
+                    self.adapter.recover.side_effect = None
+                    self.adapter.recover.return_value = {'state': 'recovered', 'task_id': 'accepted', 'recovery': quote}
+                    self.assertEqual(self.submit()['state'], 'recovered')
+                    self.adapter.recover.side_effect = lambda old: {'state': 'recovered', 'task_id': old['task_id']}
+                if valid:
+                    self.adapter.recover.side_effect = None
+                    self.adapter.recover.return_value = {
+                        'state': 'recovered', 'task_id': 'accepted',
+                        'recovery': {'reference_mapping': mapping[:-1]},
+                    }
+                    self.assertEqual(self.submit()['state'], 'reconciliation_required')
+                    self.adapter.recover.side_effect = lambda old: {'state': 'recovered', 'task_id': old['task_id']}
+                self.adapter.create.assert_called_once()
+                self.journal.unlink()
+
+    def test_fast_h3_ready_flag_requires_the_current_prompt(self):
+        adapter = gate.MCPAdapter.__new__(gate.MCPAdapter)
+        adapter.client = Mock()
+        adapter.config = {}
+        adapter.client.check_mcp_tools.return_value = {
+            'create_tool': 'video.create', 'capabilities': {}, 'tools': ['video.preflight']}
+        adapter.client.select_route.return_value = (None, None, {})
+        request = dict(route='h3-fasth3', model='minimax-h3-ref2va', prompt='走时用左掌压住腰前')
+        quote = dict(status='validated', can_submit=True, input_digest='sha256:' + 'a' * 64,
+                     resolved_output=dict(frames=158, width=768, height=1344), prompt=request['prompt'])
+        adapter.client.call_mcp_tool.return_value = quote
+        adapter.preflight(request)
+        for stale in ('绕舱角', None):
+            with self.subTest(stale=stale):
+                adapter.client.call_mcp_tool.return_value = dict(quote, prompt=stale)
+                with self.assertRaisesRegex(gate.GateError, 'preflight_prompt_differs_from_request'):
+                    adapter.preflight(request)
+                self.assertIsNone(adapter.admitted_digest)
+        adapter.client.call_mcp_tool.return_value = {'can_submit': True}
+        adapter.preflight(dict(route='fal', model='bytedance-seedance-2.0-reference-to-video'))
+
+    def test_timeline_pcm_preflight_checks_sample_rounding_and_start(self):
+        clock = dict(start_frame=0, target_frames=107, sample_count=214000, sample_rate=48000)
+        quote = dict(audio_guidance='timeline', resolved_output={'fps': 24, 'frames': 107})
+        for count in (213999, 214000, 214001):
+            gate.check_timeline_audio(dict(quote, timeline_audio=dict(clock, sample_count=count)))
+        for invalid in (None, dict(clock, start_frame=True), dict(clock, start_frame=1),
+                        dict(clock, sample_count=213998), dict(clock, target_frames=108)):
+            with self.subTest(clock=invalid), self.assertRaisesRegex(gate.GateError, 'timeline_audio_preflight_mismatch'):
+                gate.check_timeline_audio(dict(quote, timeline_audio=invalid))
+
+    def test_two_submitters_publish_one_complete_journal(self):
+        barrier = threading.Barrier(2)
+        self.adapter.preflight.side_effect = lambda _: barrier.wait(timeout=4)
+        from concurrent.futures import ThreadPoolExecutor
+        with patch.object(gate, 'check', return_value=self.checked), ThreadPoolExecutor(2) as pool:
+            results = [f.result() for f in [pool.submit(self.submit), pool.submit(self.submit)]]
+        self.assertEqual({'submitted', 'recovered'}, {r['state'] for r in results})
+        self.assertEqual(self.adapter.create.call_count, 1)
+        self.assertEqual(json.loads(self.journal.read_text())['core_sha256'], self.checked['core_sha256'])
+        self.assertEqual(self.journal.stat().st_mode & 0o777, 0o600)
+
+    def test_existing_receipt_cannot_recover_another_shot(self):
+        with patch.object(gate, 'check', return_value=self.checked):
+            self.submit()
+        gate.atomic_write(self.packet, {'unit': 'shot2'})
+        with self.assertRaisesRegex(gate.GateError, 'journal_unit_mismatch'):
+            self.submit()
+        self.adapter.recover.assert_not_called()
+
+    def test_reopen_rejects_packet_from_another_basis_with_same_unit(self):
+        with patch.object(gate, 'check', return_value=self.checked):
+            self.submit()
+        before = self.journal.read_bytes()
+        gate.atomic_write(self.packet, {'unit': 'shot1', 'basis_sha256': 'other'})
+        with self.assertRaisesRegex(gate.GateError, 'packet_basis_mismatch'):
+            self.submit()
+        self.adapter.recover.assert_not_called()
+        self.assertEqual(self.journal.read_bytes(), before)
+
+    def test_reopen_uses_the_acknowledged_task(self):
+        for receipt in ({'video_task_id': 'original'}, {'task_id': 'original'}):
+            with self.subTest(receipt=receipt):
+                self.adapter.create.return_value = receipt
+                with patch.object(gate, 'check', return_value=self.checked):
+                    self.submit()
+                record = gate.strict_load(self.journal)
+                gate.atomic_write(self.journal, dict(record, task_id='other'))
+                self.adapter.recover.reset_mock()
+                with self.assertRaisesRegex(gate.GateError, 'journal_receipt_task_mismatch'):
+                    self.submit()
+                self.adapter.recover.assert_not_called()
+                del record['task_id']
+                gate.atomic_write(self.journal, record)
+                self.assertEqual(self.submit()['task_id'], 'original')
+                self.assertEqual(record, gate.strict_load(self.journal))
+                self.journal.unlink()
+
+    def test_image_recovery_requires_original_status_receipt(self):
+        adapter = object.__new__(gate.ImageMCPAdapter)
+        adapter.call = Mock()
+        record = {'task_id': 'image-a', 'request_sha256': 'fixed'}
+        adapter.client = Mock()
+        adapter.client.ImageClientError = RuntimeError
+        adapter.call.side_effect = RuntimeError('task_not_found')
+        self.assertEqual(adapter.recover(record)['recovery']['error'], 'task_not_found')
+        adapter.call.side_effect = None
+        for status in ({'error': 'unavailable'}, {'raw_text': 'unavailable'}):
+            adapter.call.return_value = status
+            self.assertEqual(adapter.recover(record)['state'], 'reconciliation_required')
+        for reply in ({'status': 'succeeded'}, {'status': 'succeeded', 'task_id': 'image-b'}):
+            adapter.call.return_value = reply
+            with self.assertRaisesRegex(gate.GateError, 'recovery_task_mismatch'):
+                adapter.recover(record)
+        adapter.call.return_value = {'status': 'failed', 'task_id': 'image-a', 'error': 'generation_failed'}
+        self.assertEqual(adapter.recover(record)['recovery'], adapter.call.return_value)
+        adapter.call.assert_called_with('image.status', {'task_id': 'image-a'})
+
+    def test_video_recovery_keeps_status_failure_distinct_from_an_unavailable_task(self):
+        class StatusError(RuntimeError):
+            def __init__(self, error):
+                self.error = error
+
+        adapter = object.__new__(gate.MCPAdapter)
+        adapter.config = object()
+        adapter.client = Mock()
+        adapter.client.MCPToolError = StatusError
+        record = {'task_id': 'shot-a', 'request_sha256': 'fixed-request'}
+        error = {'code': 'task_not_found', 'retryable': False}
+        adapter.client.mcp_status.side_effect = StatusError(error)
+        lookup = adapter.recover(record)
+        self.assertEqual(lookup['state'], 'reconciliation_required')
+        self.assertEqual(lookup['task_id'], 'shot-a')
+        self.assertEqual(lookup['recovery']['error'], error)
+        adapter.client.mcp_status.side_effect = None
+        adapter.client.mcp_status.return_value = {'error': error}
+        self.assertEqual(adapter.recover(record), lookup)
+        adapter.client.mcp_status.return_value = {'video_task_id': 'shot-a', 'status': 'failed', 'error': error}
+        self.assertEqual(adapter.recover(record)['recovery']['status'], 'failed')
+        adapter.client.mcp_status.return_value = {'video_task_id': 'shot-b', 'status': 'succeeded'}
+        with self.assertRaisesRegex(gate.GateError, 'recovery_task_mismatch'):
+            adapter.recover(record)
+        adapter.client.call_mcp_tool.assert_not_called()
+
+    def test_cli_distinguishes_accepted_and_unknown_for_both_media(self):
+        for command, client in [('submit-image', 'ImageMCPAdapter'), ('submit-video', 'MCPAdapter')]:
+            for response, expected in [({'task_id': 'ok'}, 0), ({}, 2)]:
+                with self.subTest(command=command, response=response):
+                    self.journal.unlink(missing_ok=True)
+                    self.adapter.create.return_value = response
+                    argv = ['gate', command, '--packet', str(self.packet), '--basis', 'basis',
+                            '--basis-sha256', 'fixed', '--journal', str(self.journal), '--client', 'client']
+                    out = io.StringIO()
+                    with patch.object(sys, 'argv', argv), patch.object(gate, 'check', return_value=self.checked), \
+                            patch.object(gate, client, return_value=self.adapter), redirect_stdout(out):
+                        code = gate.main()
+                    self.assertEqual(code, expected)
+                    self.assertIn(json.loads(out.getvalue())['state'], {'submitted', 'submission_unknown'})
+
+
+if __name__ == '__main__':
+    unittest.main()

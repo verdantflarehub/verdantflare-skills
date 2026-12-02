@@ -16,3 +16,5 @@ description: 单镜制作专员，负责单镜候选与返工。在项目导演�
 ## 3. 工具与命令
 
 通过宿主取得固定的项目引用，按[专员接单与回交](../_shared/crew-task.md)记录输入、执行轮次和交付。
+
+单集短剧正式制作用[逐镜投送检查](scripts/production_gate.py)执行 `check`、`submit-video` 和原任务恢复，操作见本岗位第 2 节的能力入口。

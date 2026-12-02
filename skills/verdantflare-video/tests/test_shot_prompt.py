@@ -1,0 +1,163 @@
+import copy
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from shot_prompt import compile_request
+from validate_h3_prompt import validate
+
+
+class ShotPromptTests(unittest.TestCase):
+    def setUp(self):
+        binding = {"camera_id": "C2", "space_sha256": "a" * 64}
+        self.refs = {k: dict(role=role, sha256=sha * 64, **binding) for k, role, sha in
+                     [("view", "camera_frame", "b"), ("light", "lighting", "c")]}
+        bio = dict(biography_sha256="d" * 64, revision="R2", scene_intent="听见呼喊，伸手接印。")
+        self.entry = dict(actors={"女儿": {}}, offscreen_cast=["父亲"], camera="C2", space_sha256="a" * 64,
+                          narrative_cast={"女儿": bio, "父亲": dict(bio, scene_intent="急声催促。")},
+                          lighting_preview="light", camera_frames=["view"], references=self.refs)
+        self.entry["direction"] = dict(purpose="收到船靠岸的消息", camera="舱门低机位看肩膀与手",
+                                       performance="报信者猛指船头，听者立刻抬眼", edit="手指落点切反应",
+                                       events=[dict(id="E1", description="食指伸出越过门框")])
+        self.index = dict(version=3, shots={"S01": self.entry}, book_sha256="e" * 64)
+        self.shot = dict(book_sha256="e" * 64, id="S01", beats=["手停在袖边。"],
+                         summary="船舱双人对话", sound="雨水声", music="N/A")
+        self.rows = [dict(key=k, artifact_id=k, sha256=v["sha256"]) for k, v in self.refs.items()]
+        self.request = dict(route="h3-fasth3", model="minimax-h3-ref2va", quality_profile="fasth3-nvfp4",
+                            references={"images": [{"artifact_id": k, "purpose": k} for k in self.refs]})
+        self.quote = {"reference_mapping": [{"artifact_id": k, "tag": f"<Picture {i}>"}
+                                            for i, k in enumerate(self.refs, 1)]}
+
+    def compile(self):
+        return compile_request(self.shot, self.request, self.quote, self.rows, self.index)
+
+    def fal(self):
+        self.request.update(route="fal", model="bytedance-seedance-2.0-reference-to-video", budget_limit="0.10")
+        self.request.pop("quality_profile")
+
+    def test_h3_fal_share_direction_and_bind_different_tags(self):
+        template = copy.deepcopy(self.request)
+        h3 = self.compile()
+        self.assertEqual(template, self.request)
+        self.assertTrue(validate(h3, dict(self.quote, prompt=h3["prompt"]))["passed"])
+        self.fal()
+        sd2 = self.compile()
+        for prompt in (h3["prompt"], sd2["prompt"]):
+            for phrase in ("急声催促", "仅画外参与", "听见呼喊", "机位 C2 的照明预览", "机位 C2 的空间画框",
+                           "猛指船头", "食指伸出越过门框", "手指落点切反应", "低机位"):
+                self.assertIn(phrase, prompt)
+        self.assertEqual(sd2["budget_limit"], "0.10")
+        self.assertIn("@Image2", sd2["prompt"])
+        self.assertNotIn("<Picture", sd2["prompt"])
+
+    def test_costume_turnaround_is_bound_to_one_character_on_both_routes(self):
+        self.refs["board"] = dict(role="body_board", character_id="女儿", sha256="f" * 64)
+        self.rows.append(dict(key="board", artifact_id="board", sha256="f" * 64))
+        self.request["references"]["images"].append(dict(artifact_id="board", purpose="body_board"))
+        self.quote["reference_mapping"].append(dict(artifact_id="board", tag="<Picture 3>"))
+        for tag in ("<Picture 3>", "@Image3"):
+            if tag == "@Image3":
+                self.fal()
+            with self.subTest(tag=tag):
+                prompt = self.compile()["prompt"]
+                self.assertIn(tag + " 参考用途　女儿的全身造型三视图（正面、侧面、背面）。各格展示同一角色", prompt)
+                self.assertIn("按本镜机位和分镜构图", prompt)
+
+    def test_reverse_angle_does_not_inherit_previous_subject_or_prop_state(self):
+        stale = "the visible actor stays offscreen; seal stays on the ledger"
+        self.refs["face"] = dict(role="identity", character_id="女儿", sha256="f" * 64)
+        self.refs["seal"] = dict(role="prop", sha256="0" * 64)
+        for index, key in enumerate(("face", "seal"), 3):
+            self.rows.append(dict(key=key, artifact_id=key, sha256=self.refs[key]["sha256"]))
+            self.request["references"]["images"].append(dict(artifact_id=key, purpose=stale))
+            self.quote["reference_mapping"].append(dict(artifact_id=key, tag=f"<Picture {index}>", purpose=stale))
+        self.shot["reference_notes"] = {"seal": "交印由插入镜覆盖，本镜印在下框外。"}
+        for route in ("h3", "fal"):
+            with self.subTest(route=route):
+                if route == "fal":
+                    self.fal()
+                compiled = self.compile()
+                face, seal = compiled["references"]["images"][-2:]
+                self.assertIn("女儿的面部身份（本镜画内）", face["purpose"])
+                self.assertIn("本镜印在下框外", seal["purpose"])
+                self.assertNotIn(stale, str(compiled))
+                self.assertEqual(self.request["references"]["images"][-1]["purpose"], stale)
+
+    def test_reference_note_follows_reviewed_input_across_channels(self):
+        self.refs["board"] = dict(role="body_board", character_id="女儿", sha256="f" * 64)
+        self.rows.append(dict(key="board", artifact_id="board", sha256="f" * 64))
+        self.request["references"]["images"].append(dict(artifact_id="board", purpose="body_board"))
+        self.quote["reference_mapping"].append(dict(artifact_id="board", tag="<Picture 3>"))
+        note = "上排锁脸，下排人台只取衣层与袖口。"
+        self.shot["reference_notes"] = {"board": note}
+        for tag in ("<Picture 3>", "@Image3"):
+            if tag == "@Image3":
+                self.fal()
+            line, = [line for line in self.compile()["prompt"].splitlines() if note in line]
+            self.assertTrue(line.startswith(tag + " "))
+            self.assertIn("同一角色", line)
+
+    def test_unbound_reference_note_identifies_missing_input(self):
+        self.shot["reference_notes"] = {"old-board": "只取袖口。"}
+        with self.assertRaisesRegex(ValueError, "old-board"):
+            self.compile()
+
+    def test_first_frame_must_be_a_separate_matching_photographic_input(self):
+        self.request["image_guidance"] = "first_frame"
+        self.shot["first_frame_sha256"] = "b" * 64
+        with self.assertRaisesRegex(ValueError, "opening frame"):
+            self.compile()
+        ident = "opening"
+        self.request["references"]["images"].insert(0, {"artifact_id": ident, "purpose": "first_frame"})
+        self.rows.append(dict(key=ident, artifact_id=ident, sha256="f" * 64))
+        self.shot["first_frame_sha256"] = "f" * 64
+        self.quote["reference_mapping"] = [dict(artifact_id=slot["artifact_id"], tag=f"<Picture {i}>")
+                                           for i, slot in enumerate(self.request["references"]["images"], 1)]
+        self.assertIn("第零帧", self.compile()["prompt"])
+        self.fal()
+        with self.assertRaisesRegex(ValueError, "parameters"):
+            self.compile()
+        self.request.pop("image_guidance")
+        with self.assertRaisesRegex(ValueError, "route guidance differ"):
+            self.compile()
+
+    def test_missing_light_unmapped_slot_and_stale_book(self):
+        self.quote["reference_mapping"].reverse()
+        self.quote["reference_mapping"][0]["tag"] = "<Picture 1>"
+        with self.assertRaisesRegex(ValueError, "preflight tag"):
+            self.compile()
+        self.fal()
+        self.request["references"]["images"].pop()
+        with self.assertRaisesRegex(ValueError, "missing scene inputs: light"):
+            self.compile()
+        self.shot["book_sha256"] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "matching review book"):
+            self.compile()
+
+    def test_packet_beats_cannot_drop_or_replace_signed_action(self):
+        self.shot["beats"] = ["话音刚落。"]
+        for key in ("performance", "camera", "edit", "purpose"):
+            old = self.entry["direction"][key]
+            self.entry["direction"][key] = " "
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "missing signed shot direction"):
+                self.compile()
+            self.entry["direction"][key] = old
+        self.entry["direction"]["events"][0]["description"] = ""
+        with self.assertRaisesRegex(ValueError, "signed shot event"):
+            self.compile()
+
+    def test_fal_requires_explicit_finite_budget(self):
+        self.fal()
+        for budget in [None, "0", "NaN"]:
+            self.request["budget_limit"] = budget
+            with self.subTest(budget=budget), self.assertRaisesRegex(ValueError, "authorized positive budget"):
+                self.compile()
+
+    def test_wrong_light_camera_and_unknown_channel(self):
+        self.refs["light"]["camera_id"] = "wrong"
+        with self.assertRaisesRegex(ValueError, "camera or space revision changed"):
+            self.compile()
+        self.request["route"] = "other"
+        with self.assertRaisesRegex(ValueError, "no verified prompt dialect"):
+            self.compile()
