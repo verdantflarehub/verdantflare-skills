@@ -112,6 +112,43 @@ class BuildTests(unittest.TestCase):
         with zipfile.ZipFile(io.BytesIO(raw)) as archive:
             self.assertTrue(json.loads(archive.read('candidate/source-lock.json'))['source_repository']['dirty'])
 
+    @patch.object(b, 'git_state', return_value={'commit': 'd' * 40, 'dirty': False})
+    def test_explicit_removal_preserves_other_verified_packages(self, _git_state):
+        old_id = 'verdantflare-crew-skillupdate'
+        new_id = 'verdantflare-meta-skillupdate'
+        for sid in (old_id, new_id):
+            path = self.root / 'skills' / sid / 'SKILL.md'
+            path.parent.mkdir(parents=True)
+            path.write_text(f'# {sid}\n')
+        self.recipe['skills'].append({'id': old_id, 'requires': [], 'files': ['SKILL.md']})
+        recipe_path = self.root / 'recipe.json'
+        recipe_path.write_text(json.dumps(self.recipe))
+        original = self.build()
+        archive_path = self.root / 'retained.zip'
+        archive_path.write_bytes(original)
+        self.recipe['skills'][-1]['id'] = new_id
+        recipe_path.write_text(json.dumps(self.recipe))
+        # The selected recipe now includes a local edit to an unrelated skill source.
+        (self.root / 'skills/verdantflare-artifact/references/use.md').write_text('Unreleased edit\n')
+        candidate = b.build(self.root, 'recipe.json', '0.1.1-test.1',
+                            retained_archive=archive_path, retained_digest=b.sha(original),
+                            remove_skill_ids=[old_id])
+        with zipfile.ZipFile(io.BytesIO(candidate)) as new, zipfile.ZipFile(io.BytesIO(original)) as old:
+            release = json.loads(new.read('candidate/release-manifest.json'))
+            self.assertEqual({item['id'] for item in release['packages']}, {'verdantflare-artifact', new_id})
+            for path in ('candidate/packages/verdantflare-artifact.zip',
+                         'candidate/manifests/verdantflare-artifact.json'):
+                self.assertEqual(new.read(path), old.read(path))
+            lock = json.loads(new.read('candidate/source-lock.json'))
+            self.assertEqual(lock['retained_snapshot']['removed_skill_ids'], [old_id])
+            self.assertEqual(lock['retained_snapshot']['skill_ids'], ['verdantflare-artifact'])
+        for removals in ([], [new_id], [old_id, 'verdantflare-artifact'], [old_id, old_id]):
+            with self.subTest(removals=removals), self.assertRaises(ValueError):
+                b.build(self.root, 'recipe.json', '0.1.1-test.2', retained_archive=archive_path,
+                        retained_digest=b.sha(original), remove_skill_ids=removals)
+        with self.assertRaisesRegex(ValueError, 'require a retained snapshot'):
+            b.build(self.root, 'recipe.json', '0.1.1-test.2', remove_skill_ids=[old_id])
+
     def test_recipe_rejections(self):
         for mutate in (
             lambda r: r['skills'].clear(),

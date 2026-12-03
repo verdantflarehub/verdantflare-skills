@@ -1,0 +1,4 @@
+interface:
+  display_name: "技能更新专员"
+  short_description: "Verify Hub skill catalog, releases and withdrawals"
+  default_prompt: "Use $verdantflare-meta-skillupdate to verify and execute a Hub skill update."

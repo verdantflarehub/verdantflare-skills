@@ -19,6 +19,9 @@ SKILLS = (
     "verdantflare-write-markdown",
     "verdantflare-meta-skill",
     "verdantflare-meta-agent",
+    "verdantflare-meta-appupdate",
+    "verdantflare-meta-modelupdate",
+    "verdantflare-meta-skillupdate",
     "verdantflare-write-plan",
 )
 LEGACY_PREFIX_PATTERN = re.compile(r"(?:mk-agent-|mk-meta-|mk_agent_|MK_AGENT_|MK_PRETTIER|test_mk_markdown)")

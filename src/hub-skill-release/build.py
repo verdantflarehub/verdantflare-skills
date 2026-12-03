@@ -129,10 +129,11 @@ def lint_skills(root, skill_ids):
     require(not failures, 'skill lint failed:\n' + '\n'.join(failures))
 
 
-def retained_packages(archive_path, archive_digest, skills):
+def retained_packages(archive_path, archive_digest, skills, removed):
     """Reuse the exact packages from a previously verified Hub snapshot."""
     if archive_path is None:
         require(archive_digest is None, 'retained archive and digest must be supplied together')
+        require(not removed, 'skill removals require a retained snapshot')
         return {}, None
     require(archive_digest is not None and re.fullmatch(r'[0-9a-f]{64}', archive_digest),
             'invalid retained archive digest')
@@ -147,10 +148,15 @@ def retained_packages(archive_path, archive_digest, skills):
         lock = archive.read('candidate/source-lock.json')
         require(old['schema_version'] == SCHEMA and sha(lock) == old['source_lock_sha256'],
                 'invalid retained archive provenance')
+        previous_ids = [item['id'] for item in old['packages']]
+        require(len(previous_ids) == len(set(previous_ids)), 'duplicate retained skill id')
+        require(set(previous_ids) - set(skills) == removed,
+                'removed skills must exactly match the retained IDs absent from the new recipe')
         result = {}
         for item in old['packages']:
             sid = item['id']
-            require(sid in skills and sid not in result, 'retained skill absent from recipe or duplicated')
+            if sid in removed:
+                continue
             require(item['requires'] == skills[sid]['requires'], f'retained dependencies changed: {sid}')
             package_path, manifest_path = f'packages/{sid}.zip', f'manifests/{sid}.json'
             artifact = item['artifact']
@@ -175,7 +181,8 @@ def git_state(root):
     return {'commit': git('rev-parse', 'HEAD'), 'dirty': bool(git('status', '--porcelain'))}
 
 
-def build(root, recipe_name, release_id, *, allow_dirty=False, retained_archive=None, retained_digest=None, replace_skill_ids=()):
+def build(root, recipe_name, release_id, *, allow_dirty=False, retained_archive=None,
+          retained_digest=None, replace_skill_ids=(), remove_skill_ids=()):
     require(RELEASE.fullmatch(release_id) and '..' not in release_id, 'invalid release id')
     require(not root.is_symlink(), 'source root symlink rejected')
     state = git_state(root)
@@ -191,7 +198,11 @@ def build(root, recipe_name, release_id, *, allow_dirty=False, retained_archive=
     skills = validate_recipe(recipe)
     # Trusted source is not the same as conforming content: lint before anything is packaged.
     source(LINTER)
-    inherited, retained_source = retained_packages(retained_archive, retained_digest, skills)
+    removed = set(remove_skill_ids)
+    require(len(removed) == len(remove_skill_ids), 'duplicate removed skill id')
+    inherited, retained_source = retained_packages(retained_archive, retained_digest, skills, removed)
+    if removed:
+        retained_source['removed_skill_ids'] = sorted(removed)
     replacements = set(replace_skill_ids)
     require(len(replacements) == len(replace_skill_ids), 'duplicate replacement skill')
     require(replacements <= set(inherited), 'replacement skill absent from retained snapshot')
@@ -304,10 +315,11 @@ def main():
     parser.add_argument('--retained-archive', type=Path)
     parser.add_argument('--retained-digest')
     parser.add_argument('--replace-skill', action='append', default=[])
+    parser.add_argument('--remove-skill', action='append', default=[])
     args = parser.parse_args()
     data = build(args.source, args.recipe, args.release, allow_dirty=args.allow_dirty,
                  retained_archive=args.retained_archive, retained_digest=args.retained_digest,
-                 replace_skill_ids=args.replace_skill)
+                 replace_skill_ids=args.replace_skill, remove_skill_ids=args.remove_skill)
     for parent in args.output.absolute().parents:
         require(not parent.is_symlink(), 'output parent symlink rejected')
     with args.output.open('xb') as output:
