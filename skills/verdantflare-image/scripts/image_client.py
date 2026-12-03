@@ -859,6 +859,14 @@ def cmd_generate(args: argparse.Namespace) -> int:
                 mcp_args["upscale"] = args.upscale.lower()
         if getattr(args, "channel_account_id", ""):
             mcp_args["channel_account_id"] = args.channel_account_id
+        if getattr(args, "session_id", ""):
+            mcp_args["session_id"] = args.session_id.strip()
+        if getattr(args, "continue_from_task_id", ""):
+            mcp_args["continue_from_task_id"] = args.continue_from_task_id.strip()
+        if getattr(args, "session_mode", None):
+            mcp_args["session_mode"] = args.session_mode
+        if getattr(args, "allow_multi_image", False):
+            mcp_args["allow_multi_image"] = True
 
         print(
             f"[*] 提交 MCP 生图请求 -> {base_url} [{tool_name}] (engine={engine}, model={resolved_model}, ratio={args.aspect_ratio}, res={args.resolution})"
@@ -1112,6 +1120,91 @@ def cmd_generate_batch(args: argparse.Namespace) -> int:
     return 0 if ok_count == len(items) else 1
 
 
+def cmd_generate_set(args: argparse.Namespace) -> int:
+    """在同一 ChatGPT 会话上下文中顺序生成一组风格与身份连贯的图片（image.create_set）。"""
+    base_url, token = load_config()
+    if not is_mcp_endpoint(base_url):
+        print("[-] 错误: generate-set 需要 Studio MCP 端点 (/mcp)", file=sys.stderr)
+        return 1
+    project_id = validate_project_id(args.project_id)
+    prompts = [p.strip() for p in (getattr(args, "prompts", None) or []) if isinstance(p, str) and p.strip()]
+    if getattr(args, "manifest", ""):
+        manifest_path = Path(args.manifest).resolve()
+        if not manifest_path.is_file():
+            print(f"[-] 错误: manifest 文件不存在: {manifest_path}", file=sys.stderr)
+            return 1
+        raw_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        entries = raw_manifest.get("prompts") if isinstance(raw_manifest, dict) else raw_manifest
+        if isinstance(entries, list):
+            for entry in entries:
+                if isinstance(entry, str) and entry.strip():
+                    prompts.append(entry.strip())
+                elif isinstance(entry, dict) and isinstance(entry.get("prompt"), str) and entry["prompt"].strip():
+                    prompts.append(entry["prompt"].strip())
+    if not 1 <= len(prompts) <= 12:
+        print("[-] 错误: generate-set 需要 1 至 12 条非空 prompt（通过 --prompt 或 --manifest 提供）", file=sys.stderr)
+        return 1
+
+    ref_artifact_ids: list[str] = []
+    for ref_img_str in (getattr(args, "ref_images", None) or []):
+        r_path = Path(ref_img_str).resolve()
+        if not r_path.is_file():
+            print(f"[-] 错误: 参考图不存在: {r_path}", file=sys.stderr)
+            return 1
+        upload_res = upload_artifact_file(base_url=base_url, token=token, project_id=project_id, file_path=r_path)
+        rid = upload_res.get("artifact", {}).get("artifact_id", "") or upload_res.get("artifact_id", "")
+        if rid:
+            ref_artifact_ids.append(rid)
+
+    idempotency_key = args.idempotency_key or f"set-{int(time.time() * 1000)}-{os.urandom(3).hex()}"
+    mcp_args: dict[str, Any] = {
+        "project_id": project_id,
+        "idempotency_key": idempotency_key,
+        "prompts": prompts,
+        "session_mode": getattr(args, "session_mode", "auto") or "auto",
+        "engine": "codex",
+        "model": getattr(args, "model", "") or "gpt-image-2.6-sunburst",
+        "aspect_ratio": args.aspect_ratio,
+        "resolution": getattr(args, "resolution", None) or "2k",
+        "quality": getattr(args, "quality", None) or "high",
+        "background": getattr(args, "background", "auto") or "auto",
+        "budget_limit": getattr(args, "budget_limit", None) or "1.00",
+        "per_image_timeout_seconds": float(getattr(args, "per_image_timeout", 240.0) or 240.0),
+    }
+    if getattr(args, "session_id", ""):
+        mcp_args["session_id"] = args.session_id.strip()
+    if getattr(args, "channel_account_id", ""):
+        mcp_args["channel_account_id"] = args.channel_account_id
+    if ref_artifact_ids:
+        mcp_args["reference_artifact_ids"] = ref_artifact_ids
+
+    total_timeout = max(120.0, len(prompts) * mcp_args["per_image_timeout_seconds"] + 60.0)
+    print(f"[*] 提交同会话组图请求 -> {base_url} [image.create_set] (count={len(prompts)}, mode={mcp_args['session_mode']})")
+    try:
+        res = call_mcp_tool(base_url, token, "image.create_set", mcp_args, timeout=total_timeout)
+    except ImageClientError as e:
+        print(f"[-] 组图执行失败: {e}", file=sys.stderr)
+        return 1
+
+    session_id = res.get("session_id", "")
+    print(f"[+] 组图完成: session_id={session_id}, completed={res.get('completed', 0)}/{res.get('total', len(prompts))}, failed={res.get('failed', 0)}")
+    output_dir = Path(args.output_dir).resolve() if getattr(args, "output_dir", "") else None
+    if output_dir:
+        output_dir.mkdir(parents=True, exist_ok=True)
+    for item in res.get("items") or []:
+        idx = item.get("index")
+        art_id = item.get("artifact_id")
+        status = item.get("status")
+        print(f"    [{idx:02d}] status={status} task_id={item.get('task_id')} artifact_id={art_id}")
+        if output_dir and status == "completed" and art_id:
+            target = output_dir / f"{idempotency_key}_{idx:02d}.png"
+            download_artifact_file(base_url=base_url, token=token, artifact_id=art_id, output_path=target)
+            for extra_i, extra_id in enumerate(item.get("extra_artifact_ids") or [], start=2):
+                extra_target = output_dir / f"{idempotency_key}_{idx:02d}_{extra_i}.png"
+                download_artifact_file(base_url=base_url, token=token, artifact_id=extra_id, output_path=extra_target)
+    return 0 if not res.get("failed") else 1
+
+
 def cmd_download(args: argparse.Namespace) -> int:
     """单独下载指定产物。"""
     base_url, token = load_config()
@@ -1177,6 +1270,10 @@ def main() -> int:
     sub_gen.add_argument("--idempotency-key", default="", help="客户端幂等业务键")
     sub_gen.add_argument("--budget-limit", default=None, help="Google Flow 使用可选的非负整数积分上限。Codex、Gemini、Grok 的 USD 上限默认 1.00")
     sub_gen.add_argument("--channel-account-id", default="", help="可选渠道账号 ID")
+    sub_gen.add_argument("--session-id", default="", help="可选 ChatGPT 会话 ID（同会话自动续接上下文并锁号）")
+    sub_gen.add_argument("--continue-from-task-id", default="", help="可选前序 task_id（自动续接其 ChatGPT 会话与上下文）")
+    sub_gen.add_argument("--session-mode", choices=["auto", "ws_native", "history_replay"], default=None, help="ChatGPT 会话续链模式（默认 auto）")
+    sub_gen.add_argument("--allow-multi-image", action="store_true", help="允许 ChatGPT 单次响应产出多张图")
     sub_gen.add_argument("--wait", action="store_true", help="等待任务生成完成")
     sub_gen.add_argument("--timeout", type=float, default=600.0, help="轮询超时时间 (秒，默认 600)")
     sub_gen.add_argument("--image", "--reference", dest="image", default="", help="主参考底图本地路径")
@@ -1210,6 +1307,26 @@ def main() -> int:
     sub_batch.add_argument("--rate-rating", choices=["general", "nsfw"], default=None)
     sub_batch.add_argument("--rate-reason", default="")
     sub_batch.set_defaults(func=cmd_generate_batch)
+
+    # generate-set
+    sub_set = subparsers.add_parser("generate-set", help="在同一 ChatGPT 会话中顺序生成一组连贯图片 (image.create_set)")
+    sub_set.add_argument("--manifest", default="", help="JSON 提示词清单路径（数组或 {\"prompts\": [...]}）")
+    sub_set.add_argument("--prompt", dest="prompts", action="append", default=[], help="按序生图提示词（可重复指定 1-12 次）")
+    sub_set.add_argument("--project-id", required=True, help="当前 Studio Project 的小写 UUIDv7 标识")
+    sub_set.add_argument("--idempotency-key", default="", help="组图基础幂等键（每张自动追加 -01, -02）")
+    sub_set.add_argument("--session-id", default="", help="可选指定/续跑的会话 ID")
+    sub_set.add_argument("--session-mode", choices=["auto", "ws_native", "history_replay"], default="auto", help="ChatGPT 会话续链模式 (默认 auto)")
+    sub_set.add_argument("--model", default="", help="默认 gpt-image-2.6-sunburst")
+    sub_set.add_argument("--aspect-ratio", choices=["16:9", "9:16", "1:1", "4:3", "3:4", "3:2", "2:3"], default="16:9")
+    sub_set.add_argument("--resolution", choices=["1k", "2k", "4k"], default=None)
+    sub_set.add_argument("--quality", choices=["auto", "low", "medium", "high", "xhigh", "max", "hd", "standard"], default=None)
+    sub_set.add_argument("--background", choices=["auto", "transparent", "opaque"], default="auto")
+    sub_set.add_argument("--budget-limit", default=None)
+    sub_set.add_argument("--channel-account-id", default="")
+    sub_set.add_argument("--ref-image", "--ref", dest="ref_images", action="append", default=[], help="可选首轮参考图路径")
+    sub_set.add_argument("--output-dir", default="", help="下载保存整组图片的目标目录")
+    sub_set.add_argument("--per-image-timeout", type=float, default=240.0, help="单张等待超时秒数 (默认 240)")
+    sub_set.set_defaults(func=cmd_generate_set)
 
     # download
     sub_dl = subparsers.add_parser("download", help="下载指定 Artifact 图像")

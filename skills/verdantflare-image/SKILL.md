@@ -11,7 +11,7 @@ description: 用户选择 VF 图像制作时，通过 VerdantFlare Image MCP 执
 用户明确要求“直接用 GPT／客户端原生生图，不使用 VF／不走 MCP”时，本技能不适用。将该路径约束传递给上层导演与人物专员，使用宿主实际提供的原生生图工具；缺少原生能力时说明缺口，不能静默调用 VF、改为供应商脚本或自动上传结果。仅指定“GPT Image”表示模型偏好，在 VF 制作中沿用本技能，提交前简短说明“通过 VF 调用 GPT Image”。账号登录或 API Key 认证方式不决定执行路径。
 <!-- image-routing:end -->
 
-本技能通过 Studio Image MCP（`image.create/edit/inpaint/status/wait/result/rate_content` 及 `image.import*`）生成、编辑、恢复与下载具有不可变 Artifact 与 SHA-256 的图像候选。已绑定 Studio 项目的创作与返修默认完成素材传输、原项目保存及角色关联核验，沿用真实 `project_id`；仅本地、只讨论或暂不上传的明确限定优先。不负责 MV 导演或视频剪辑，不绕过 MCP/受控客户端直连供应商。
+本技能通过 Studio Image MCP（`image.create/create_set/edit/inpaint/status/wait/result/rate_content` 及 `image.import*`）生成、编辑、同会话组图、恢复与下载具有不可变 Artifact 与 SHA-256 的图像候选。已绑定 Studio 项目的创作与返修默认完成素材传输、原项目保存及角色关联核验，沿用真实 `project_id`；仅本地、只讨论或暂不上传的明确限定优先。不负责 MV 导演或视频剪辑，不绕过 MCP/受控客户端直连供应商。
 
 **模型选型与自动路由**：上层专员或调用方通过逻辑模型入参 `model` 选引擎，渠道网关由本技能内部自动映射（失败不静默切渠道）——默认 **GPT Image 2.6**（`engine="codex"`，`gpt-image-2.6-sunburst`）；指定 **Nano Banana 2 / 2.1 / Pro** 时默认一律走 **Google Flow**（`engine="google-flow"`，`nano2` / `nano21` / `nano-pro`，支持免费 `2k`/`4k` 超分），仅显式指定时用 Google AI Studio（`gemini`）；另有 **Grok**（单图轻编辑）与 **MOSS-Image**（文字海报/坐标排版，不保人脸一致）。生成产物在展示与同步前必须完成 K09 `image.rate_content`。
 
@@ -38,6 +38,7 @@ description: 用户选择 VF 图像制作时，通过 VerdantFlare Image MCP 执
 ```text
 python3 scripts/image_client.py stats
 python3 scripts/image_client.py generate --project-id <project_id> --idempotency-key <key> --prompt "<prompt>" --wait -o <path>
+python3 scripts/image_client.py generate-set --project-id <project_id> --idempotency-key <key> --prompt "<p1>" --prompt "<p2>" --output-dir <dir>
 python3 scripts/image_client.py generate-batch --project-id <project_id> --manifest <tasks.json> --concurrency 4
 python3 scripts/image_client.py status <task_id>
 python3 scripts/image_client.py download <artifact_id> --output <path>
