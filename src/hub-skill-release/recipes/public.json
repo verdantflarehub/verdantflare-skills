@@ -211,7 +211,8 @@
         "references/common-crew-task.md",
         "references/common-project-world.md",
         "references/common-workspace.md",
-        "scripts/audit_images.py"
+        "scripts/audit_images.py",
+        "scripts/split_27grid.py"
       ]
     },
     {
@@ -270,7 +271,8 @@
         "scripts/channel_contract.py",
         "scripts/load_env.py",
         "scripts/validate_h3_prompt.py",
-        "scripts/video_client.py"
+        "scripts/video_client.py",
+        "references/prompting.md"
       ]
     },
     {
@@ -381,7 +383,29 @@
         "references/common-workspace.md",
         "references/content-rating-rubric.md",
         "references/schemas.md",
-        "scripts/load_env.py"
+        "scripts/load_env.py",
+        "references/00.common.workflow.md",
+        "references/wow-library-cinema.md",
+        "references/wow-library-concepts.md",
+        "references/wow-library.md",
+        "resources/templates/01.Workflow.md",
+        "resources/templates/01.Workflow.svg",
+        "resources/templates/database.md",
+        "resources/templates/database/character-process.md",
+        "resources/templates/database/character-result.md",
+        "resources/templates/database/delivery-process.md",
+        "resources/templates/database/delivery-result.md",
+        "resources/templates/database/direction-process.md",
+        "resources/templates/database/direction-result.md",
+        "resources/templates/database/edit-process.md",
+        "resources/templates/database/edit-result.md",
+        "resources/templates/database/review.md",
+        "resources/templates/database/set-process.md",
+        "resources/templates/database/set-result.md",
+        "resources/templates/database/shoot-process.md",
+        "resources/templates/database/shoot-result.md",
+        "resources/templates/database/storyboard-process.md",
+        "resources/templates/database/storyboard-result.md"
       ]
     }
   ]
