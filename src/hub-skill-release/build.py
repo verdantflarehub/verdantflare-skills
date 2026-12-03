@@ -129,6 +129,44 @@ def lint_skills(root, skill_ids):
     require(not failures, 'skill lint failed:\n' + '\n'.join(failures))
 
 
+def retained_packages(archive_path, archive_digest, skills):
+    """Reuse the exact packages from a previously verified Hub snapshot."""
+    if archive_path is None:
+        require(archive_digest is None, 'retained archive and digest must be supplied together')
+        return {}, None
+    require(archive_digest is not None and re.fullmatch(r'[0-9a-f]{64}', archive_digest),
+            'invalid retained archive digest')
+    require(archive_path.stat().st_size <= MAX_ARCHIVE, 'retained archive exceeds size limit')
+    raw = archive_path.read_bytes()
+    require(sha(raw) == archive_digest, 'retained archive digest mismatch')
+    with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+        entries = archive.infolist()
+        require(len(entries) <= MAX_ENTRIES and sum(f.file_size for f in entries) <= MAX_EXPANDED
+                and len(set(archive.namelist())) == len(entries), 'invalid retained archive bounds')
+        old = json.loads(archive.read('candidate/release-manifest.json'))
+        lock = archive.read('candidate/source-lock.json')
+        require(old['schema_version'] == SCHEMA and sha(lock) == old['source_lock_sha256'],
+                'invalid retained archive provenance')
+        result = {}
+        for item in old['packages']:
+            sid = item['id']
+            require(sid in skills and sid not in result, 'retained skill absent from recipe or duplicated')
+            require(item['requires'] == skills[sid]['requires'], f'retained dependencies changed: {sid}')
+            package_path, manifest_path = f'packages/{sid}.zip', f'manifests/{sid}.json'
+            artifact = item['artifact']
+            require(artifact['path'] == package_path and artifact['file_manifest'] == manifest_path,
+                    'invalid retained package paths')
+            package = archive.read('candidate/' + package_path)
+            manifest = archive.read('candidate/' + manifest_path)
+            require(record(package) == {'size': artifact['size'], 'sha256': artifact['sha256']}
+                    and sha(manifest) == artifact['file_manifest_sha256'], 'retained package proof does not match')
+            require(json.loads(manifest)['skill_id'] == sid, 'retained package manifest belongs to another skill')
+            result[sid] = (package, manifest, artifact)
+    return result, {'release_id': old['release_id'], 'archive_sha256': archive_digest,
+                    'source_commit': json.loads(lock)['source_repository']['commit'],
+                    'skill_ids': sorted(result)}
+
+
 def git_state(root):
     def git(*args):
         return subprocess.check_output(['git', '-C', str(root), *args], text=True).strip()
@@ -137,7 +175,7 @@ def git_state(root):
     return {'commit': git('rev-parse', 'HEAD'), 'dirty': bool(git('status', '--porcelain'))}
 
 
-def build(root, recipe_name, release_id, *, allow_dirty=False):
+def build(root, recipe_name, release_id, *, allow_dirty=False, retained_archive=None, retained_digest=None):
     require(RELEASE.fullmatch(release_id) and '..' not in release_id, 'invalid release id')
     require(not root.is_symlink(), 'source root symlink rejected')
     state = git_state(root)
@@ -153,13 +191,24 @@ def build(root, recipe_name, release_id, *, allow_dirty=False):
     skills = validate_recipe(recipe)
     # Trusted source is not the same as conforming content: lint before anything is packaged.
     source(LINTER)
-    lint_skills(root, skills)
+    inherited, retained_source = retained_packages(retained_archive, retained_digest, skills)
+    lint_skills(root, set(skills) - set(inherited))
     files, packages, all_payloads = {}, [], {}
     public = recipe_name == 'src/hub-skill-release/recipes/public.json'
     if public:
         source('src/hub-skill-release/public_projection.py')
         source(public_projection.VIDEO_PROJECTOR)
     for sid, item in sorted(skills.items()):
+        if sid in inherited:
+            package, manifest, artifact = inherited[sid]
+            files['candidate/' + artifact['path']] = package
+            files['candidate/' + artifact['file_manifest']] = manifest
+            packages.append({'id': sid, 'version': release_id, 'requires': item['requires'],
+                             'status': 'assembled', 'blockers': [], 'artifact': artifact})
+            # Only the newly selected sources need projection. Include every
+            # existing path when resolving links from their packed documents.
+            all_payloads.update((entry['path'], b'') for entry in json.loads(manifest)['files'])
+            continue
         payload = {}
         for name in item['files']:
             key = public_projection.source_path(sid, name) if public else 'skills/' + sid + '/' + name
@@ -191,9 +240,11 @@ def build(root, recipe_name, release_id, *, allow_dirty=False):
         require(b'{{' not in guides[name], 'unresolved guide placeholder')
     # Include the actual builder in the provenance snapshot without packaging credentials.
     source('src/hub-skill-release/build.py')
-    lock = encoded({'schema_version': SCHEMA, 'release_id': release_id,
-                    'source_repository': state,
-                    'files': {name: record(data) for name, data in sorted(captured.items())}})
+    provenance = {'schema_version': SCHEMA, 'release_id': release_id, 'source_repository': state,
+                  'files': {name: record(data) for name, data in sorted(captured.items())}}
+    if retained_source is not None:
+        provenance['retained_snapshot'] = retained_source
+    lock = encoded(provenance)
     files['candidate/source-lock.json'] = lock
     release = encoded({'schema_version': SCHEMA, 'release_id': release_id,
                        'release_stage': 'integration-candidate', 'authentication': 'unsigned',
@@ -217,8 +268,11 @@ def main():
     parser.add_argument('--release', required=True)
     parser.add_argument('--output', required=True, type=Path)
     parser.add_argument('--allow-dirty', action='store_true', help='Local development only; Control rejects dirty inputs')
+    parser.add_argument('--retained-archive', type=Path)
+    parser.add_argument('--retained-digest')
     args = parser.parse_args()
-    data = build(args.source, args.recipe, args.release, allow_dirty=args.allow_dirty)
+    data = build(args.source, args.recipe, args.release, allow_dirty=args.allow_dirty,
+                 retained_archive=args.retained_archive, retained_digest=args.retained_digest)
     for parent in args.output.absolute().parents:
         require(not parent.is_symlink(), 'output parent symlink rejected')
     with args.output.open('xb') as output:
