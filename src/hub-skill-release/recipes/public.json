@@ -407,6 +407,33 @@
         "resources/templates/database/storyboard-process.md",
         "resources/templates/database/storyboard-result.md"
       ]
+    },
+    {
+      "id": "verdantflare-crew-appupdate",
+      "requires": [],
+      "files": [
+        "SKILL.md",
+        "references/01.summary.entrypoint.md",
+        "references/02.distribution.entrypoint.md"
+      ]
+    },
+    {
+      "id": "verdantflare-crew-skillupdate",
+      "requires": [],
+      "files": [
+        "SKILL.md",
+        "references/01.summary.entrypoint.md",
+        "references/02.release.entrypoint.md"
+      ]
+    },
+    {
+      "id": "verdantflare-crew-modelupdate",
+      "requires": [],
+      "files": [
+        "SKILL.md",
+        "references/01.summary.entrypoint.md",
+        "references/02.gateway.entrypoint.md"
+      ]
     }
   ]
 }
