@@ -1,11 +1,13 @@
 ---
 name: verdantflare-speech
-description: 通过 VerdantFlare Studio 从 World 声线资产或项目参考录音生成对白、旁白和新文稿，支持发音词典、情绪控制、逐句换声、过期 take 检出、听审返修和归档。也用于基于参考特征规划音色变化、准备新声线候选；歌曲与 RVC 换声交由 Music。
+description: 用户选择 VF 配音时，通过 VerdantFlare Studio 从 World 声线资产或项目参考录音生成对白、旁白和新文稿，支持发音词典、情绪控制、逐句换声、过期 take 检出、听审返修和归档。也用于基于参考特征规划音色变化、准备新声线候选；歌曲与 RVC 换声交由 Music。
 metadata:
   version: "0.4.0"
 ---
 
 # VerdantFlare Speech
+
+用户明确要求不用 VF、只用指定客户端生成语音时，跳过本技能及其 Studio 调用，由宿主使用符合要求的可用工具。能力缺失时说明具体缺口。原生产物按指定方式交付，不自动同步。仅在 VF 制作中指定模型名时，沿用本技能并在提交前说明路径。
 
 ## 1. 范围与边界
 

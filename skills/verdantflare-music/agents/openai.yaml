@@ -1,4 +1,4 @@
 interface:
   display_name: "VerdantFlare Music"
   short_description: "Create video scores, independent music stems and songs"
-  default_prompt: "使用 $verdantflare-music 为当前视频制作配乐，核验实际长度与唱声，保留独立音乐轨及来源，按已有授权和选用继续。"
+  default_prompt: "当用户选择 VF 音乐制作时，使用 $verdantflare-music 为当前视频制作配乐，核验实际长度与唱声，保留独立音乐轨及来源，按已有授权和选用继续。"

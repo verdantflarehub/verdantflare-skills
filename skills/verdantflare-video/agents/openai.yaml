@@ -1,4 +1,4 @@
 interface:
   display_name: "VerdantFlare Video"
   short_description: "Generate and recover video tasks through Studio MCP"
-  default_prompt: "Use $verdantflare-video to make a video from this brief using the host's configured model and channel after checking availability, unless I specify them."
+  default_prompt: "When the user chooses VF video production: Use $verdantflare-video to make a video from this brief using the host's configured model and channel after checking availability, unless I specify them."

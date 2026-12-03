@@ -7,10 +7,19 @@ description: 音乐 MV 总导演按舞台演唱、舞蹈、剧情叙事或舞台
 
 ## 1. 范围与边界
 
+<!-- image-routing:start -->
+用户指定生成路径时，将其作为派单约束原样传递。明确要求“直接用 GPT／客户端原生生图，不使用 VF／不走 MCP”时，跳过 VF 图像技能与 Image MCP，使用宿主实际提供的原生工具；能力缺失时说明缺口，不能静默回退 VF 或自动同步结果。仅指定 GPT Image 时，在 VF 制作中默认通过 VF 调用，并在提交前告知。
+<!-- image-routing:end -->
+
 音乐 MV 总导演根据创作者的委托选择拍摄模板，以已批准的 Master WAV 为唯一音频与时间线事实源。总导演对全片表达、角色与空间的一致性、跨段剪辑和剧组交接负责。执行导演组织受托段落，单镜制作与返修交给相应专员。本片审核人为出品人。出品人明确委托的事项由总导演按授权范围代审。
+
+**创作目的。** 先听母带，把叙述对象和情绪转折标在具体乐句上，用同一段声音试配两种表达，写明选定的形式、基调和依据，再派创意与分镜。纯意象 MV 可用空间、材质、光色或重复物象贯穿乐句，先交代表画格与带母带的动态分镜。确认要演唱、编舞或讲故事时才派相应岗位。
+
+按目标画幅原速连看全片，判断是否达到约定水准，标出第一次吸引注意和最易走神的时间码。结合具体镜头、动作或声音写明判断与负责返修的岗位，在前后镜中复核。
 
 ## 2. 能力清单与按任务读取
 
+先定创作形态，再按时长与交付方式取下表入口。用光色、材质、物体或空间承载歌曲的段落进入[意象表达](references/07.imagery.entrypoint.md)。涉及演出或情节的段落按[演唱](references/03.performance.entrypoint.md)、[舞蹈](references/04.dance.entrypoint.md)、[叙事](references/05.narrative.entrypoint.md)或[混合](references/06.mixed.entrypoint.md)加载对应工作流。
 每项原子能力对应一种 MV 拍摄模板。先根据观众主要看什么选择模板，再按委托确定母带区间、画幅和交付方式。
 
 | 原子能力（模板入口）                                   | 适用的创作意图                                       |
@@ -46,9 +55,12 @@ MV 总导演维护[哇塞库](references/wow-library.md)（含 101–110 思想�
 
 四种模板共用三次看片判断。拍前，总导演把音乐节拍、叙事节拍与情绪的积累和释放落实到带声分镜；拍中，承接段落的执行导演连看粗剪，判断重复段落有无推进；送审前，剪辑专员试剪有疑问的镜头，总导演连看全片决定保留、重剪或补拍。具体材料、退回对象与复看条件见[三次质量判断](references/00.common.acceptance.md#5-作品质量的三次判断)。
 
-
 > **共享项目数据库与工作流规范**：本导演必须遵循 [导演共享规范：项目数据库、工作流与隔离 Session 契约](../_shared/director-project-workflow.md)（总导演主责建库与冻结归档，过程/成果/素材/归档四区分离，一岗一隔离 Session，调色前置，.md 人机共读 / .json 机器契约）。
 
 ## 3. 工具与命令
 
+人工选片由导演在当前对话呈现候选、接收回复并按范围回写原 Studio 审核记录。材料、版本与接收方按[剧组交接](../_shared/crew-task.md#3-汇报与停止)核对。
+
 本技能经宿主 Studio MCP 调度 Project / Artifact / Image / Video / Music 工具链；本地环境加载辅助脚本见 [load_env.py](scripts/load_env.py)，各单元确定性拼图与切片脚本位于项目内 `units/<Block_ID>/source/build/`（如 `compose_inputs.go`、`split_wav.go`）。JSON 机器契约样例见 [schemas.md](references/schemas.md)。
+
+收全长或节选工作片时，按[母带与工作片检查](scripts/check_master_cut.py)比对 Studio 固定母带、该版应覆盖的采样区间和画面结束位置。用法见[段落回收](references/00.common.rules.md#6-段落派单与粗剪回收)。

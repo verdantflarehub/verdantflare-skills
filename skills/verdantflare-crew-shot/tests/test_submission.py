@@ -45,6 +45,77 @@ class SubmissionTests(unittest.TestCase):
             with self.subTest(row=row), self.assertRaises(gate.GateError):
                 mapping(row)
 
+    def test_accepted_task_needs_the_same_references_and_reopen_never_resubmits(self):
+        slots = [{'artifact_id': name, 'purpose': name} for name in ('father', 'daughter')]
+        self.request['references'] = {'images': slots}
+        mapping = [dict(slot, role='images', tag=f'<Picture {i}>') for i, slot in enumerate(slots, 1)]
+        quote = {'reference_mapping': mapping}
+        self.checked.update(request_sha256=gate.refs.request_digest(self.request),
+                            prompt_mapping=gate.prompt_mapping(quote, self.request))
+        self.adapter.preflight.return_value = quote
+        for rows in (None, mapping[:1], mapping + mapping[:1],
+                     [dict(mapping[0], purpose='other'), mapping[1]],
+                     [dict(mapping[0], tag='<Picture 2>'), dict(mapping[1], tag='<Picture 1>')],
+                     list(reversed(mapping))):
+            receipt = {'task_id': 'accepted'}
+            if rows is not None:
+                receipt['reference_mapping'] = rows
+            self.adapter.create.return_value = receipt
+            self.adapter.create.reset_mock()
+            with self.subTest(rows=rows), patch.object(gate, 'check', return_value=self.checked):
+                record = self.submit()
+                valid = rows == list(reversed(mapping))
+                self.assertEqual(record['state'], 'submitted' if valid else 'reconciliation_required')
+                self.assertEqual(record['task_id'], 'accepted')
+                self.assertEqual(self.submit()['state'], 'recovered' if valid else 'reconciliation_required')
+                if not valid:
+                    self.assertIn('reference_receipt_error', record)
+                    self.adapter.recover.side_effect = None
+                    self.adapter.recover.return_value = {'state': 'recovered', 'task_id': 'accepted', 'recovery': quote}
+                    self.assertEqual(self.submit()['state'], 'recovered')
+                    self.adapter.recover.side_effect = lambda old: {'state': 'recovered', 'task_id': old['task_id']}
+                if valid:
+                    self.adapter.recover.side_effect = None
+                    self.adapter.recover.return_value = {
+                        'state': 'recovered', 'task_id': 'accepted',
+                        'recovery': {'reference_mapping': mapping[:-1]},
+                    }
+                    self.assertEqual(self.submit()['state'], 'reconciliation_required')
+                    self.adapter.recover.side_effect = lambda old: {'state': 'recovered', 'task_id': old['task_id']}
+                self.adapter.create.assert_called_once()
+                self.journal.unlink()
+
+    def test_fast_h3_ready_flag_requires_the_current_prompt(self):
+        adapter = gate.MCPAdapter.__new__(gate.MCPAdapter)
+        adapter.client = Mock()
+        adapter.config = {}
+        adapter.client.check_mcp_tools.return_value = {
+            'create_tool': 'video.create', 'capabilities': {}, 'tools': ['video.preflight']}
+        adapter.client.select_route.return_value = (None, None, {})
+        request = dict(route='h3-fasth3', model='minimax-h3-ref2va', prompt='走时用左掌压住腰前')
+        quote = dict(status='validated', can_submit=True, input_digest='sha256:' + 'a' * 64,
+                     resolved_output=dict(frames=158, width=768, height=1344), prompt=request['prompt'])
+        adapter.client.call_mcp_tool.return_value = quote
+        adapter.preflight(request)
+        for stale in ('绕舱角', None):
+            with self.subTest(stale=stale):
+                adapter.client.call_mcp_tool.return_value = dict(quote, prompt=stale)
+                with self.assertRaisesRegex(gate.GateError, 'preflight_prompt_differs_from_request'):
+                    adapter.preflight(request)
+                self.assertIsNone(adapter.admitted_digest)
+        adapter.client.call_mcp_tool.return_value = {'can_submit': True}
+        adapter.preflight(dict(route='fal', model='bytedance-seedance-2.0-reference-to-video'))
+
+    def test_timeline_pcm_preflight_checks_sample_rounding_and_start(self):
+        clock = dict(start_frame=0, target_frames=107, sample_count=214000, sample_rate=48000)
+        quote = dict(audio_guidance='timeline', resolved_output={'fps': 24, 'frames': 107})
+        for count in (213999, 214000, 214001):
+            gate.check_timeline_audio(dict(quote, timeline_audio=dict(clock, sample_count=count)))
+        for invalid in (None, dict(clock, start_frame=True), dict(clock, start_frame=1),
+                        dict(clock, sample_count=213998), dict(clock, target_frames=108)):
+            with self.subTest(clock=invalid), self.assertRaisesRegex(gate.GateError, 'timeline_audio_preflight_mismatch'):
+                gate.check_timeline_audio(dict(quote, timeline_audio=invalid))
+
     def test_two_submitters_publish_one_complete_journal(self):
         barrier = threading.Barrier(2)
         self.adapter.preflight.side_effect = lambda _: barrier.wait(timeout=4)
@@ -63,6 +134,16 @@ class SubmissionTests(unittest.TestCase):
         with self.assertRaisesRegex(gate.GateError, 'journal_unit_mismatch'):
             self.submit()
         self.adapter.recover.assert_not_called()
+
+    def test_reopen_rejects_packet_from_another_basis_with_same_unit(self):
+        with patch.object(gate, 'check', return_value=self.checked):
+            self.submit()
+        before = self.journal.read_bytes()
+        gate.atomic_write(self.packet, {'unit': 'shot1', 'basis_sha256': 'other'})
+        with self.assertRaisesRegex(gate.GateError, 'packet_basis_mismatch'):
+            self.submit()
+        self.adapter.recover.assert_not_called()
+        self.assertEqual(self.journal.read_bytes(), before)
 
     def test_reopen_uses_the_acknowledged_task(self):
         for receipt in ({'video_task_id': 'original'}, {'task_id': 'original'}):

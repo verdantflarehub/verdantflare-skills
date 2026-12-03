@@ -1,11 +1,13 @@
 ---
 name: verdantflare-music
-description: 使用 VerdantFlare Music 创作歌曲或影视器乐配乐、翻唱、换声、母带及局部重绘，也用于已有音乐项目续作与技能研发优化。
+description: 用户选择 VF 音乐制作时，使用 VerdantFlare Music 创作歌曲或影视器乐配乐、翻唱、换声、母带及局部重绘，也用于已有音乐项目续作与技能研发优化。
 metadata:
   version: "0.6.1"
 ---
 
 # VerdantFlare Music
+
+用户明确要求不用 VF、只用指定客户端制作音乐时，跳过本技能及其 Studio 调用，由宿主使用符合要求的可用工具。能力缺失时说明具体缺口。原生产物按指定方式交付，不自动同步。仅在 VF 制作中指定模型名时，沿用本技能并在提交前说明路径。
 
 ## 1. 范围与边界
 

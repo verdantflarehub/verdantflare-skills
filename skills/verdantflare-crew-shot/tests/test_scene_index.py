@@ -110,6 +110,34 @@ class SceneIndexTests(unittest.TestCase):
         request['reference_artifact_ids'] = ['light']
         gate.check_shot_inputs(self.shot, request, imports, self.root)
 
+    def test_video_channel_binding_allows_image_preparation(self):
+        channel = {"route": "channel", "model": "model"}
+        shot = {"references": {}, "video_capability": channel}
+        gate.check_shot_inputs(shot, {"source_artifact_id": "sample"}, [], self.root)
+        gate.check_shot_inputs(shot, dict(channel, references={"images": [{"artifact_id": "sample", "purpose": "pose"}]}), [], self.root)
+        for key in ("route", "model"):
+            with self.subTest(key=key), self.assertRaisesRegex(gate.GateError, "shot_channel_differs"):
+                gate.check_shot_inputs(shot, {**channel, key: "other", "references": {}}, [], self.root)
+
+    def test_turnaround_cannot_be_opening_even_with_new_artifact_id(self):
+        imports = []
+        slots = []
+        for key, digest in [('pose', 'a' * 64), ('board', 'b' * 64), ('copy', 'b' * 64)]:
+            artifact = dict(project_id='project', artifact_id=key, sha256=digest, media_type='image/png')
+            path = self.root / (key + '.json')
+            path.write_text(json.dumps({'artifact': artifact}))
+            imports.append(dict(key=key, receipt={'path': path.name, 'sha256': gate.refs.digest(path)}, **artifact))
+            slots.append(dict(artifact_id=key, purpose=key))
+        shot = {'references': {'board': {'role': 'body_board', 'sha256': 'b' * 64}}}
+        request = dict(project_id='project', image_guidance='first_frame', references={'images': slots})
+        gate.check_shot_inputs(shot, request, imports, self.root)
+        for opening in slots[1:]:
+            request['references']['images'] = [opening] + [slot for slot in slots if slot != opening]
+            with self.subTest(opening=opening), self.assertRaisesRegex(gate.GateError, 'body_board_used_as_opening_frame'):
+                gate.check_shot_inputs(shot, request, imports, self.root)
+        request['image_guidance'] = 'reference'
+        gate.check_shot_inputs(shot, request, imports, self.root)
+
     def test_valid_receipts_in_swapped_media_slots(self):
         imports = []
         slots = {}

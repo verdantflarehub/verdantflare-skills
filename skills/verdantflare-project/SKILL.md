@@ -7,6 +7,8 @@ metadata:
 
 # VerdantFlare Project
 
+用户排除 VF 的步骤跳过项目初始化与自动同步。原生产物仅在用户明确要求导入时进入 Studio。
+
 ## 1. 范围与边界
 
 本技能通过宿主 Studio `/mcp` 及 `studio-workspace` 管理 VerdantFlare Studio 项目全生命周期，覆盖项目创建、打开、修订提交、中断冲突恢复、素材增删改查、固定资产引用、项目删除恢复以及页面展示关联核验；不用于通用软件规划或 Git 仓库管理。

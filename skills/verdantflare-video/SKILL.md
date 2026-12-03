@@ -1,11 +1,13 @@
 ---
 name: verdantflare-video
-description: 通过 Studio Video MCP 执行文生视频（T2V）、图生视频（I2V）、首尾帧视频（FL2V）与多参考全能视频（REF2V），支持按场景指定逻辑模型（H3、SD2、Veo、Omni 1.2 Flash、Grok、Wan 3.0 等），内部按已注册能力映射渠道并核实参数、报价与 K09 内容分级。
+description: 用户选择 VF 视频生成时，通过 Studio Video MCP 执行文生视频（T2V）、图生视频（I2V）、首尾帧视频（FL2V）与多参考全能视频（REF2V），支持按场景指定逻辑模型（H3、SD2、Veo、Omni 1.2 Flash、Grok、Wan 3.0 等），内部按已注册能力映射渠道并核实参数、报价与 K09 内容分级。
 metadata:
   version: "0.5.7"
 ---
 
 # VerdantFlare Video
+
+用户明确要求不用 VF、只用指定客户端生成视频时，跳过本技能及其 Studio 调用，由宿主使用符合要求的可用工具。能力缺失时说明具体缺口。原生产物按指定方式交付，不自动同步。仅在 VF 制作中指定模型名时，沿用本技能并在提交前说明路径。
 
 ## 1. 范围与边界
 
