@@ -165,7 +165,7 @@ def build(root, recipe_name, release_id, *, allow_dirty=False):
             key = public_projection.source_path(sid, name) if public else 'skills/' + sid + '/' + name
             raw = source(key)
             if public and name.endswith('.md'):
-                raw = public_projection.document(sid, name, raw)
+                raw = public_projection.document(sid, name, raw, source_commit=state['commit'])
             elif public and (sid, name) == ('verdantflare-video', 'scripts/video_client.py'):
                 raw = public_projection.video_client(root, raw)
             payload[sid + '/' + name] = raw

@@ -29,7 +29,7 @@ def source_path(sid, name):
     return RESOURCES.get(name, 'skills/' + sid + '/' + name)
 
 
-def document(sid, name, raw):
+def document(sid, name, raw, *, source_commit=None):
     text = raw.decode('utf-8')
     original = source_path(sid, name)
 
@@ -40,6 +40,14 @@ def document(sid, name, raw):
         if decoded.startswith('https://github.com/verdantflarehub/verdantflare-skills/blob/'):
             resolved = decoded.split('/skills/', 1)[-1]
             resolved = 'skills/' + resolved
+        # These optional crew roles are documented in the same source revision.
+        if (sid == 'verdantflare-director-mv' and name == 'resources/templates/01.Workflow.md'
+                and resolved in {f'skills/verdantflare-{role}/SKILL.md' for role in (
+                    'crew-set', 'crew-storyboard', 'crew-editing', 'director-stage', 'director-sequence')}):
+            if not re.fullmatch(r'[0-9a-f]{40}', source_commit or ''):
+                raise ValueError('workflow role reference requires a source commit')
+            url = f'https://github.com/verdantflarehub/verdantflare-skills/blob/{source_commit}/{resolved}'
+            return match[1] + url + (separator + anchor if separator else '') + match[3]
         if resolved in REBASE:
             destination = posixpath.relpath(REBASE[resolved], posixpath.dirname(name))
             return match[1] + destination + (separator + anchor if separator else '') + match[3]
