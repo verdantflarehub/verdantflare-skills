@@ -1,6 +1,6 @@
 # MiniMax H3 Ref2VA Prompt 编译
 
-## 先确定 Generation Unit 形态
+## 1. 先确定 Generation Unit 形态
 
 不要把 Generation Unit 和剪辑意义上的 Shot 混为一谈。一个 4–15 秒单元只选一种形态：
 
@@ -10,7 +10,7 @@
 
 优先沿用上层明确的形态；未指定时依据目标选择并记录可逆的创作假设。只有改变用户意图、成本或关键接口的缺口才需确认；不因缺少“冻结形态”记录自动停止。用户指定连续单镜时不自行改为蒙太奇。
 
-## 使用官方六段式 Ref2VA 结构
+## 2. 使用官方六段式 Ref2VA 结构
 
 最终传给 Ref2VA 的 Prompt 固定使用以下英文段落和顺序；对白、歌词与画面文字保留原语言：
 
@@ -44,7 +44,7 @@ Singularity 提交前以 `video.preflight.reference_mapping` 为编号事实：�
 
 `overall_soundscape` 只总结环境声、物理动作声和非语言人声。对白与歌唱写在 `detailed_description`，使用稳定说话人 ID 和 `<d>[Language] ...</d>`。`non_diegetic_music` 只描述角色听不到的配乐；无配乐时写 `N/A`。
 
-## 10 秒连续单镜模板
+## 3. 10 秒连续单镜模板
 
 模板中的时间是动作 beat，不是切镜：
 
@@ -73,7 +73,7 @@ overall_soundscape: ...
 non_diegetic_music: N/A
 ```
 
-## 10 秒内部多镜模板
+## 4. 10 秒内部多镜模板
 
 ```text
 detailed_description:
@@ -84,7 +84,7 @@ detailed_description:
 
 不要在十秒内塞入超过三个 Shot。每个 Shot 至少有一个可观察动作，不能只生成三张漂亮静态构图再用推近和溶解连接。
 
-## 写可审核的主体运动
+## 5. 写可审核的主体运动
 
 按“起始状态 → 接触与重心 → 动作周期 → 空间位移 → 结束状态”写。人物走跑示例：
 
@@ -94,7 +94,7 @@ detailed_description:
 
 驾驶和物体交互同样要写因果：手先操作，机械部件响应，主体和环境随后变化。避免只写 `dynamic`、`natural movement`、`cinematic` 或 `emotional climax`。
 
-## 写可审核的相机运动
+## 6. 写可审核的相机运动
 
 相机表达包含类型、幅度、速度和主体关系。使用明确区分的术语：
 
@@ -112,7 +112,7 @@ The camera tracks beside her at matched speed with small amplitude and a fixed f
 
 不要在一个连续单镜里同时要求正面跟拍、变侧面、超车、环绕、越过人物和回到原位。需要这些变化时改为内部多镜或外部拆分。
 
-### 从叙事目的编译镜头
+### 6.1 从叙事目的编译镜头
 
 先确定这个 Shot 要让观众看见什么变化：建立空间、揭示信息、靠近人物、保持悬念或呈现动作后果。再决定相机位置和运动；不要用焦段和运镜术语代替叙事目的。
 
@@ -125,11 +125,11 @@ The camera tracks beside her at matched speed with small amplitude and a fixed f
 
 只填写能改变结果或消除歧义的参数。已冻结的故事、参考图职责、时长和画幅不因镜头优化而被悄悄改写。
 
-## 写光线而不是只写气氛
+## 7. 写光线而不是只写气氛
 
 说明可见光源、方向、软硬、色温和变化。例如“screen-left window provides a soft cool key; warm ceiling practicals create a restrained rim on her hair”。`cinematic lighting` 不能替代灯位。参考图已有明确光线时，优先要求保留，不叠加互相矛盾的新光源。
 
-## 针对照片插值的退化约束
+## 8. 针对照片插值的退化约束
 
 先写完整的正向动作和摄影路径，再按当前风险加入少量排除：
 
@@ -139,7 +139,7 @@ No digital zoom, pose holding, still-photo interpolation, scale jump, recenterin
 
 负面词不是独立控制通道。模型反复走同一退化路径时，缩短单元、减少参考冲突、换成等长动作参考或改用内部切镜；不要无限堆叠同义否定词。
 
-## 参考素材选择
+## 9. 参考素材选择
 
 - 动作参考视频可短于目标时长，注明只参考哪些动作或节奏；全长参考是可选创作手段，不是 Ref2VA 接口门槛。不静默循环、变速或拉长素材。
 - 头肩身份卡只负责脸，不能定义全身比例、裤裙、鞋或复杂动作。
@@ -150,7 +150,7 @@ No digital zoom, pose holding, still-photo interpolation, scale jump, recenterin
 
 越障等动作反复混淆左右腿或内外方向时，先对照动作参考与目标首帧的机位、支撑脚和起态。可保留原写实首帧及身份／Look，改用与目标同侧、支撑点接近的动作参考，避免只加“左／右”否定词。按静态地标做二维对齐只证明画面对应，不等于恢复真实三维相机或验证衣物碰撞；结果仍须逐段核验越障与离开过程。一条改善样片不证明跨视角是唯一根因，也不保证后续生成。
 
-## 跨镜连续性检查
+## 10. 跨镜连续性检查
 
 从上层批准的故事、Visual Bible 和资产版本读取当前状态，再为相邻 Shot / Generation Unit 核对以下事实；本节是 Prompt 编译与质检清单，不新增独立审核门或接口字段。
 
@@ -161,11 +161,11 @@ No digital zoom, pose holding, still-photo interpolation, scale jump, recenterin
 
 验片时只报告画面或音频中可观察的偏差，并指出对应 Shot、证据和最小返修范围；无法从当前素材判断的事实标记为待核对。
 
-## 生成后的停止条件
+## 11. 生成后的停止条件
 
 第一次动态代表镜头未通过完整播放和逐秒接触表时，停止同类批量生成。核对每个动作、切点、相机路径、地面位移、背景视差、主体尺度、身份、光线和声音；不能把编码成功、首尾帧好看或高帧差当作 Prompt 已验证。
 
-## 导演逐镜索引编译
+## 12. 导演逐镜索引编译
 
 从单镜任务的上游基线取已签收 `scene_index.sha256`，从同一本审核册取 `book_sha256`。用镜号及章节确定叙事意图。逐镜文件给出 `id`、`book_sha256`、`summary`、按时序排列的 `beats`、`sound`、`music`。可用 `styles` 追加已选风格。导入行采用单镜岗位的 `key`、`artifact_id`、`sha256`。最终提示自动带入签收分镜的镜头目的、机位运镜、表演与对手反应、听点剪点以及原始有序事件。逐镜补写的动作描述与它们合并。索引内参考按实际槽位自动解释。用 `reference_notes` 按导入 key 指明每张图要取的画格、脸部或衣料分区，或补充对白音频、原片的保留范围。编译后，同一槽位同时列出签收用途和本镜补充说明。换图或删槽后须同步核对对应说明。
 
