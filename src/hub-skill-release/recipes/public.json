@@ -409,33 +409,15 @@
       ]
     },
     {
-      "id": "verdantflare-meta-appupdate",
+      "id": "verdantflare-meta-update",
       "requires": [],
       "files": [
         "SKILL.md",
         "agents/openai.yaml",
-        "references/01.summary.entrypoint.md",
-        "references/02.distribution.entrypoint.md"
-      ]
-    },
-    {
-      "id": "verdantflare-meta-skillupdate",
-      "requires": [],
-      "files": [
-        "SKILL.md",
-        "agents/openai.yaml",
-        "references/01.summary.entrypoint.md",
-        "references/02.release.entrypoint.md"
-      ]
-    },
-    {
-      "id": "verdantflare-meta-modelupdate",
-      "requires": [],
-      "files": [
-        "SKILL.md",
-        "agents/openai.yaml",
-        "references/01.summary.entrypoint.md",
-        "references/02.gateway.entrypoint.md"
+        "references/00.common.workflow.md",
+        "references/01.skill.entrypoint.md",
+        "references/02.app.entrypoint.md",
+        "references/03.model.entrypoint.md"
       ]
     }
   ]

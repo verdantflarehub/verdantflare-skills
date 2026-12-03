@@ -1,4 +1,0 @@
-interface:
-  display_name: "应用更新专员"
-  short_description: "Verify Hub app releases, distribution and organization grants"
-  default_prompt: "Use $verdantflare-meta-appupdate to verify and execute a Hub app update."

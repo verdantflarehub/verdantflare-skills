@@ -20,9 +20,11 @@ macOS WorkBuddy 使用其配置根中的 `skills/`，默认是 `~/.workbuddy/ski
 
 ## 3. MCP 连接与恢复
 
-应用、技能和模型更新专员使用 Hub 中各自用途的运营 MCP 令牌。安装后按技能内的引用选择更新流程，由 Control 验证条件、执行阶段和实际结果。普通成员可下载技能包，执行更新需要对应的运营角色。
+更新专员使用 Hub 中各自用途的运营 MCP 令牌。安装后选择更新技能、更新应用或更新模型，由 Control 验证条件、执行阶段和实际结果。普通成员可下载技能包，执行更新需要对应的运营角色。
 
-全局更新专员 ID 为 `verdantflare-meta-appupdate`、`verdantflare-meta-modelupdate`、`verdantflare-meta-skillupdate`。将所需包中的顶层技能目录放入 `~/.agents/skills/`，或宿主实际启用的全局技能目录。在一个新项目中按技能 ID 确认其入口可读。已安装旧 `verdantflare-crew-*` 同名后缀版本时，先验证新包，再将对应旧包移出技能发现目录。恢复在途更新时继续沿用原任务 ID。
+全局更新专员 ID 为 `verdantflare-meta-update`，一次安装包含三个更新领域。将包中的顶层技能目录放入 `~/.agents/skills/` 或宿主实际启用的全局技能目录，在新项目中确认可读取三个能力入口和共用流程。
+
+已安装 `verdantflare-meta-appupdate`、`verdantflare-meta-modelupdate`、`verdantflare-meta-skillupdate` 或相应旧 `verdantflare-crew-*` 包时，先验证统一包，再将已核实的旧副本备份到宿主发现范围外。恢复在途更新时使用原领域的 MCP、原任务 ID 或原请求 ID。
 
 技能包不包含 Token，也不提供业务权限。创作工具使用实际 Studio MCP 地址和使用者已有权限；技能发布 MCP 属于 Center 运营端，不能作为用户业务连接。下载、加载、工具发现及真实调用分开核验。
 

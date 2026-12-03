@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import json
 import unittest
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -19,15 +20,38 @@ SKILLS = (
     "verdantflare-write-markdown",
     "verdantflare-meta-skill",
     "verdantflare-meta-agent",
-    "verdantflare-meta-appupdate",
-    "verdantflare-meta-modelupdate",
-    "verdantflare-meta-skillupdate",
+    "verdantflare-meta-update",
     "verdantflare-write-plan",
 )
 LEGACY_PREFIX_PATTERN = re.compile(r"(?:mk-agent-|mk-meta-|mk_agent_|MK_AGENT_|MK_PRETTIER|test_mk_markdown)")
 
 
 class AgentAndMetaSkillPackageTests(unittest.TestCase):
+    def test_update_specialist_is_one_self_contained_release_package(self):
+        recipe = json.loads((ROOT / "src/hub-skill-release/recipes/public.json").read_text())
+        packages = {item["id"]: item for item in recipe["skills"]}
+        sid = "verdantflare-meta-update"
+        package = packages[sid]
+        self.assertEqual(package["requires"], [])
+        folder = ROOT / "skills" / sid
+        self.assertEqual(set(package["files"]), {
+            p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file()
+        })
+        for domain, reference, operation in (
+            ("skill", "01.skill.entrypoint.md", "skill.publish"),
+            ("app", "02.app.entrypoint.md", "app.entitlement"),
+            ("model", "03.model.entrypoint.md", "model.billing"),
+        ):
+            content = (folder / "references" / reference).read_text()
+            self.assertIn(f"{domain}_publish", content)
+            self.assertIn(operation, content)
+            self.assertIn("00.common.workflow.md", content)
+            for prefix in ("meta", "crew"):
+                self.assertNotIn(f"verdantflare-{prefix}-{domain}update", packages)
+        common = (folder / "references/00.common.workflow.md").read_text()
+        for tool in ("read", "start", "advance", "get", "run", "resume"):
+            self.assertIn(f"update_specialist.{tool}", common)
+
     def test_metadata_openai_yaml_and_reachable_references(self):
         for name in SKILLS:
             with self.subTest(skill=name):
