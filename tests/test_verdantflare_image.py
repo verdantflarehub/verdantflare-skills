@@ -135,12 +135,13 @@ class TestVerdantflareImage(unittest.TestCase):
         self.assertTrue(SKILL_DIR.is_dir(), f"Skill 目录不存在: {SKILL_DIR}")
         self.assertTrue((SKILL_DIR / "SKILL.md").is_file())
         self.assertTrue((SKILL_DIR / "agents" / "openai.yaml").is_file())
-        self.assertTrue((SKILL_DIR / "references" / "contracts.md").is_file())
+        self.assertTrue((SKILL_DIR / "references" / "00.common.rules.md").is_file())
         self.assertTrue((SKILL_DIR / "references" / "google.md").is_file())
         self.assertTrue((SKILL_DIR / "references" / "grok.md").is_file())
         self.assertTrue((SKILL_DIR / "references" / "moss-image.md").is_file())
-        self.assertTrue((SKILL_DIR / "references" / "visual-specs.md").is_file())
-        self.assertTrue((SKILL_DIR / "references" / "workflow.md").is_file())
+        self.assertTrue((SKILL_DIR / "references" / "surface-quality.md").is_file())
+        for entrypoint in ("01.t2i.entrypoint.md", "02.i2i-edit.entrypoint.md", "03.inpaint.entrypoint.md"):
+            self.assertTrue((SKILL_DIR / "references" / entrypoint).is_file(), entrypoint)
         self.assertTrue((SKILL_DIR / "scripts" / "image_client.py").is_file())
 
         google_ref = (SKILL_DIR / "references" / "google.md").read_text(encoding="utf-8")
