@@ -199,4 +199,3 @@ def validate_request(imports, request, locks, require_bindings=False):
     target = next((x.get('key') for x in imports if x.get('artifact_id') == source), None)
     # The failed-source exception is only valid after full request/anchor verification.
     return errors, target if not errors else None
-

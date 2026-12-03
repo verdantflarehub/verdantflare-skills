@@ -192,10 +192,22 @@ def reviewed_shot(unit, basis_root):
 
 
 def check_shot_inputs(shot, request, imports, base):
+    if "references" in request and "video_capability" in shot:
+        channel = shot["video_capability"]
+        require((request.get("route"), request.get("model")) == (channel["route"], channel["model"]),
+                "shot_channel_differs_from_reviewed_capacity")
     slots, _ = refs.input_slots(request)
     used_images = {slot['artifact_id'] for slot in slots if slot['slot'].startswith(
         ('references.images.', 'reference_artifact_ids.')) or slot['slot'] == 'source_artifact_id'}
     images = {r['key']: r for r in imports if r['artifact_id'] in used_images}
+    if request.get('image_guidance') == 'first_frame':
+        frames = request.get('references', {}).get('images', [])
+        require(bool(frames), 'quality_first_frame_missing')
+        opening_id = frames[0]['artifact_id']
+        boards = {ref['sha256'] for ref in shot['references'].values() if ref['role'] == 'body_board'}
+        for record in imports:
+            if record['artifact_id'] == opening_id:
+                require(record['sha256'] not in boards, 'body_board_used_as_opening_frame')
     for key, asset in shot['references'].items():
         record = images.get(key, {})
         require(record.get('sha256') == asset['sha256'], 'shot_image_missing_or_changed:' + key)
@@ -290,6 +302,7 @@ def prompt_mapping(preflight, request):
     slots = {slot['artifact_id']: (kind, slot['purpose'])
              for kind, group in request['references'].items() for slot in group}
     result = []
+    primary = set()
     for item in mapping:
         require(isinstance(item, dict), 'prompt_service_mapping_invalid')
         artifact, tag = item.get('artifact_id'), item.get('tag')
@@ -304,8 +317,12 @@ def prompt_mapping(preflight, request):
                     'prompt_service_mapping_invalid')
             require(purpose is None or purpose == expected, 'prompt_service_purpose_mismatch')
         else:
-            require(role == kind and purpose == expected, 'prompt_service_purpose_mismatch')
+            require(role == kind and purpose == expected, 'prompt_service_purpose_mismatch:' + tag)
+            require(artifact not in primary, 'prompt_service_mapping_duplicate:' + tag)
+            primary.add(artifact)
         result.append((artifact, tag, role, purpose))
+    missing = sorted(slots.keys() - primary)
+    require(not missing, 'prompt_service_mapping_incomplete:' + ','.join(missing))
     return sorted(result, key=lambda row: row[:3])
 
 
@@ -405,23 +422,46 @@ def receipt_task_id(response):
     return task_id if isinstance(task_id, str) and task_id.strip() else None
 
 
+def reference_receipt_error(record, response):
+    """Check the accepted task against the preflight for this exact submission."""
+    try:
+        request = record['request'].get('arguments', record['request'])
+        rows = prompt_mapping(response, request)
+        require(refs.request_digest(rows) == record['reference_mapping_sha256'],
+                'accepted_reference_mapping_changed')
+    except GateError as exc:
+        return str(exc)
+    return None
+
+
 def recover_existing(packet, basis_sha256, journal, adapter):
     old = strict_load(journal)
     require(old.get('basis_sha256') == basis_sha256, 'journal_basis_mismatch')
     require(refs.request_digest(old['request']) == old.get('request_sha256'), 'journal_request_changed')
+    stored = strict_load(packet)
+    if 'basis_sha256' in stored:
+        require(stored['basis_sha256'] == basis_sha256, 'packet_basis_mismatch')
     if 'unit' in old:
-        require(strict_load(packet).get('unit') == old['unit'], 'journal_unit_mismatch')
+        require(stored.get('unit') == old['unit'], 'journal_unit_mismatch')
     else:
         # Historical journals did not save the unit. Use its bound request
         # to disambiguate two shots in the same frozen multi-unit basis.
-        stored = strict_load(packet)
         path = verified(stored['request'], Path(packet).parent)
         require(refs.request_digest(strict_load(path)) == old['request_sha256'], 'journal_unit_mismatch')
     acknowledged = receipt_task_id(old.get('response', {}))
     if acknowledged:
         require(old.get('task_id') in (None, acknowledged), 'journal_receipt_task_mismatch')
         old['task_id'] = acknowledged
-    return adapter.recover(old)
+    result = adapter.recover(old)
+    if old.get('reference_mapping_sha256'):
+        receipt = old.get('response', {})
+        current = result.get('recovery')
+        if result.get('state') == 'recovered' and isinstance(current, dict) and 'reference_mapping' in current:
+            receipt = current
+        error = reference_receipt_error(old, receipt)
+        if error:
+            result.update(state='reconciliation_required', reference_receipt_error=error)
+    return result
 
 
 def submit(packet, basis, basis_sha256, journal, adapter):
@@ -443,6 +483,8 @@ def submit(packet, basis, basis_sha256, journal, adapter):
               'shot_inputs_checked': True, 'unit': again['unit'],
               'basis_sha256': basis_sha256, 'fingerprints': checked['fingerprints'],
               'core_sha256': checked['core_sha256']}
+    if checked.get('prompt_mapping') is not None:
+        record['reference_mapping_sha256'] = refs.request_digest(checked['prompt_mapping'])
     # Publish a fully written reservation before any network side effect.
     fd, temp = tempfile.mkstemp(prefix='.' + journal.name, dir=journal.parent)
     try:
@@ -462,6 +504,10 @@ def submit(packet, basis, basis_sha256, journal, adapter):
     task_id = receipt_task_id(response)
     if task_id:
         record['task_id'] = task_id
+        if 'reference_mapping_sha256' in record:
+            error = reference_receipt_error(record, response)
+            if error:
+                record.update(state='reconciliation_required', reference_receipt_error=error)
     else:
         record['state'] = 'submission_unknown'
     atomic_write(journal, record)
@@ -528,6 +574,22 @@ class ImageMCPAdapter:
         return {'state': 'recovered', 'task_id': task_id, 'recovery': status}
 
 
+def check_timeline_audio(quote):
+    """Match the H3 preflight clock to the PCM duration accepted by Studio."""
+    clock = quote.get('timeline_audio')
+    output = quote.get('resolved_output')
+    error = 'timeline_audio_preflight_mismatch'
+    require(quote.get('audio_guidance') == 'timeline' and isinstance(clock, dict)
+            and isinstance(output, dict), error)
+    require(all(type(clock.get(key)) is int for key in
+                ('sample_rate', 'sample_count', 'start_frame', 'target_frames')), error)
+    rate, samples, frames = clock['sample_rate'], clock['sample_count'], clock['target_frames']
+    require(clock['start_frame'] == 0 and rate > 0 and samples > 0 and frames > 0
+            and frames == output.get('frames') and output.get('fps') == 24, error)
+    # The Studio WAV validator permits one sample of rounding at 24 fps.
+    require(abs(samples * 24 - frames * rate) <= 24, error)
+
+
 class MCPAdapter:
     """Load the installed Video client explicitly; no copy of its service API."""
     def __init__(self, video_client_path):
@@ -561,22 +623,24 @@ class MCPAdapter:
         c.validate_tool(self.inventory, 'video.preflight', preflight)
         quote = c.call_mcp_tool(self.config, 'video.preflight', preflight)
         # Local H3 returns validated+resolved_output; priced channels may return can_submit.
-        local_validated = (args.get('route') == 'h3-fasth3'
-            and args.get('model') == 'minimax-h3-ref2va'
-            and quote.get('status') == 'validated'
-            and isinstance(quote.get('input_digest'), str)
-            and quote['input_digest'].startswith('sha256:')
-            and len(quote['input_digest']) == 71
-            and isinstance(quote.get('resolved_output'), dict)
-            and all(type(quote['resolved_output'].get(k)) is int
-                    and quote['resolved_output'][k] > 0 for k in ('frames', 'width', 'height'))
-            and isinstance(quote.get('prompt'), str)
-            and quote['prompt'].strip() == args.get('prompt', '').strip()
-            and quote.get('image_guidance') == args.get('image_guidance')
-            and quote.get('can_submit', True) is True)
-        require(not quote.get('error') and not quote.get('blocked_reason')
-                and (quote.get('can_submit') is True or local_validated),
+        ready = quote.get('can_submit') is True
+        if (args.get('route'), args.get('model')) == ('h3-fasth3', 'minimax-h3-ref2va'):
+            require(isinstance(quote.get('prompt'), str)
+                    and quote['prompt'].strip() == args.get('prompt', '').strip(),
+                    'preflight_prompt_differs_from_request')
+            output = quote.get('resolved_output')
+            ready = (quote.get('status') == 'validated'
+                     and isinstance(quote.get('input_digest'), str)
+                     and re.fullmatch(r'sha256:[0-9a-f]{64}', quote['input_digest']) is not None
+                     and isinstance(output, dict)
+                     and all(type(output.get(k)) is int and output[k] > 0
+                             for k in ('frames', 'width', 'height'))
+                     and quote.get('image_guidance') == args.get('image_guidance')
+                     and quote.get('can_submit', True) is True)
+        require(ready and not quote.get('error') and not quote.get('blocked_reason'),
                 'service_preflight_not_ready')
+        if args.get('route') in {'h3-fasth3', 'h3-singularity'} and args.get('audio_guidance') == 'timeline':
+            check_timeline_audio(quote)
         self.admitted_digest = refs.request_digest(saved)
         return quote
 
@@ -622,7 +686,7 @@ def main():
                 parser.error('submission requires --client and --journal')
             adapter = ImageMCPAdapter(args.client) if args.command == 'submit-image' else MCPAdapter(args.client)
             result = submit(args.packet, args.basis, args.basis_sha256, args.journal, adapter)
-            result = {k: result[k] for k in ('state', 'task_id', 'request_sha256', 'recovery', 'status') if k in result}
+            result = {k: result[k] for k in ('state', 'task_id', 'request_sha256', 'recovery', 'status', 'reference_receipt_error') if k in result}
             if result.get('state') in {'reconciliation_required', 'submission_unknown'}:
                 print(json.dumps(result, ensure_ascii=False, indent=2))
                 return 2
