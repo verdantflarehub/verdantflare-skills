@@ -32,7 +32,7 @@ class BuildTests(unittest.TestCase):
                                    'files': ['SKILL.md', 'references/use.md']}]}
         sources = {
             'recipe.json': json.dumps(self.recipe),
-            'skills/verdantflare-artifact/SKILL.md': '# Artifact\n',
+            'skills/verdantflare-artifact/SKILL.md': '---\nname: verdantflare-artifact\n---\n# Artifact\n\n## 1. Scope\n',
             'skills/verdantflare-artifact/references/use.md': 'Reference\n',
             'src/hub-skill-release/build.py': MODULE.read_text(),
             b.LINTER: FAKE_LINTER,
@@ -69,6 +69,41 @@ class BuildTests(unittest.TestCase):
             with zipfile.ZipFile(io.BytesIO(raw)) as inner:
                 self.assertEqual(set(inner.namelist()), {'verdantflare-artifact/SKILL.md',
                                                         'verdantflare-artifact/references/use.md'})
+
+    @patch.object(b, 'git_state', return_value={'commit': 'd' * 40, 'dirty': False})
+    def test_replace_retained_skill_only(self, _git_state):
+        original = self.build()
+        archive_path = self.root / 'retained.zip'
+        archive_path.write_bytes(original)
+        sid = 'verdantflare-artifact'
+        (self.root / 'skills' / sid / 'SKILL.md').write_text('# Updated Artifact\n\n## 1. Scope\n<!-- image-routing:start -->\nHonor explicit route.\n<!-- image-routing:end -->\n')
+        (self.root / 'skills' / sid / 'references/use.md').write_text('Unrelated pending change\n')
+        with patch.object(b, 'git_state', return_value={'commit': 'd' * 40, 'dirty': False}):
+            kept = b.build(self.root, 'recipe.json', '0.1.1-test.1',
+                           retained_archive=archive_path, retained_digest=b.sha(original))
+            changed = b.build(self.root, 'recipe.json', '0.1.1-test.2',
+                              retained_archive=archive_path, retained_digest=b.sha(original),
+                              replace_skill_ids=[sid])
+        def package(data):
+            with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                return archive.read('candidate/packages/' + sid + '.zip')
+        self.assertEqual(package(original), package(kept))
+        self.assertNotEqual(package(original), package(changed))
+        with zipfile.ZipFile(io.BytesIO(changed)) as archive:
+            lock = json.loads(archive.read('candidate/source-lock.json'))
+            self.assertEqual(lock['retained_snapshot']['skill_ids'], [])
+            self.assertEqual(lock['retained_snapshot']['entrypoint_patched_skill_ids'], [sid])
+        with zipfile.ZipFile(io.BytesIO(package(changed))) as patched:
+            self.assertEqual(patched.read(sid + '/references/use.md'), b'Reference\n')
+            self.assertIn(b'Honor explicit route.', patched.read(sid + '/SKILL.md'))
+            self.assertIn(b'# Artifact\n', patched.read(sid + '/SKILL.md'))
+        for replacements in ([sid, sid], ['missing']):
+            with self.subTest(replacements=replacements), self.assertRaises(ValueError):
+                b.build(self.root, 'recipe.json', '0.1.1-test.3',
+                        retained_archive=archive_path, retained_digest=b.sha(original),
+                        replace_skill_ids=replacements)
+        with self.assertRaises(ValueError):
+            b.build(self.root, 'recipe.json', '0.1.1-test.3', replace_skill_ids=[sid])
 
     def test_dirty_never_becomes_clean(self):
         with self.assertRaisesRegex(ValueError, 'dirty'):

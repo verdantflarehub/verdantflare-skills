@@ -14,6 +14,10 @@ on:
         description: SHA-256 of the current release recorded by Hub
         type: string
         required: false
+      replaceSkillIds:
+        description: Existing skill IDs for entrypoint-only patches; all other files are retained
+        type: string
+        required: false
 permissions:
   contents: write
 concurrency:
@@ -34,6 +38,7 @@ jobs:
           RELEASE_ID: ${{ inputs.releaseId }}
           RETAINED_RELEASE: ${{ inputs.retainedReleaseId }}
           RETAINED_DIGEST: ${{ inputs.retainedArchiveSha256 }}
+          REPLACE_SKILLS: ${{ inputs.replaceSkillIds }}
         run: |
           set -euo pipefail
           python3 -c 'import os,re; x=os.environ["RELEASE_ID"]; assert re.fullmatch(r"[a-z0-9][a-z0-9.-]{0,63}",x) and ".." not in x'
@@ -53,9 +58,15 @@ jobs:
             gh release download "$previous_tag" --pattern "$previous_tag.zip" --dir "$RUNNER_TEMP/retained"
             retention=(--retained-archive "$RUNNER_TEMP/retained/$previous_tag.zip" --retained-digest "$RETAINED_DIGEST")
           fi
+          replacements=()
+          if [ -n "$REPLACE_SKILLS" ]; then
+            python3 -c 'import os,re; ids=os.environ["REPLACE_SKILLS"].split(","); assert len(ids)==len(set(ids)) and all(re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", x) for x in ids)'
+            IFS=',' read -ra skill_ids <<< "$REPLACE_SKILLS"
+            for skill_id in "${skill_ids[@]}"; do replacements+=(--replace-skill "$skill_id"); done
+          fi
           # The builder lints every selected skill; install only the linter's wheels, outside the checkout.
           python3 -m venv "$RUNNER_TEMP/lint-venv"
           "$RUNNER_TEMP/lint-venv/bin/python" -m pip install --quiet --disable-pip-version-check --only-binary=:all: -r skills/verdantflare-meta-skill/scripts/requirements.txt
-          "$RUNNER_TEMP/lint-venv/bin/python" -B src/hub-skill-release/build.py --source "$GITHUB_WORKSPACE" --recipe src/hub-skill-release/recipes/public.json --release "$RELEASE_ID" --output "$archive" "${retention[@]}"
+          "$RUNNER_TEMP/lint-venv/bin/python" -B src/hub-skill-release/build.py --source "$GITHUB_WORKSPACE" --recipe src/hub-skill-release/recipes/public.json --release "$RELEASE_ID" --output "$archive" "${retention[@]}" "${replacements[@]}"
           test -z "$(git status --porcelain)"
           gh release create "$tag" "$archive" --target "$GITHUB_SHA" --title "$tag" --notes 'Complete public VF skill snapshot with same-release guides and source-locked public projections; unsigned integration candidate. Desktop installation and business execution are not certified.'

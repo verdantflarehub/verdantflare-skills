@@ -1,4 +1,4 @@
 interface:
   display_name: "VerdantFlare Image"
   short_description: "Generate or edit image assets via Image MCP (default: GPT Image 2.6)"
-  default_prompt: "Use $verdantflare-image (default model GPT Image 2.6 / gpt-image-2.6-sunburst) to generate or edit image candidates for this project."
+  default_prompt: "When the user chooses VF image production, use $verdantflare-image (default model GPT Image 2.6 / gpt-image-2.6-sunburst) to generate or edit image candidates for this project. If the user explicitly excludes VF or MCP, use an available native image tool instead; report missing capability without falling back to VF."

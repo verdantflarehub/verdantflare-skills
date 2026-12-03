@@ -1,11 +1,15 @@
 ---
 name: verdantflare-image
-description: 通过 VerdantFlare Image MCP 执行文生图（T2I）、图生图/多参考编辑（I2I）与遮罩局部重绘（Inpaint），支持按场景指定逻辑模型（默认 GPT Image 2.6，可选 Nano Banana 2 / Grok / Midjourney v8.2 & Niji 8 / MOSS-Image），内部自动映射对应渠道并执行像素核验与 K09 内容分级。
+description: 用户选择 VF 图像制作时，通过 VerdantFlare Image MCP 执行文生图（T2I）、图生图/多参考编辑（I2I）与遮罩局部重绘（Inpaint），支持按场景指定逻辑模型（默认 GPT Image 2.6，可选 Nano Banana 2 / Grok / Midjourney v8.2 & Niji 8 / MOSS-Image），内部自动映射对应渠道并执行像素核验与 K09 内容分级。
 ---
 
 # VerdantFlare Image
 
 ## 1. 范围与边界
+
+<!-- image-routing:start -->
+用户明确要求“直接用 GPT／客户端原生生图，不使用 VF／不走 MCP”时，本技能不适用。将该路径约束传递给上层导演与人物专员，使用宿主实际提供的原生生图工具；缺少原生能力时说明缺口，不能静默调用 VF、改为供应商脚本或自动上传结果。仅指定“GPT Image”表示模型偏好，在 VF 制作中沿用本技能，提交前简短说明“通过 VF 调用 GPT Image”。账号登录或 API Key 认证方式不决定执行路径。
+<!-- image-routing:end -->
 
 本技能通过 Studio Image MCP（`image.create/edit/inpaint/status/wait/result/rate_content` 及 `image.import*`）生成、编辑、恢复与下载具有不可变 Artifact 与 SHA-256 的图像候选。已绑定 Studio 项目的创作与返修默认完成素材传输、原项目保存及角色关联核验，沿用真实 `project_id`；仅本地、只讨论或暂不上传的明确限定优先。不负责 MV 导演或视频剪辑，不绕过 MCP/受控客户端直连供应商。
 

@@ -9,6 +9,10 @@ metadata:
 
 ## 1. 适用范围
 
+<!-- image-routing:start -->
+用户指定生成路径时，将其作为派单约束原样传递。明确要求“直接用 GPT／客户端原生生图，不使用 VF／不走 MCP”时，跳过 VF 图像技能与 Image MCP，使用宿主实际提供的原生工具；能力缺失时说明缺口，不能静默回退 VF 或自动同步结果。仅指定 GPT Image 时，在 VF 制作中默认通过 VF 调用，并在提交前告知。
+<!-- image-routing:end -->
+
 按当前交付进入写作、导演或制作，不要求每次加载全流程。已有项目先恢复固定身份、Look、空间、道具、声音、已批准成果及被否定引用；局部返修不解除其余约束。`x-` 是作者标记，重构与调用保留此前缀。
 
 先读[分类与边界](references/01.base-category.md)，再按需读[工作流](references/01.base-workflow.md)、[规则](references/01.base-rules.md)和[验收](references/01.base-acceptance.md)。正确原则必须进入实际请求与产物检查，不能只写在计划里。

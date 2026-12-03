@@ -175,7 +175,7 @@ def git_state(root):
     return {'commit': git('rev-parse', 'HEAD'), 'dirty': bool(git('status', '--porcelain'))}
 
 
-def build(root, recipe_name, release_id, *, allow_dirty=False, retained_archive=None, retained_digest=None):
+def build(root, recipe_name, release_id, *, allow_dirty=False, retained_archive=None, retained_digest=None, replace_skill_ids=()):
     require(RELEASE.fullmatch(release_id) and '..' not in release_id, 'invalid release id')
     require(not root.is_symlink(), 'source root symlink rejected')
     state = git_state(root)
@@ -192,14 +192,20 @@ def build(root, recipe_name, release_id, *, allow_dirty=False, retained_archive=
     # Trusted source is not the same as conforming content: lint before anything is packaged.
     source(LINTER)
     inherited, retained_source = retained_packages(retained_archive, retained_digest, skills)
-    lint_skills(root, set(skills) - set(inherited))
+    replacements = set(replace_skill_ids)
+    require(len(replacements) == len(replace_skill_ids), 'duplicate replacement skill')
+    require(replacements <= set(inherited), 'replacement skill absent from retained snapshot')
+    if replacements:
+        retained_source['skill_ids'] = sorted(set(inherited) - replacements)
+        retained_source['entrypoint_patched_skill_ids'] = sorted(replacements)
+    lint_skills(root, (set(skills) - set(inherited)) | replacements)
     files, packages, all_payloads = {}, [], {}
     public = recipe_name == 'src/hub-skill-release/recipes/public.json'
     if public:
         source('src/hub-skill-release/public_projection.py')
         source(public_projection.VIDEO_PROJECTOR)
     for sid, item in sorted(skills.items()):
-        if sid in inherited:
+        if sid in inherited and sid not in replacements:
             package, manifest, artifact = inherited[sid]
             files['candidate/' + artifact['path']] = package
             files['candidate/' + artifact['file_manifest']] = manifest
@@ -210,13 +216,40 @@ def build(root, recipe_name, release_id, *, allow_dirty=False, retained_archive=
             all_payloads.update((entry['path'], b'') for entry in json.loads(manifest)['files'])
             continue
         payload = {}
-        for name in item['files']:
+        selected_files = item['files']
+        if sid in replacements:
+            # A maintenance patch updates entrypoint instructions only. Keep all
+            # other published files byte-for-byte, including existing projections.
+            with zipfile.ZipFile(io.BytesIO(inherited[sid][0])) as previous:
+                payload = {entry: previous.read(entry) for entry in previous.namelist()}
+            selected_files = [name for name in item['files']
+                              if name in ('SKILL.md', 'agents/openai.yaml')]
+            require(sid + '/SKILL.md' in payload, 'retained entrypoint missing')
+        for name in selected_files:
             key = public_projection.source_path(sid, name) if public else 'skills/' + sid + '/' + name
             raw = source(key)
             if public and name.endswith('.md'):
                 raw = public_projection.document(sid, name, raw, source_commit=state['commit'])
             elif public and (sid, name) == ('verdantflare-video', 'scripts/video_client.py'):
                 raw = public_projection.video_client(root, raw)
+            if sid in replacements and name == 'SKILL.md':
+                # Transfer only the declared route correction into the published
+                # entrypoint so newer, unrelated source links are not introduced.
+                start, end = '<!-- image-routing:start -->', '<!-- image-routing:end -->'
+                text = raw.decode('utf-8')
+                require(text.count(start) == 1 and text.count(end) == 1,
+                        'entrypoint routing patch markers missing or duplicated')
+                patch = text[text.index(start):text.index(end) + len(end)]
+                baseline = payload[sid + '/' + name].decode('utf-8')
+                if start in baseline:
+                    require(baseline.count(start) == 1 and baseline.count(end) == 1,
+                            'retained routing patch markers invalid')
+                    baseline = baseline[:baseline.index(start)] + patch + baseline[baseline.index(end) + len(end):]
+                else:
+                    heading = re.search(r'^---\n.*?^---\n', baseline, re.MULTILINE | re.DOTALL)
+                    require(heading is not None, 'retained entrypoint frontmatter missing')
+                    baseline = baseline[:heading.end()] + '\n' + patch + '\n' + baseline[heading.end():]
+                raw = baseline.encode('utf-8')
             payload[sid + '/' + name] = raw
         all_payloads.update(payload)
         require(payload[sid + '/SKILL.md'].strip(), 'empty SKILL.md')
@@ -270,9 +303,11 @@ def main():
     parser.add_argument('--allow-dirty', action='store_true', help='Local development only; Control rejects dirty inputs')
     parser.add_argument('--retained-archive', type=Path)
     parser.add_argument('--retained-digest')
+    parser.add_argument('--replace-skill', action='append', default=[])
     args = parser.parse_args()
     data = build(args.source, args.recipe, args.release, allow_dirty=args.allow_dirty,
-                 retained_archive=args.retained_archive, retained_digest=args.retained_digest)
+                 retained_archive=args.retained_archive, retained_digest=args.retained_digest,
+                 replace_skill_ids=args.replace_skill)
     for parent in args.output.absolute().parents:
         require(not parent.is_symlink(), 'output parent symlink rejected')
     with args.output.open('xb') as output:
