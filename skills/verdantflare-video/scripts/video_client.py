@@ -857,6 +857,13 @@ def resume_mcp(config: MCPConfig, task_id: str, poll_interval: float, timeout: f
             return mcp_result(config, task_id)
         if state in {"failed", "cancelled"}:
             return current
+        err_code = current.get("error", {}).get("code") if isinstance(current.get("error"), dict) else None
+        if (
+            current.get("needs_attention") is True
+            or current.get("runtime_stage") == "submission_unknown"
+            or err_code in {"submission_unknown", "provider_auth_failed", "higgsfield_binding_changed"}
+        ):
+            return {**current, "needs_attention": True, "task_id": task_id}
         if state not in {"queued", "running", "succeeded"}:
             raise ClientError("video.status returned an unknown state")
         if time.monotonic() >= deadline:
@@ -2312,7 +2319,7 @@ def make_parser() -> argparse.ArgumentParser:
     resume_parser = sub.add_parser("resume")
     resume_parser.add_argument("task_id")
     resume_parser.add_argument("--route", help="original MCP task route; never changes the task")
-    resume_parser.add_argument("--poll-interval", type=float, default=8)
+    resume_parser.add_argument("--poll-interval", type=float, default=2)
     resume_parser.add_argument("--timeout", type=float, default=900)
     for command in ("status", "result"):
         command_parser = sub.add_parser(command, help=f"read a Video MCP task {command}")
