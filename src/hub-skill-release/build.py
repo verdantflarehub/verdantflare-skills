@@ -309,7 +309,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', required=True, type=Path)
     parser.add_argument('--recipe', default='src/hub-skill-release/recipes/artifact.json')
-    parser.add_argument('--release', required=True)
+    parser.add_argument('--release')
+    parser.add_argument('--schema', choices=['v3', 'v4'], default='v3')
+    parser.add_argument('--skill')
+    parser.add_argument('--version')
+    parser.add_argument('--dependency-lock', type=Path)
+    parser.add_argument('--dependency-directory', type=Path)
+    parser.add_argument('--fetch-dependencies', action='store_true')
     parser.add_argument('--output', required=True, type=Path)
     parser.add_argument('--allow-dirty', action='store_true', help='Local development only; Control rejects dirty inputs')
     parser.add_argument('--retained-archive', type=Path)
@@ -317,14 +323,28 @@ def main():
     parser.add_argument('--replace-skill', action='append', default=[])
     parser.add_argument('--remove-skill', action='append', default=[])
     args = parser.parse_args()
-    data = build(args.source, args.recipe, args.release, allow_dirty=args.allow_dirty,
-                 retained_archive=args.retained_archive, retained_digest=args.retained_digest,
-                 replace_skill_ids=args.replace_skill, remove_skill_ids=args.remove_skill)
+    if args.schema == 'v4':
+        import version_build
+        require(not any((args.retained_archive, args.retained_digest, args.replace_skill, args.remove_skill)),
+                'v4 rejects whole-snapshot replacement and removal arguments')
+        identity = version_build.release_id(args.skill, args.version)
+        require(args.release is None or args.release == identity, 'v4 release ID must match target identity')
+        locks = version_build.strict_json(args.dependency_lock.read_bytes()) if args.dependency_lock else []
+        data = version_build.build(args.source, args.recipe, args.skill, args.version, locks,
+                                   allow_dirty=args.allow_dirty, dependency_directory=args.dependency_directory,
+                                   fetch_dependencies=args.fetch_dependencies)
+    else:
+        require(args.release is not None and not any((args.skill, args.version, args.dependency_lock,
+                args.dependency_directory, args.fetch_dependencies)), 'v3 requires release and rejects v4-only arguments')
+        identity = args.release
+        data = build(args.source, args.recipe, args.release, allow_dirty=args.allow_dirty,
+                     retained_archive=args.retained_archive, retained_digest=args.retained_digest,
+                     replace_skill_ids=args.replace_skill, remove_skill_ids=args.remove_skill)
     for parent in args.output.absolute().parents:
         require(not parent.is_symlink(), 'output parent symlink rejected')
     with args.output.open('xb') as output:
         output.write(data)
-    print(json.dumps({'release_id': args.release, **record(data)}))
+    print(json.dumps({'release_id': identity, **record(data)}))
 
 
 if __name__ == '__main__':

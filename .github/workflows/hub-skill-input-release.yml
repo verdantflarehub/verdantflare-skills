@@ -2,10 +2,27 @@ name: Publish Hub Skill Input
 on:
   workflow_dispatch:
     inputs:
-      releaseId:
-        description: Immutable release identifier
+      schema:
+        description: v3 legacy snapshot or v4 independent single skill
+        type: choice
+        options: [v3, v4]
+        default: v3
+      skillId:
+        description: v4 only; exact registered single skill ID
         type: string
-        required: true
+        required: false
+      packageVersion:
+        description: v4 only; independent strict SemVer
+        type: string
+        required: false
+      dependencyLock:
+        description: v4 only; repository-relative JSON lock file (empty means no dependencies)
+        type: string
+        required: false
+      releaseId:
+        description: v3 required; v4 derived from skill ID and package version
+        type: string
+        required: false
       retainedReleaseId:
         description: Hub's current published release to retain unchanged in the new snapshot
         type: string
@@ -44,8 +61,22 @@ jobs:
           RETAINED_DIGEST: ${{ inputs.retainedArchiveSha256 }}
           REPLACE_SKILLS: ${{ inputs.replaceSkillIds }}
           REMOVE_SKILLS: ${{ inputs.removeSkillIds }}
+          INPUT_SCHEMA: ${{ inputs.schema || 'v3' }}
+          SKILL_ID: ${{ inputs.skillId }}
+          PACKAGE_VERSION: ${{ inputs.packageVersion }}
+          DEPENDENCY_LOCK: ${{ inputs.dependencyLock }}
         run: |
           set -euo pipefail
+          if [ "$INPUT_SCHEMA" = v4 ]; then
+            test -z "$RETAINED_RELEASE$RETAINED_DIGEST$REPLACE_SKILLS$REMOVE_SKILLS"
+            derived=$(python3 -B -c 'import os,sys; sys.path.insert(0,"src/hub-skill-release"); import version_build as v; print(v.release_id(os.environ["SKILL_ID"],os.environ["PACKAGE_VERSION"]))')
+            test -z "$RELEASE_ID" || test "$RELEASE_ID" = "$derived"
+            RELEASE_ID="$derived"
+            export RELEASE_ID
+          else
+            test "$INPUT_SCHEMA" = v3
+            test -z "$SKILL_ID$PACKAGE_VERSION$DEPENDENCY_LOCK"
+          fi
           python3 -c 'import os,re; x=os.environ["RELEASE_ID"]; assert re.fullmatch(r"[a-z0-9][a-z0-9.-]{0,63}",x) and ".." not in x'
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test -z "$(git status --porcelain)"
@@ -78,6 +109,15 @@ jobs:
           # The builder lints every selected skill; install only the linter's wheels, outside the checkout.
           python3 -m venv "$RUNNER_TEMP/lint-venv"
           "$RUNNER_TEMP/lint-venv/bin/python" -m pip install --quiet --disable-pip-version-check --only-binary=:all: -r skills/verdantflare-meta-skill/scripts/requirements.txt
-          "$RUNNER_TEMP/lint-venv/bin/python" -B src/hub-skill-release/build.py --source "$GITHUB_WORKSPACE" --recipe src/hub-skill-release/recipes/public.json --release "$RELEASE_ID" --output "$archive" "${retention[@]}" "${replacements[@]}" "${removals[@]}"
+          if [ "$INPUT_SCHEMA" = v4 ]; then
+            version_args=(--schema v4 --skill "$SKILL_ID" --version "$PACKAGE_VERSION" --dependency-directory "$RUNNER_TEMP/dependencies" --fetch-dependencies)
+            if [ -n "$DEPENDENCY_LOCK" ]; then
+              python3 -B -c 'import os,sys; from pathlib import Path; sys.path.insert(0,"src/hub-skill-release"); import build; p=os.environ["DEPENDENCY_LOCK"]; build.safe_path(p); root=Path(os.environ["GITHUB_WORKSPACE"]); build.read_source(root,p)'
+              version_args+=(--dependency-lock "$GITHUB_WORKSPACE/$DEPENDENCY_LOCK")
+            fi
+            "$RUNNER_TEMP/lint-venv/bin/python" -B src/hub-skill-release/build.py --source "$GITHUB_WORKSPACE" --recipe src/hub-skill-release/recipes/public.json --release "$RELEASE_ID" --output "$archive" "${version_args[@]}"
+          else
+            "$RUNNER_TEMP/lint-venv/bin/python" -B src/hub-skill-release/build.py --source "$GITHUB_WORKSPACE" --recipe src/hub-skill-release/recipes/public.json --release "$RELEASE_ID" --output "$archive" "${retention[@]}" "${replacements[@]}" "${removals[@]}"
+          fi
           test -z "$(git status --porcelain)"
-          gh release create "$tag" "$archive" --target "$GITHUB_SHA" --title "$tag" --notes 'Complete public VF skill snapshot with same-release guides and source-locked public projections; unsigned integration candidate. Desktop installation and business execution are not certified.'
+          gh release create "$tag" "$archive" --target "$GITHUB_SHA" --title "$tag" --notes "VF $INPUT_SCHEMA skill input with fixed guides and source-locked public projections; unsigned integration candidate. Desktop installation and business execution are not certified."
