@@ -13,15 +13,16 @@ description: 更新 VerdantFlare 的技能、应用或模型。应用按系统�
 
 ## 2. 能力清单与按任务读取
 
-| 能力 | 入口文档 |
-| --- | --- |
-| 更新技能 | [01.skill.entrypoint.md](references/01.skill.entrypoint.md) |
-| 更新应用 | [02.app.entrypoint.md](references/02.app.entrypoint.md) |
-| 更新模型 | [03.model.entrypoint.md](references/03.model.entrypoint.md) |
+| 能力         | 入口文档                                                        |
+| ------------ | --------------------------------------------------------------- |
+| 更新技能     | [01.skill.entrypoint.md](references/01.skill.entrypoint.md)     |
+| 更新应用     | [02.app.entrypoint.md](references/02.app.entrypoint.md)         |
+| 更新模型     | [03.model.entrypoint.md](references/03.model.entrypoint.md)     |
+| 更新渠道应用 | [06.channel.entrypoint.md](references/06.channel.entrypoint.md) |
 
-三项能力共用[更新与恢复流程](references/00.common.workflow.md)。单次请求只加载涉及的能力；复合请求分别建立领域任务，逐项报告实际结果。
+各项能力共用[更新与恢复流程](references/00.common.workflow.md)。单次请求只加载涉及的能力；复合请求分别建立领域任务，逐项报告实际结果。
 
-更新应用的分类入口为[系统应用](references/04.system.entrypoint.md)、[MCP 应用](references/05.mcp.entrypoint.md)、[渠道应用](references/06.channel.entrypoint.md)和[模型应用](references/07.modelapp.entrypoint.md)。先读应用总流程，再按类别读取对应专册。
+更新应用的分类入口为[系统应用](references/04.system.entrypoint.md)、[MCP 应用](references/05.mcp.entrypoint.md)、[渠道应用](references/06.channel.entrypoint.md)和[模型应用](references/07.modelapp.entrypoint.md)。先读应用总流程，再按类别读取对应专册。更新渠道应用可直接进入，但仍须同时执行[更新应用](references/02.app.entrypoint.md)的主流程。
 
 ## 3. 工具与命令
 
