@@ -417,7 +417,11 @@
         "references/00.common.workflow.md",
         "references/01.skill.entrypoint.md",
         "references/02.app.entrypoint.md",
-        "references/03.model.entrypoint.md"
+        "references/03.model.entrypoint.md",
+        "references/04.system.entrypoint.md",
+        "references/05.mcp.entrypoint.md",
+        "references/06.channel.entrypoint.md",
+        "references/07.modelapp.entrypoint.md"
       ]
     }
   ]

@@ -1,6 +1,6 @@
 ---
 name: verdantflare-meta-update
-description: 更新 VerdantFlare Hub 的技能、应用或模型，核对资料、技能发行、应用版本与组织权益、模型路由与计费，并恢复原更新任务。用于更新、发行、撤回或恢复请求，按目标领域选择对应发布 MCP，由 Control 验证条件、过程和结果。
+description: 更新 VerdantFlare 的技能、应用或模型。应用按系统、MCP、渠道、模型运行服务分流，核对镜像、Chart、Hub 与 Station 安装运行版本，执行更新前后检查及失败恢复；技能发行和模型路由计费通过对应 Hub MCP 及 Control 校验。
 ---
 
 # 更新专员
@@ -8,6 +8,8 @@ description: 更新 VerdantFlare Hub 的技能、应用或模型，核对资料�
 ## 1. 范围与边界
 
 全局安装一次后，在任意项目通过本入口选择更新技能、更新应用或更新模型。先读取目标领域的能力专册及共用工作流，再发现该领域真实 MCP 工具和 schema。Control 按对应业务权限执行更新，技能包不包含凭据。
+
+更新应用时先按应用能力专册选择四类原子入口；Hub 发布回执和 Station 实际升级分别核验。存在运行版本漂移时先对账，正式完成必须有真实生命周期操作与功能回读。
 
 ## 2. 能力清单与按任务读取
 
@@ -18,6 +20,8 @@ description: 更新 VerdantFlare Hub 的技能、应用或模型，核对资料�
 | 更新模型 | [03.model.entrypoint.md](references/03.model.entrypoint.md) |
 
 三项能力共用[更新与恢复流程](references/00.common.workflow.md)。单次请求只加载涉及的能力；复合请求分别建立领域任务，逐项报告实际结果。
+
+更新应用的分类入口为[系统应用](references/04.system.entrypoint.md)、[MCP 应用](references/05.mcp.entrypoint.md)、[渠道应用](references/06.channel.entrypoint.md)和[模型应用](references/07.modelapp.entrypoint.md)。先读应用总流程，再按类别读取对应专册。
 
 ## 3. 工具与命令
 
