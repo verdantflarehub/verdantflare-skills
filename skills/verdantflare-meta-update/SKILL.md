@@ -27,3 +27,14 @@ description: 更新 VerdantFlare 的技能、应用或模型。应用按系统�
 ## 3. 工具与命令
 
 从已配置的对应 Hub 发布 MCP 运行 `tools/list`，按输入 schema 调用 `update_specialist.*`。应用、模型与技能的用途令牌分别核验；不能用一个领域的令牌访问另一个领域。服务返回 `verified` 且业务回读符合候选才可报告该项完成。沿原领域、环境和任务 ID 恢复，不能通过旧 MCP 或 REST 直写来绕过 Control。
+
+应用更新用 [app_update.py](scripts/app_update.py)（仅依赖 Python 3.11+ 标准库与本机 `kubectl`，回归测试为 [test_app_update.py](scripts/test_app_update.py)）。写操作不带 `--apply` 时只打印请求：
+
+```text
+python -X utf8 scripts/app_update.py --env-file <项目 .env> hub-get <appId>
+python -X utf8 scripts/app_update.py --env-file <项目 .env> snapshot <appId> --out before.json --kubectl-arg=--context=<ctx>
+python -X utf8 scripts/app_update.py --env-file <项目 .env> studio-upgrade <appId> --apply
+python -X utf8 scripts/app_update.py compare before.json after.json
+```
+
+各子命令、环境变量与判读见[更新应用的工具](references/02.app.entrypoint.md#34-工具)。
