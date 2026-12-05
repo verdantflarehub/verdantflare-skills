@@ -99,7 +99,9 @@ class ParsedMediaResult:
 
 def extract_first_url(raw_text: str) -> str:
     """从包含中文分享文案的字符串中提取第一个干净的 HTTP(S) 链接。"""
-    matches = URL_EXTRACT_RE.findall(raw_text or "")
+    text = re.sub(r"\\([:.])", r"\1", raw_text or "")
+    text = re.sub(r"\[([^\]\n]*)\]\((https?://[^\s)]+)\)", r"\2", text)
+    matches = URL_EXTRACT_RE.findall(text)
     if not matches:
         raise ValueError(f"[G1 VETO] 未在输入文本中检出有效 HTTP/HTTPS 链接: {raw_text!r}")
     url = matches[0].rstrip(".,;:!?)'\"]>）】")
@@ -109,6 +111,8 @@ def extract_first_url(raw_text: str) -> str:
 def classify_platform_and_category(url: str) -> Tuple[str, str]:
     """根据域名路由分类 (C1 / C2 / C3) 与平台代号。"""
     host = (urlparse(url).hostname or "").lower().rstrip(".")
+    if host in ("www.xinpianchang.com", "xinpianchang.com") and re.fullmatch(r"/a\d+/?", urlparse(url).path):
+        return "C3", "xinpianchang"
     if any(host == k or host.endswith("." + k) for k in ("douyin.com", "iesdouyin.com")):
         return "C1", "douyin"
     if any(host == k or host.endswith("." + k) for k in ("ixigua.com", "365yg.com")):
@@ -1470,10 +1474,12 @@ def parse_media_input(raw_input: str, prefer_quality: str = "1080p") -> ParsedMe
 # Stage 3: 流式下载、B站/YouTube DASH 并发拉流、封面抽帧与可选 VS Code Preview 转码
 # ============================================================================
 
-def stream_download_file(url: str, dest: Path, referer: str = "", ua: str = IOS_UA) -> int:
+def stream_download_file(url: str, dest: Path, referer: str = "", ua: str = IOS_UA, *, byte_range: str = "") -> int:
     """支持流式分块写入与原子重命名的 HTTP 下载算子。"""
     dest.parent.mkdir(parents=True, exist_ok=True)
     headers = {"User-Agent": ua}
+    if byte_range:
+        headers["Range"] = byte_range
     if referer:
         headers["Referer"] = referer
     part_path = dest.with_suffix(dest.suffix + ".part")
@@ -1818,6 +1824,8 @@ def execute_download(
             downloaded_bytes = download_via_ytdlp_dash(parsed.source_url, video_path, fmt_selector=fmt_sel)
         elif parsed.platform == "bilibili" and parsed.extra.get("dash_mode"):
             downloaded_bytes = download_bilibili_dash_and_mux(parsed, video_path, referer=referer, ua=ua)
+        elif parsed.platform == "xinpianchang":
+            downloaded_bytes = stream_download_file(parsed.video_url, video_path, parsed.source_url, DESKTOP_UA, byte_range="bytes=0-")
         else:
             downloaded_bytes = stream_download_file(parsed.video_url, video_path, referer=referer, ua=ua)
 
