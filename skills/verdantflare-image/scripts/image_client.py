@@ -1198,10 +1198,10 @@ def cmd_generate_set(args: argparse.Namespace) -> int:
         print(f"    [{idx:02d}] status={status} task_id={item.get('task_id')} artifact_id={art_id}")
         if output_dir and status == "completed" and art_id:
             target = output_dir / f"{idempotency_key}_{idx:02d}.png"
-            download_artifact_file(base_url=base_url, token=token, artifact_id=art_id, output_path=target)
+            download_artifact(base_url=base_url, token=token, artifact_id=art_id, output_path=target, download_path=item.get("download_path") or "")
             for extra_i, extra_id in enumerate(item.get("extra_artifact_ids") or [], start=2):
                 extra_target = output_dir / f"{idempotency_key}_{idx:02d}_{extra_i}.png"
-                download_artifact_file(base_url=base_url, token=token, artifact_id=extra_id, output_path=extra_target)
+                download_artifact(base_url=base_url, token=token, artifact_id=extra_id, output_path=extra_target)
     return 0 if not res.get("failed") else 1
 
 

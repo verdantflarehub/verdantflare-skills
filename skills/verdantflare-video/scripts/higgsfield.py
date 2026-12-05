@@ -148,7 +148,7 @@ def importer_command(pod, container):
             kubectl = str(candidate)
     if not kubectl:
         raise AdminError("kubectl_client_unavailable")
-    return [kubectl, "--context", "dev.verdantflarehub.com", "-n", "verdantflare-video", "exec", "-i", pod,
+    return [kubectl, "--context", "dev.verdantflare.ai", "-n", "verdantflare-video", "exec", "-i", pod,
                "-c", container, "--", "python", "-m", "higgsfield_gateway.credentials", "--state-dir", "/data/higgsfield"]
 
 
@@ -227,7 +227,7 @@ def confirm_handover(receipt, pending):
         raise AdminError("credential_handover_unconfirmed")
     path = STATE / "server-owned.json"
     with path.open("w", encoding="utf-8") as stream:
-        json.dump({"revision": receipt["revision"], "context": "dev.verdantflarehub.com"}, stream)
+        json.dump({"revision": receipt["revision"], "context": "dev.verdantflare.ai"}, stream)
         stream.flush()
         os.fsync(stream.fileno())
     if pending.get("service_fence"):
@@ -264,7 +264,7 @@ def handover(pod, container, workspace, expected_revision=None):
         command.extend(["--expected-revision", expected_revision])
     pending = STATE / "handover-pending.json"
     expected = hashlib.sha256(json.dumps(payload["credentials"], separators=(",", ":")).encode()).hexdigest()
-    record = {"revision": expected, "context": "dev.verdantflarehub.com", "workspace_id": workspace,
+    record = {"revision": expected, "context": "dev.verdantflare.ai", "workspace_id": workspace,
               "pod": pod, "container": container, "import_started": False,
               "service_fence": {"uid": service["metadata"]["uid"], "marker": "credential-handover-" + expected}}
     with pending.open("x", encoding="utf-8") as stream:

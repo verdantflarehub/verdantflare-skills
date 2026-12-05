@@ -26,6 +26,7 @@ description: 剧组角色设计专员（Crew），负责角色全链路视觉设
 | 人物档案卡 | [03.character-sheet.entrypoint.md](references/03.character-sheet.entrypoint.md) |
 | 多角参考库 | [04.multi-angle-lib.entrypoint.md](references/04.multi-angle-lib.entrypoint.md) |
 | 补图精修   | [05.local-repair.entrypoint.md](references/05.local-repair.entrypoint.md)       |
+| 表情资产库 | [06.expression-lib.entrypoint.md](references/06.expression-lib.entrypoint.md)   |
 
 先读目标能力的 `entrypoint.md`（输入与输出 → 分类 → 工作流 → 规范 → 验收），无需通读其他能力；跨能力参考组织、坐标与锁脸红线、首轮母版检查点及 `audit_images.py` 技术审计规则见 [00.common.rules.md](references/00.common.rules.md)（由各能力入口引用）。
 
