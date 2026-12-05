@@ -137,6 +137,19 @@ class AppUpdateTests(unittest.TestCase):
         view = A.consumer_view({'engines': []}, video, 'gf')
         self.assertEqual((view['video_submittable'], view['video_blocked_reasons'], view['video_catalog']['state']), (1, ['X'], 'ready'))
 
+    def test_force_blocker_and_prepare(self):
+        base = {'cardKey': 'installation:x', 'bindingRevision': 'sha256:' + 'd' * 64, 'operation': {'status': 'failed'},
+                'actions': [{'id': 'upgrade', 'enabled': True}]}
+        self.assertEqual(A.force_blocker(base), 'FORCE_ACTION_ABSENT')
+        forced = base | {'actions': base['actions'] + [{'id': 'force_upgrade', 'enabled': True}]}
+        self.assertIsNone(A.force_blocker(forced))
+        self.assertEqual(A.card_summary(forced)['force_action'], 'enabled')
+        self.assertEqual(A.force_blocker(forced | {'operation': {'status': 'running'}}), 'OPERATION_IN_PROGRESS')
+        self.assertEqual(A.force_blocker(base | {'actions': [{'id': 'force_upgrade', 'enabled': False, 'reasonCode': 'R'}]}),
+                         'FORCE_ACTION_DISABLED:R')
+        body = A.prepare_body(forced, 'rid', force=True)
+        self.assertEqual((body['actionId'], body['idempotencyKey']), ('force_upgrade', 'force-upgrade-rid'))
+
     def test_writes_are_dry_run_without_apply(self):
         out = A.run_specialist({}, 'grok', 'app.release', {'expectedRevision': 1}, 'rid', apply=False)
         self.assertIsNone(out)

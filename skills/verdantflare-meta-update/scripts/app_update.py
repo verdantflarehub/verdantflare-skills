@@ -203,6 +203,22 @@ def upgrade_blocker(card):
     return None
 
 
+def force_blocker(card):
+    """Reason code when a force upgrade must not be submitted, else None.
+
+    Core only offers the force_upgrade action after an ordinary upgrade failed
+    with INSTALLATION_BUSY for the same target version.
+    """
+    action = next((a for a in card.get('actions') or [] if a.get('id') == 'force_upgrade'), None)
+    if (card.get('operation') or {}).get('status') in ACTIVE_STATES:
+        return 'OPERATION_IN_PROGRESS'
+    if action is None:
+        return 'FORCE_ACTION_ABSENT'
+    if not action.get('enabled'):
+        return 'FORCE_ACTION_DISABLED:' + str(action.get('reasonCode'))
+    return None
+
+
 def card_summary(card):
     upgrade = next((a for a in card.get('actions') or [] if a.get('id') == 'upgrade'), {})
     operation = card.get('operation') or {}
@@ -210,17 +226,20 @@ def card_summary(card):
             'service': (card.get('service') or {}).get('state'), 'status': card.get('statusCode'),
             'upgrade_action': 'absent' if not upgrade else ('enabled' if upgrade.get('enabled') else 'disabled'),
             'upgrade_reason': upgrade.get('reasonCode'), 'upgrade_blocker': upgrade_blocker(card),
+            'force_action': 'absent' if not any(a.get('id') == 'force_upgrade' for a in card.get('actions') or []) else
+                            ('enabled' if next(a for a in card['actions'] if a.get('id') == 'force_upgrade').get('enabled') else 'disabled'),
             'last_operation': {k: operation.get(k) for k in ('operationId', 'status', 'phase', 'updatedAt')}}
 
 
-def prepare_body(card, request_id):
-    return {'schemaVersion': 1, 'requestId': request_id, 'idempotencyKey': 'upgrade-' + request_id,
-            'cardKey': card['cardKey'], 'actionId': 'upgrade', 'expectedBindingRevision': card['bindingRevision']}
+def prepare_body(card, request_id, force=False):
+    action = 'force_upgrade' if force else 'upgrade'
+    return {'schemaVersion': 1, 'requestId': request_id, 'idempotencyKey': action.replace('_', '-') + '-' + request_id,
+            'cardKey': card['cardKey'], 'actionId': action, 'expectedBindingRevision': card['bindingRevision']}
 
 
-def studio_upgrade(env, app, state_dir, apply, poll_seconds):
+def studio_upgrade(env, app, state_dir, apply, poll_seconds, force=False):
     os.makedirs(state_dir, exist_ok=True)
-    state_file = os.path.join(state_dir, f'{app}.operation.json')
+    state_file = os.path.join(state_dir, f'{app}.{"force-" if force else ""}operation.json')
     studio = Studio(env)
     studio.login()
     if os.path.exists(state_file):
@@ -230,11 +249,12 @@ def studio_upgrade(env, app, state_dir, apply, poll_seconds):
         view = studio.view()
         card = pick_card(view, app)
         summary = card_summary(card)
-        if summary['upgrade_blocker']:
-            print(json.dumps({'not_submitted': True, 'reason': summary['upgrade_blocker'], 'card': summary}, ensure_ascii=False))
+        blocker = force_blocker(card) if force else summary['upgrade_blocker']
+        if blocker:
+            print(json.dumps({'not_submitted': True, 'reason': blocker, 'card': summary}, ensure_ascii=False))
             return 1
         request_id = str(uuid.uuid4())
-        body = prepare_body(card, request_id)
+        body = prepare_body(card, request_id, force)
         if not apply:
             print(json.dumps({'dry_run': True, 'card': summary, 'prepare': body}, ensure_ascii=False, indent=1))
             return 0
@@ -246,7 +266,7 @@ def studio_upgrade(env, app, state_dir, apply, poll_seconds):
         if status != 202:
             print(json.dumps({'submit_failed': status, 'body': operation}, ensure_ascii=False))
             return 1
-        state = {'requestId': request_id, 'operationId': operation['operation_id'], 'from': summary['installed'],
+        state = {'requestId': request_id, 'operationId': operation['operation_id'], 'force': force, 'from': summary['installed'],
                  'to': core['command']['app_version'], 'submittedAt': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}
         json.dump(state, open(state_file, 'w', encoding='utf-8'))
     deadline = time.time() + poll_seconds
@@ -520,6 +540,7 @@ def main(argv=None):
     p = sub.add_parser('studio-operation'); p.add_argument('operation_id')
     p = sub.add_parser('studio-upgrade'); p.add_argument('app'); p.add_argument('--state-dir', default='.tmp/app-update')
     p.add_argument('--poll-seconds', type=int, default=600); p.add_argument('--apply', action='store_true')
+    p.add_argument('--force', action='store_true', help='admin force upgrade; only after an ordinary upgrade failed with INSTALLATION_BUSY')
     p = sub.add_parser('snapshot'); p.add_argument('app'); p.add_argument('--out', required=True)
     p.add_argument('--namespace', default='verdantflare-app'); p.add_argument('--workload')
     p.add_argument('--kubectl-arg', action='append', default=[], help='repeatable, e.g. --kubectl-arg=--context=<ctx>')
@@ -562,7 +583,7 @@ def main(argv=None):
         print(json.dumps({'http': status, 'operation': operation}, ensure_ascii=False, indent=1))
         return 0 if status == 200 else 1
     elif args.command == 'studio-upgrade':
-        return studio_upgrade(env, args.app, args.state_dir, args.apply, args.poll_seconds)
+        return studio_upgrade(env, args.app, args.state_dir, args.apply, args.poll_seconds, args.force)
     elif args.command == 'snapshot':
         value = snapshot(env, args.app, args.namespace, args.workload or args.app + '-channel', args.kubectl_arg)
         os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
