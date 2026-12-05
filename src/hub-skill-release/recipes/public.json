@@ -421,7 +421,9 @@
         "references/04.system.entrypoint.md",
         "references/05.mcp.entrypoint.md",
         "references/06.channel.entrypoint.md",
-        "references/07.modelapp.entrypoint.md"
+        "references/07.modelapp.entrypoint.md",
+        "scripts/app_update.py",
+        "scripts/test_app_update.py"
       ]
     }
   ]
