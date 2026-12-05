@@ -83,7 +83,13 @@ class AppUpdateTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             A.pick_card({'items': [card, card]}, 'grok')
         summary = A.card_summary(card)
-        self.assertEqual((summary['installed'], summary['candidate'], summary['upgrade_enabled']), ('0.1.16', '0.1.18', True))
+        self.assertEqual((summary['installed'], summary['candidate'], summary['upgrade_action'], summary['upgrade_blocker']),
+                         ('0.1.16', '0.1.18', 'enabled', None))
+        self.assertEqual(A.upgrade_blocker(card | {'candidateVersion': '0.1.16'}), 'NO_NEWER_CANDIDATE')
+        self.assertEqual(A.upgrade_blocker(card | {'operation': {'status': 'running'}}), 'OPERATION_IN_PROGRESS')
+        self.assertEqual(A.upgrade_blocker(card | {'actions': []}), 'UPGRADE_ACTION_ABSENT')
+        self.assertEqual(A.upgrade_blocker(card | {'actions': [{'id': 'upgrade', 'enabled': False, 'reasonCode': 'X'}]}),
+                         'UPGRADE_ACTION_DISABLED:X')
         body = A.prepare_body(card, 'rid-1')
         self.assertEqual((body['actionId'], body['expectedBindingRevision'], body['idempotencyKey']),
                          ('upgrade', card['bindingRevision'], 'upgrade-rid-1'))
@@ -104,6 +110,19 @@ class AppUpdateTests(unittest.TestCase):
         self.assertTrue(result['versions_aligned'] and result['history_kept'] and result['consumers_unchanged'])
         after['pods'][0]['image'] = 'grok-channel-v0.1.17'
         self.assertFalse(A.compare(before, after)['versions_aligned'])
+
+    def test_registry_probe_and_compare(self):
+        code = A.registry_probe_code('google-flow')
+        compile(code, 'registry', 'exec')
+        self.assertIn("/google-flow/", code)
+        self.assertNotIn('print(t', code)
+        inst = lambda g: {'instances': [{'generation': g, 'execution_url': 'http://x:8001'}], 'status': {'state': 'enabled'}}
+        base = {'studio': {'installed': '0.1.18'}, 'helm': {'appVersion': '0.1.18', 'activityDeclared': True},
+                'pods': [{'image': 'grok-channel-v0.1.18', 'ready': True}], 'activity': {'submitted_count': 1}}
+        result = A.compare(base | {'registry': inst(3)}, base | {'registry': inst(4)})
+        self.assertEqual((result['registry_enabled'], result['registry_single_instance'], result['registry_generation'],
+                          result['execution_url_unchanged']), (True, True, [3, 4], True))
+        self.assertIsNone(A.compare(base, base)['registry_enabled'])
 
     def test_writes_are_dry_run_without_apply(self):
         out = A.run_specialist({}, 'grok', 'app.release', {'expectedRevision': 1}, 'rid', apply=False)

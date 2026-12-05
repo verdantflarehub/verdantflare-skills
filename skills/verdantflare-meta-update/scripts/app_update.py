@@ -189,12 +189,27 @@ def pick_card(view, app):
     return cards[0]
 
 
+def upgrade_blocker(card):
+    """Reason code when an upgrade must not be submitted, else None."""
+    upgrade = next((a for a in card.get('actions') or [] if a.get('id') == 'upgrade'), None)
+    if (card.get('operation') or {}).get('status') in ACTIVE_STATES:
+        return 'OPERATION_IN_PROGRESS'
+    if not card.get('candidateVersion') or card.get('candidateVersion') == card.get('installedVersion'):
+        return 'NO_NEWER_CANDIDATE'
+    if upgrade is None:
+        return 'UPGRADE_ACTION_ABSENT'
+    if not upgrade.get('enabled'):
+        return 'UPGRADE_ACTION_DISABLED:' + str(upgrade.get('reasonCode'))
+    return None
+
+
 def card_summary(card):
     upgrade = next((a for a in card.get('actions') or [] if a.get('id') == 'upgrade'), {})
     operation = card.get('operation') or {}
     return {'installed': card.get('installedVersion'), 'candidate': card.get('candidateVersion'),
             'service': (card.get('service') or {}).get('state'), 'status': card.get('statusCode'),
-            'upgrade_enabled': upgrade.get('enabled'), 'upgrade_reason': upgrade.get('reasonCode'),
+            'upgrade_action': 'absent' if not upgrade else ('enabled' if upgrade.get('enabled') else 'disabled'),
+            'upgrade_reason': upgrade.get('reasonCode'), 'upgrade_blocker': upgrade_blocker(card),
             'last_operation': {k: operation.get(k) for k in ('operationId', 'status', 'phase')}}
 
 
@@ -214,10 +229,9 @@ def studio_upgrade(env, app, state_dir, apply, poll_seconds):
     else:
         view = studio.view()
         card = pick_card(view, app)
-        busy = (card.get('operation') or {}).get('status') in ACTIVE_STATES
         summary = card_summary(card)
-        if busy or not summary['upgrade_enabled'] or summary['installed'] == summary['candidate']:
-            print(json.dumps({'not_submitted': True, 'card': summary}, ensure_ascii=False))
+        if summary['upgrade_blocker']:
+            print(json.dumps({'not_submitted': True, 'reason': summary['upgrade_blocker'], 'card': summary}, ensure_ascii=False))
             return 1
         request_id = str(uuid.uuid4())
         body = prepare_body(card, request_id)
@@ -304,6 +318,8 @@ def helm_state(args, namespace, app):
 def pod_state(args, namespace, workload):
     pods = json.loads(kubectl(args, '-n', namespace, 'get', 'pod', '-l', f'app.kubernetes.io/name={workload}', '-o', 'json'))['items']
     return [{'name': p['metadata']['name'], 'image': p['spec']['containers'][0]['image'].rsplit(':', 1)[-1],
+             'imageDigest': next((c.get('imageID', '').rsplit('@', 1)[-1] for c in p['status'].get('containerStatuses', [])
+                                  if c.get('name') == p['spec']['containers'][0]['name']), None),
              'ready': all(c.get('ready') for c in p['status'].get('containerStatuses', [])),
              'restarts': sum(c.get('restartCount', 0) for c in p['status'].get('containerStatuses', []))} for p in pods]
 
@@ -329,6 +345,43 @@ def activity_state(args, namespace, workload, app, port):
         return {'error': line}
 
 
+def registry_probe_code(channel):
+    """Runs inside the channel container with its own etcd client identity.
+
+    Prints only registration facts (generation, execution URL, version, state),
+    never credentials or capability payloads.
+    """
+    return ("import os,json,base64,urllib.request\n"
+            "u=os.environ.get('CHANNEL_DISCOVERY_ETCD_URL','').rstrip('/');s=os.environ.get('CHANNEL_DISCOVERY_SCOPE_ID','')\n"
+            "if not u or not s:\n print(json.dumps({'error':'discovery_not_configured'}));raise SystemExit\n"
+            "def post(p,b,t=None):\n"
+            " h={'Content-Type':'application/json'}\n"
+            " if t:h['Authorization']=t\n"
+            " q=urllib.request.Request(u+'/v3/'+p,data=json.dumps(b).encode(),headers=h,method='POST')\n"
+            " return json.loads(urllib.request.urlopen(q,timeout=8).read())\n"
+            "try:\n"
+            " t=post('auth/authenticate',{'name':os.environ['ETCD_USERNAME'],'password':os.environ['ETCD_PASSWORD']})['token']\n"
+            f" pre='/verdantflare/channels/v1/'+s+'/{channel}/'\n"
+            " e=lambda x:base64.b64encode(x.encode()).decode()\n"
+            " r=post('kv/range',{'key':e(pre),'range_end':e(pre[:-1]+chr(ord(pre[-1])+1))},t)\n"
+            " out={'instances':[],'status':None}\n"
+            " for kv in r.get('kvs',[]):\n"
+            "  k=base64.b64decode(kv['key']).decode();v=json.loads(base64.b64decode(kv['value']))\n"
+            "  if '/instances/' in k:out['instances'].append({x:v.get(x) for x in ('generation','execution_url','version','schema_version')}|{'capabilities':len(v.get('capabilities') or [])})\n"
+            "  else:out['status']={x:v.get(x) for x in ('state','reason_code','revision')}\n"
+            " print(json.dumps(out))\n"
+            "except Exception as x:\n print(json.dumps({'error':type(x).__name__}))")
+
+
+def registry_state(args, namespace, workload, channel):
+    out = kubectl(args, '-n', namespace, 'exec', 'deploy/' + workload, '--', 'python', '-c',
+                  registry_probe_code(channel), check=False).strip().splitlines()
+    try:
+        return json.loads(out[-1]) if out else {'error': 'no output'}
+    except json.JSONDecodeError:
+        return {'error': out[-1][:200]}
+
+
 def consumer_view(image_caps, video_caps, channel):
     engines = sorted((e.get('engine'), bool(e.get('enabled')), tuple(sorted(e.get('supported_models') or [e.get('model')])))
                      for e in image_caps.get('engines') or [] if e.get('channel') == channel)
@@ -347,9 +400,11 @@ def snapshot(env, app, namespace, workload, kubectl_args):
     mcp = studio_mcp(env)
     image_caps, _ = mcp.tool('image.capabilities')
     video_caps, _ = mcp.tool('video.capabilities')
-    return {'app': app, 'takenAt': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
+    return {'app': app, 'namespace': namespace, 'workload': workload,
+            'takenAt': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
             'helm': helm, 'pods': pod_state(kubectl_args, namespace, workload),
             'activity': activity_state(kubectl_args, namespace, workload, app, port),
+            'registry': registry_state(kubectl_args, namespace, workload, app),
             'studio': card_summary(pick_card(studio.view(), app)),
             'consumers': consumer_view(image_caps, video_caps, app)}
 
@@ -358,7 +413,14 @@ def compare(before, after):
     pod = (after.get('pods') or [{}])[0]
     act_b, act_a = before.get('activity') or {}, after.get('activity') or {}
     helm = after.get('helm') or {}
+    reg_b, reg_a = before.get('registry') or {}, after.get('registry') or {}
+    gen = lambda r: max((i.get('generation') or 0 for i in r.get('instances') or []), default=None)
+    urls = lambda r: sorted({i.get('execution_url') for i in r.get('instances') or []})
     return {
+        'registry_enabled': (reg_a.get('status') or {}).get('state') == 'enabled' if 'status' in reg_a else None,
+        'registry_single_instance': len(reg_a.get('instances') or []) == 1 if 'instances' in reg_a else None,
+        'registry_generation': [gen(reg_b), gen(reg_a)],
+        'execution_url_unchanged': urls(reg_b) == urls(reg_a) if 'instances' in reg_a and 'instances' in reg_b else None,
         'versions_aligned': len({after['studio'].get('installed'), helm.get('appVersion'),
                                  str(pod.get('image', '')).rsplit('-v', 1)[-1]}) == 1,
         'activity_declared': helm.get('activityDeclared'),
@@ -375,6 +437,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--env-file', help='load credentials from a dotenv file instead of the process environment')
     sub = parser.add_subparsers(dest='command', required=True)
+    sub.add_parser('hub-list')
     p = sub.add_parser('hub-get'); p.add_argument('app')
     p = sub.add_parser('hub-register'); p.add_argument('app')
     for name in ('--version', '--chart-version', '--manifest-digest', '--package-digest', '--source-revision'):
@@ -394,10 +457,16 @@ def main(argv=None):
     args = parser.parse_args(argv)
     env = dict(os.environ) | (load_env_file(args.env_file) if args.env_file else {})
 
-    if args.command == 'hub-get':
+    if args.command == 'hub-list':
+        value, _ = hub(env).tool('app_publish.list', {})
+        items = value.get('apps') or value.get('items') or [] if isinstance(value, dict) else []
+        print(json.dumps([{k: a.get(k) for k in ('appId', 'groupId', 'publishedVersion', 'enabled')} for a in items], ensure_ascii=False, indent=1))
+    elif args.command == 'hub-get':
         record = hub_get(env, args.app)
-        print(json.dumps({'revision': record['app']['revision'], 'published': record['app']['publishedVersion'],
-                          'versions': [[v['version'], v['chart']['version'], v['chart'].get('appVersion')] for v in record['versions']]}, ensure_ascii=False))
+        print(json.dumps({'appId': args.app, 'revision': record['app']['revision'], 'publishedVersion': record['app']['publishedVersion'],
+                          'versions': [{'version': v['version'], 'chartVersion': v['chart']['version'], 'chartAppVersion': v['chart'].get('appVersion'),
+                                        'manifestDigest': v['chart'].get('manifestDigest'), 'packageDigest': v['chart'].get('packageDigest'),
+                                        'images': [i.get('image') for i in v.get('images') or []]} for v in record['versions']]}, ensure_ascii=False, indent=1))
     elif args.command == 'hub-register':
         record = hub_get(env, args.app)
         if find_version(record, args.version):
@@ -427,7 +496,7 @@ def main(argv=None):
     elif args.command == 'compare':
         result = compare(json.load(open(args.before, encoding='utf-8')), json.load(open(args.after, encoding='utf-8')))
         print(json.dumps(result, ensure_ascii=False, indent=1))
-        return 0 if all(v is not False for k, v in result.items() if k not in ('restarts', 'in_flight_after')) else 1
+        return 0 if all(v is not False for k, v in result.items() if k not in ('restarts', 'in_flight_after', 'registry_generation')) else 1
     return 0
 
 
