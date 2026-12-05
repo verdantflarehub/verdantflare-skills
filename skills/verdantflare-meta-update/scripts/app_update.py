@@ -210,7 +210,7 @@ def card_summary(card):
             'service': (card.get('service') or {}).get('state'), 'status': card.get('statusCode'),
             'upgrade_action': 'absent' if not upgrade else ('enabled' if upgrade.get('enabled') else 'disabled'),
             'upgrade_reason': upgrade.get('reasonCode'), 'upgrade_blocker': upgrade_blocker(card),
-            'last_operation': {k: operation.get(k) for k in ('operationId', 'status', 'phase')}}
+            'last_operation': {k: operation.get(k) for k in ('operationId', 'status', 'phase', 'updatedAt')}}
 
 
 def prepare_body(card, request_id):
@@ -324,6 +324,8 @@ def helm_state(args, namespace, app, history=5):
     release, latest = revision_summary(items[-1])
     declaration = activity_declaration(chart_file(release, 'channel.yaml'))
     latest['activityDeclared'] = declaration is not None
+    channel_yaml = chart_file(release, 'channel.yaml')
+    latest['declaredCapabilities'] = channel_yaml.count('- capability_id:') if channel_yaml else None
     latest['valuesSha256'] = hashlib.sha256(json.dumps(release.get('config') or {}, sort_keys=True).encode()).hexdigest()
     latest['history'] = [revision_summary(item)[1] for item in items[-history:]]
     return latest, declaration
@@ -515,6 +517,7 @@ def main(argv=None):
     p = sub.add_parser('hub-release'); p.add_argument('app'); p.add_argument('--version', required=True)
     p.add_argument('--request-id'); p.add_argument('--apply', action='store_true')
     p = sub.add_parser('studio-view'); p.add_argument('apps', nargs='*')
+    p = sub.add_parser('studio-operation'); p.add_argument('operation_id')
     p = sub.add_parser('studio-upgrade'); p.add_argument('app'); p.add_argument('--state-dir', default='.tmp/app-update')
     p.add_argument('--poll-seconds', type=int, default=600); p.add_argument('--apply', action='store_true')
     p = sub.add_parser('snapshot'); p.add_argument('app'); p.add_argument('--out', required=True)
@@ -553,6 +556,11 @@ def main(argv=None):
         studio = Studio(env); studio.login(); view = studio.view()
         apps = args.apps or [item['appId'] for item in view['items']]
         print(json.dumps({'partial': view.get('partial'), 'cards': {a: card_summary(pick_card(view, a)) for a in apps}}, ensure_ascii=False, indent=1))
+    elif args.command == 'studio-operation':
+        studio = Studio(env); studio.login()
+        status, operation = studio.request('GET', f'/api/operations/{args.operation_id}')
+        print(json.dumps({'http': status, 'operation': operation}, ensure_ascii=False, indent=1))
+        return 0 if status == 200 else 1
     elif args.command == 'studio-upgrade':
         return studio_upgrade(env, args.app, args.state_dir, args.apply, args.poll_seconds)
     elif args.command == 'snapshot':
