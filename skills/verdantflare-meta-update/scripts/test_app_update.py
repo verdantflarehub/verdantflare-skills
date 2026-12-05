@@ -124,6 +124,19 @@ class AppUpdateTests(unittest.TestCase):
                           result['execution_url_unchanged']), (True, True, [3, 4], True))
         self.assertIsNone(A.compare(base, base)['registry_enabled'])
 
+    def test_revision_station_binding_and_video_execution(self):
+        def secret(rev, station):
+            rel = {'chart': {'metadata': {'version': '0.1.3', 'appVersion': '0.3.14'}}, 'info': {'last_deployed': 't'},
+                   'config': {'station': station} if station is not None else {}}
+            return helm_secret(rel) | {'metadata': {'labels': {'version': str(rev), 'status': 'deployed'}}}
+        _, bound = A.revision_summary(secret(36, {'installationId': 'i', 'packageDigest': 'sha256:p'}))
+        _, cli = A.revision_summary(secret(35, None))
+        self.assertEqual((bound['stationBound'], bound['packageDigest'], cli['stationBound']), (True, 'sha256:p', False))
+        video = {'catalog': {'state': 'ready', 'registry_state': 'available', 'conflicts': [],
+                             'execution': {'gf': {'a': {'can_submit': True}, 'b': {'can_submit': False, 'reason_code': 'X'}}}}}
+        view = A.consumer_view({'engines': []}, video, 'gf')
+        self.assertEqual((view['video_submittable'], view['video_blocked_reasons'], view['video_catalog']['state']), (1, ['X'], 'ready'))
+
     def test_writes_are_dry_run_without_apply(self):
         out = A.run_specialist({}, 'grok', 'app.release', {'expectedRevision': 1}, 'rid', apply=False)
         self.assertIsNone(out)

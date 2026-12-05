@@ -303,16 +303,49 @@ def activity_declaration(channel_yaml):
     return None
 
 
-def helm_state(args, namespace, app):
+def revision_summary(secret):
+    release = decode_helm_release(secret)
+    station = (release.get('config') or {}).get('station') or {}
+    meta = release['chart']['metadata']
+    return release, {'revision': int(secret['metadata']['labels']['version']), 'status': secret['metadata']['labels']['status'],
+                     'chart': meta.get('version'), 'appVersion': meta.get('appVersion'),
+                     'updated': (release.get('info') or {}).get('last_deployed'),
+                     # Runtime writes the Station binding into values; a revision
+                     # without it was produced outside the Studio/Runtime path.
+                     'stationBound': bool(station.get('installationId')),
+                     'packageDigest': station.get('packageDigest')}
+
+
+def helm_state(args, namespace, app, history=5):
     items = json.loads(kubectl(args, '-n', namespace, 'get', 'secret', '-l', f'owner=helm,name={app}', '-o', 'json'))['items']
     if not items:
         return None, None
-    latest = max(items, key=lambda s: int(s['metadata']['labels']['version']))
-    release = decode_helm_release(latest)
+    items.sort(key=lambda s: int(s['metadata']['labels']['version']))
+    release, latest = revision_summary(items[-1])
     declaration = activity_declaration(chart_file(release, 'channel.yaml'))
-    meta = release['chart']['metadata']
-    return {'revision': int(latest['metadata']['labels']['version']), 'status': latest['metadata']['labels']['status'],
-            'chart': meta.get('version'), 'appVersion': meta.get('appVersion'), 'activityDeclared': declaration is not None}, declaration
+    latest['activityDeclared'] = declaration is not None
+    latest['valuesSha256'] = hashlib.sha256(json.dumps(release.get('config') or {}, sort_keys=True).encode()).hexdigest()
+    latest['history'] = [revision_summary(item)[1] for item in items[-history:]]
+    return latest, declaration
+
+
+def workload_refs(args, namespace, workload):
+    """PVC and Secret names referenced by the running pod (names only)."""
+    pods = json.loads(kubectl(args, '-n', namespace, 'get', 'pod', '-l', f'app.kubernetes.io/name={workload}', '-o', 'json'))['items']
+    if not pods:
+        return {'pvcs': [], 'secrets': []}
+    spec = pods[0]['spec']
+    claims = sorted({v['persistentVolumeClaim']['claimName'] for v in spec.get('volumes') or [] if v.get('persistentVolumeClaim')})
+    secrets = set(v['secret']['secretName'] for v in spec.get('volumes') or [] if v.get('secret'))
+    for c in spec.get('containers', []) + spec.get('initContainers', []):
+        secrets |= {e['secretRef']['name'] for e in c.get('envFrom') or [] if e.get('secretRef')}
+        secrets |= {e['valueFrom']['secretKeyRef']['name'] for e in c.get('env') or [] if (e.get('valueFrom') or {}).get('secretKeyRef')}
+    pvcs = []
+    for claim in claims:
+        pvc = json.loads(kubectl(args, '-n', namespace, 'get', 'pvc', claim, '-o', 'json', check=False) or '{}')
+        pvcs.append({'name': claim, 'phase': (pvc.get('status') or {}).get('phase'),
+                     'capacity': ((pvc.get('status') or {}).get('capacity') or {}).get('storage')})
+    return {'pvcs': pvcs, 'secrets': sorted(secrets)}
 
 
 def pod_state(args, namespace, workload):
@@ -387,9 +420,28 @@ def consumer_view(image_caps, video_caps, channel):
                      for e in image_caps.get('engines') or [] if e.get('channel') == channel)
     caps = sorted((c.get('capability_id'), c.get('execution_state')) for c in
                   ((video_caps.get('catalog') or {}).get('channel_capabilities') or {}).get(channel, {}).get('capabilities') or [])
+    catalog = video_caps.get('catalog') or {}
+    execution = (catalog.get('execution') or {}).get(channel) or {}
+    blocked = sorted({str(v.get('reason_code')) for v in execution.values() if not v.get('can_submit')})
     return {'image_engines': [[e, on, list(models)] for e, on, models in engines],
             'video_capabilities': len(caps), 'video_enabled': sum(1 for _, s in caps if s == 'enabled'),
-            'video_fingerprint': hashlib.sha256(json.dumps(caps).encode()).hexdigest()[:12]}
+            'video_fingerprint': hashlib.sha256(json.dumps(caps).encode()).hexdigest()[:12],
+            'video_submittable': sum(1 for v in execution.values() if v.get('can_submit')), 'video_blocked_reasons': blocked,
+            'video_catalog': {'state': catalog.get('state'), 'registry_state': catalog.get('registry_state'),
+                              'conflicts': len([c for c in catalog.get('conflicts') or [] if channel in json.dumps(c)])}}
+
+
+CONSUMER_APPS = ('image-mcp', 'video-mcp')
+
+
+def hub_baseline(env, app, helm):
+    if not env.get('HUB_MCP_URL') or not env.get('HUB_MCP_BEARER_TOKEN'):
+        return {'error': 'hub_not_configured'}
+    record = hub_get(env, app)
+    published = find_version(record, record['app']['publishedVersion']) or {}
+    digest = (published.get('chart') or {}).get('packageDigest')
+    return {'publishedVersion': record['app']['publishedVersion'], 'packageDigest': digest,
+            'matchesHelm': bool(helm) and digest == helm.get('packageDigest')}
 
 
 def snapshot(env, app, namespace, workload, kubectl_args):
@@ -400,12 +452,22 @@ def snapshot(env, app, namespace, workload, kubectl_args):
     mcp = studio_mcp(env)
     image_caps, _ = mcp.tool('image.capabilities')
     video_caps, _ = mcp.tool('video.capabilities')
+    view = studio.view()
+    consumer_services = {}
+    for consumer in CONSUMER_APPS:
+        try:
+            consumer_services[consumer] = card_summary(pick_card(view, consumer))['service']
+        except RuntimeError:
+            consumer_services[consumer] = None
     return {'app': app, 'namespace': namespace, 'workload': workload,
             'takenAt': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
+            'hub': hub_baseline(env, app, helm),
             'helm': helm, 'pods': pod_state(kubectl_args, namespace, workload),
+            'workloadRefs': workload_refs(kubectl_args, namespace, workload),
+            'consumerServices': consumer_services,
             'activity': activity_state(kubectl_args, namespace, workload, app, port),
             'registry': registry_state(kubectl_args, namespace, workload, app),
-            'studio': card_summary(pick_card(studio.view(), app)),
+            'studio': card_summary(pick_card(view, app)),
             'consumers': consumer_view(image_caps, video_caps, app)}
 
 
@@ -420,6 +482,11 @@ def compare(before, after):
         'registry_enabled': (reg_a.get('status') or {}).get('state') == 'enabled' if 'status' in reg_a else None,
         'registry_single_instance': len(reg_a.get('instances') or []) == 1 if 'instances' in reg_a else None,
         'registry_generation': [gen(reg_b), gen(reg_a)],
+        'registry_capability_entries': [sum(i.get('capabilities') or 0 for i in reg_b.get('instances') or []) if reg_b else None,
+                                        sum(i.get('capabilities') or 0 for i in reg_a.get('instances') or []) if reg_a else None],
+        'hub_package_matches_helm': (after.get('hub') or {}).get('matchesHelm'),
+        'consumers_ready': all(v == 'ready' for v in (after.get('consumerServices') or {}).values()) if after.get('consumerServices') else None,
+        'video_submittable': [(before.get('consumers') or {}).get('video_submittable'), (after.get('consumers') or {}).get('video_submittable')],
         'execution_url_unchanged': urls(reg_b) == urls(reg_a) if 'instances' in reg_a and 'instances' in reg_b else None,
         'versions_aligned': len({after['studio'].get('installed'), helm.get('appVersion'),
                                  str(pod.get('image', '')).rsplit('-v', 1)[-1]}) == 1,
@@ -496,7 +563,8 @@ def main(argv=None):
     elif args.command == 'compare':
         result = compare(json.load(open(args.before, encoding='utf-8')), json.load(open(args.after, encoding='utf-8')))
         print(json.dumps(result, ensure_ascii=False, indent=1))
-        return 0 if all(v is not False for k, v in result.items() if k not in ('restarts', 'in_flight_after', 'registry_generation')) else 1
+        informational = ('restarts', 'in_flight_after', 'registry_generation', 'registry_capability_entries', 'video_submittable')
+        return 0 if all(v is not False for k, v in result.items() if k not in informational) else 1
     return 0
 
 
