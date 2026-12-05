@@ -1,0 +1,40 @@
+---
+name: verdantflare-meta-update
+description: 更新 VerdantFlare 的技能、应用或模型。应用按系统、MCP、渠道、模型运行服务分流，核对镜像、Chart、Hub 与 Station 安装运行版本，执行更新前后检查及失败恢复；技能发行和模型路由计费通过对应 Hub MCP 及 Control 校验。
+---
+
+# 更新专员
+
+## 1. 范围与边界
+
+全局安装一次后，在任意项目通过本入口选择更新技能、更新应用或更新模型。先读取目标领域的能力专册及共用工作流，再发现该领域真实 MCP 工具和 schema。Control 按对应业务权限执行更新，技能包不包含凭据。
+
+更新应用时先按应用能力专册选择四类原子入口；Hub 发布回执和 Station 实际升级分别核验。存在运行版本漂移时先对账，正式完成必须有真实生命周期操作与功能回读。
+
+## 2. 能力清单与按任务读取
+
+| 能力         | 入口文档                                                        |
+| ------------ | --------------------------------------------------------------- |
+| 更新技能     | [01.skill.entrypoint.md](references/01.skill.entrypoint.md)     |
+| 更新应用     | [02.app.entrypoint.md](references/02.app.entrypoint.md)         |
+| 更新模型     | [03.model.entrypoint.md](references/03.model.entrypoint.md)     |
+| 更新渠道应用 | [06.channel.entrypoint.md](references/06.channel.entrypoint.md) |
+
+各项能力共用[更新与恢复流程](references/00.common.workflow.md)。单次请求只加载涉及的能力；复合请求分别建立领域任务，逐项报告实际结果。
+
+更新应用的分类入口为[系统应用](references/04.system.entrypoint.md)、[MCP 应用](references/05.mcp.entrypoint.md)、[渠道应用](references/06.channel.entrypoint.md)和[模型应用](references/07.modelapp.entrypoint.md)。先读应用总流程，再按类别读取对应专册。更新渠道应用可直接进入，但仍须同时执行[更新应用](references/02.app.entrypoint.md)的主流程。
+
+## 3. 工具与命令
+
+从已配置的对应 Hub 发布 MCP 运行 `tools/list`，按输入 schema 调用 `update_specialist.*`。应用、模型与技能的用途令牌分别核验；不能用一个领域的令牌访问另一个领域。服务返回 `verified` 且业务回读符合候选才可报告该项完成。沿原领域、环境和任务 ID 恢复，不能通过旧 MCP 或 REST 直写来绕过 Control。
+
+应用更新用 [app_update.py](scripts/app_update.py)（仅依赖 Python 3.11+ 标准库与本机 `kubectl`，回归测试为 [test_app_update.py](scripts/test_app_update.py)）。写操作不带 `--apply` 时只打印请求：
+
+```text
+python -X utf8 scripts/app_update.py --env-file <项目 .env> hub-get <appId>
+python -X utf8 scripts/app_update.py --env-file <项目 .env> snapshot <appId> --out before.json --kubectl-arg=--context=<ctx>
+python -X utf8 scripts/app_update.py --env-file <项目 .env> studio-upgrade <appId> --apply
+python -X utf8 scripts/app_update.py compare before.json after.json
+```
+
+各子命令、环境变量与判读见[更新应用的工具](references/02.app.entrypoint.md#34-工具)。

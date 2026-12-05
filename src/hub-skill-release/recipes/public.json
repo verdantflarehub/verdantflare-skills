@@ -434,6 +434,24 @@
         "references/01.summary.entrypoint.md",
         "references/02.gateway.entrypoint.md"
       ]
+    },
+    {
+      "id": "verdantflare-meta-update",
+      "requires": [],
+      "files": [
+        "SKILL.md",
+        "agents/openai.yaml",
+        "references/00.common.workflow.md",
+        "references/01.skill.entrypoint.md",
+        "references/02.app.entrypoint.md",
+        "references/03.model.entrypoint.md",
+        "references/04.system.entrypoint.md",
+        "references/05.mcp.entrypoint.md",
+        "references/06.channel.entrypoint.md",
+        "references/07.modelapp.entrypoint.md",
+        "scripts/app_update.py",
+        "scripts/test_app_update.py"
+      ]
     }
   ]
 }
