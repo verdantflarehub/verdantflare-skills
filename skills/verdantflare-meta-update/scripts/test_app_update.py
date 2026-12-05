@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from types import SimpleNamespace
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import app_update as A  # noqa: E402
@@ -153,6 +154,206 @@ class AppUpdateTests(unittest.TestCase):
     def test_writes_are_dry_run_without_apply(self):
         out = A.run_specialist({}, 'grok', 'app.release', {'expectedRevision': 1}, 'rid', apply=False)
         self.assertIsNone(out)
+
+    def test_rendered_deployments_category_and_default_workload(self):
+        manifest = """---
+apiVersion: v1
+kind: Service
+metadata:
+  name: world-mcp-server
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: "world-mcp-server"
+  labels:
+    app: world-mcp
+"""
+        self.assertEqual(A.rendered_deployments({'manifest': manifest}), ['world-mcp-server'])
+        self.assertEqual(A.default_workload('world-mcp', 'mcp', {'deployment': 'world-mcp-server'}), 'world-mcp-server')
+        self.assertEqual(A.default_workload('grok', 'channel', None), 'grok-channel')
+        self.assertEqual(A.default_workload('world-mcp', 'mcp', None), 'world-mcp-server')
+        self.assertEqual(A.default_workload('tryon', 'mcp', None), 'tryon-mcp-server')
+        self.assertEqual(A.default_workload('project', 'system', None), 'app-project')
+        self.assertEqual(A.default_workload('world-mirror', 'model', None), 'world-mirror')
+
+        self.assertEqual(A.infer_category('grok', {'declaredCapabilities': 2, 'deployment': 'grok-channel'}, {'groupId': 'channel'}), 'channel')
+        self.assertEqual(A.infer_category('world-mcp', {'deployment': 'world-mcp-server', 'studio': {'dashboard': True, 'navigation': False}}, {'groupId': 'system'}), 'mcp')
+        self.assertEqual(A.infer_category('tryon', {'deployment': 'tryon-mcp-server'}, {'groupId': 'image'}), 'mcp')
+        self.assertEqual(A.infer_category('project', {'deployment': 'app-project', 'studio': {'dashboard': True, 'navigation': True}}, {'groupId': 'system'}), 'system')
+        self.assertEqual(A.infer_category('world-mirror', {'deployment': 'world-mirror', 'studio': None}, {'groupId': 'system'}), 'model')
+
+    def test_activity_probe_not_applicable_zero_replicas_and_unavailable(self):
+        # Undeclared activity -> not_applicable without calling kubectl
+        with mock.patch.object(A, 'kubectl_raw') as k_raw:
+            res = A.activity_state([], 'verdantflare-app', 'world-mcp-server', 'world-mcp', declaration=None, replicas=1, pods=[{'name': 'p1'}])
+            self.assertEqual(res, {'status': 'not_applicable', 'reason': 'activity_not_declared'})
+            k_raw.assert_not_called()
+
+        # Zero replicas -> skipped without calling kubectl
+        with mock.patch.object(A, 'kubectl_raw') as k_raw:
+            res = A.activity_state([], 'verdantflare-app', 'grok-channel', 'grok', declaration={'port': 8000, 'path': '/v1/activity'}, replicas=0, pods=[])
+            self.assertEqual(res, {'status': 'skipped', 'reason': 'zero_replicas', 'replicas': 0})
+            k_raw.assert_not_called()
+
+        # Missing sh/curl/python inside container -> probe_unavailable
+        with mock.patch.object(A, 'kubectl_raw', return_value=(127, '', 'exec: "sh": executable file not found in $PATH')):
+            res = A.activity_state([], 'verdantflare-app', 'go-app', 'go-app', declaration={'port': 8000}, replicas=1, pods=[{'name': 'p1'}])
+            self.assertEqual(res['status'], 'probe_unavailable')
+
+        # Healthy container probe returning JSON
+        with mock.patch.object(A, 'kubectl_raw', return_value=(0, '{"active_count": 0, "submitted_count": 12}\n', '')):
+            res = A.activity_state([], 'verdantflare-app', 'grok-channel', 'grok', declaration={'port': 8000, 'path': '/v1/activity'}, replicas=1, pods=[{'name': 'p1'}])
+            self.assertEqual(res, {'active_count': 0, 'submitted_count': 12})
+
+        shell_script = A.activity_shell_probe(8001, '/v1/activity', 'GOOGLE_FLOW_MANAGEMENT_TOKEN')
+        self.assertIn('command -v curl', shell_script)
+        self.assertIn('command -v wget', shell_script)
+        self.assertIn('__PROBE_UNAVAILABLE__', shell_script)
+
+    def test_registry_four_categories_and_secret_redaction(self):
+        # Model app -> not_applicable without calling kubectl
+        with mock.patch.object(A, 'etcd_read_kvs') as etcd_mock:
+            res = A.registry_state([], 'verdantflare-app', 'world-mirror', 'world-mirror', category='model', replicas=0, pods=[])
+            self.assertEqual(res, {'kind': 'model', 'status': 'not_applicable', 'reason': 'model_app_no_direct_registry'})
+            etcd_mock.assert_not_called()
+
+        # MCP app -> exact /verdantflare/mcp/services/<appId>
+        mcp_payload = {
+            'domain': 'world-mcp', 'app_id': 'world-mcp', 'installation_id': 'inst-1',
+            'endpoint': 'https://world-mcp-server.verdantflare-app.svc.cluster.local:8444/mcp',
+            'health_endpoint': 'https://world-mcp-server.verdantflare-app.svc.cluster.local:8444/healthz',
+            'version': '0.1.7', 'updated_at': '2026-12-06T00:00:00Z',
+            'tools': [{'name': 'world.reconstruct'}, {'name': 'world.status'}],
+        }
+        with mock.patch.object(A, 'etcd_read_kvs', return_value=([('/verdantflare/mcp/services/world-mcp', mcp_payload)], None)):
+            res = A.registry_state([], 'verdantflare-app', 'world-mcp-server', 'world-mcp', category='mcp')
+            self.assertEqual(res['kind'], 'mcp')
+            self.assertEqual(res['source'], 'etcd_readonly')
+            self.assertEqual(res['version'], '0.1.7')
+            self.assertEqual(res['toolsCount'], 2)
+            self.assertEqual(res['endpoint'], mcp_payload['endpoint'])
+
+        # MCP app with legacy domain key fallback (image-mcp -> image)
+        def fake_etcd(args, key, **kwargs):
+            if key == '/verdantflare/mcp/services/image-mcp':
+                return [], None
+            if key == '/verdantflare/mcp/services/image':
+                return [('/verdantflare/mcp/services/image', {'domain': 'image', 'endpoint': 'http://image-mcp-server:8000/mcp', 'version': 'v0.2.85', 'tools': [{'name': 'image.create'}]})], None
+            return [], None
+        with mock.patch.object(A, 'etcd_read_kvs', side_effect=fake_etcd):
+            res = A.registry_state([], 'verdantflare-app', 'image-mcp-server', 'image-mcp', category='mcp')
+            self.assertEqual((res['key'], res['version'], res['toolsCount']), ('/verdantflare/mcp/services/image', 'v0.2.85', 1))
+
+        # System app without MCP registration -> not_applicable (not error)
+        with mock.patch.object(A, 'etcd_read_kvs', return_value=([], None)):
+            res = A.registry_state([], 'verdantflare-app', 'app-resources', 'resources', category='system', helm={'studio': {'dashboard': True, 'navigation': True}})
+            self.assertEqual(res['status'], 'not_applicable')
+            self.assertTrue(res['studio']['navigation'])
+
+        # System app with MCP registration (e.g. project)
+        with mock.patch.object(A, 'etcd_read_kvs', return_value=([('/verdantflare/mcp/services/project', {'domain': 'project', 'endpoint': 'https://app-project:8444/mcp', 'version': '0.1.71', 'tools': [{'name': 'project.open'}]})], None)):
+            res = A.registry_state([], 'verdantflare-app', 'app-project', 'project', category='system', helm={'studio': {'dashboard': True, 'navigation': True}})
+            self.assertEqual((res['kind'], res['toolsCount'], res['studio']['navigation']), ('mcp', 1, True))
+
+        # Channel app reads outside container via etcd-client-channel-reader
+        ch_kvs = [
+            ('/verdantflare/channels/v1/scope-1/grok/instances/i1',
+             {'generation': 4, 'execution_url': 'http://grok-channel:8000', 'version': '0.1.19', 'schema_version': 1, 'capabilities': [{'id': 'a'}, {'id': 'b'}]}),
+            ('/verdantflare/channels/v1/scope-1/grok/status',
+             {'state': 'enabled', 'reason_code': None, 'revision': 99}),
+        ]
+        with mock.patch.object(A, 'etcd_read_kvs', return_value=(ch_kvs, None)):
+            res = A.registry_state([], 'verdantflare-app', 'grok-channel', 'grok', category='channel')
+            self.assertEqual((res['source'], res['status']['state'], len(res['instances']), res['instances'][0]['capabilities']),
+                             ('etcd_readonly', 'enabled', 1, 2))
+
+        # Credential redaction in etcd_read_kvs error path
+        secret_json = json.dumps({'data': {
+            'ETCD_USERNAME': base64.b64encode(b'secret-user').decode(),
+            'ETCD_PASSWORD': base64.b64encode(b'super-secret-pass').decode(),
+        }})
+        with mock.patch.object(A, 'kubectl_raw', side_effect=[(0, secret_json, ''), (1, '', 'auth failed for secret-user with super-secret-pass')]):
+            kvs, err = A.etcd_read_kvs([], '/verdantflare/mcp/services/world-mcp')
+            self.assertIsNone(kvs)
+            self.assertNotIn('super-secret-pass', err)
+            self.assertNotIn('secret-user', err)
+
+    def test_compare_four_categories_and_zero_replicas(self):
+        # 1. MCP app
+        mcp_snap = {
+            'app': 'world-mcp', 'category': 'mcp', 'replicas': 1,
+            'deployment': {'name': 'world-mcp-server', 'replicas': 1, 'readyReplicas': 1, 'image': 'world-mcp-v0.1.6'},
+            'hub': {'matchesHelm': True},
+            'helm': {'appVersion': '0.1.6', 'activityDeclared': False},
+            'pods': [{'name': 'world-mcp-server-1', 'image': 'world-mcp-v0.1.6', 'ready': True, 'restarts': 0}],
+            'consumerServices': {'image-mcp': 'ready', 'video-mcp': 'ready'},
+            'activity': {'status': 'not_applicable', 'reason': 'activity_not_declared'},
+            'registry': {'kind': 'mcp', 'source': 'etcd_readonly', 'endpoint': 'https://world-mcp-server:8444/mcp', 'version': '0.1.6', 'toolsCount': 5},
+            'studio': {'installed': '0.1.6', 'service': 'ready'},
+        }
+        mcp_cmp = A.compare(mcp_snap, mcp_snap)
+        self.assertTrue(all(v is not False for k, v in mcp_cmp.items() if k not in A.COMPARE_INFORMATIONAL))
+        self.assertEqual((mcp_cmp['category'], mcp_cmp['mcp_registered'], mcp_cmp['mcp_version_aligned'],
+                          mcp_cmp['mcp_endpoint_unchanged'], mcp_cmp['mcp_tools_count'], mcp_cmp['mcp_tools_nonempty']),
+                         ('mcp', True, True, True, [5, 5], True))
+
+        # 2. Model app with zero replicas
+        model_snap = {
+            'app': 'world-mirror', 'category': 'model', 'replicas': 0,
+            'deployment': {'name': 'world-mirror', 'replicas': 0, 'readyReplicas': 0, 'image': 'world-mirror-v0.1.4'},
+            'hub': {'matchesHelm': True},
+            'helm': {'appVersion': '0.1.4', 'activityDeclared': False},
+            'pods': [],
+            'consumerServices': {'image-mcp': 'ready', 'video-mcp': 'ready'},
+            'activity': {'status': 'not_applicable', 'reason': 'activity_not_declared'},
+            'registry': {'kind': 'model', 'status': 'not_applicable', 'reason': 'model_app_no_direct_registry'},
+            'studio': {'installed': '0.1.4', 'service': 'stopped'},
+        }
+        model_cmp = A.compare(model_snap, model_snap)
+        self.assertTrue(all(v is not False for k, v in model_cmp.items() if k not in A.COMPARE_INFORMATIONAL))
+        self.assertEqual((model_cmp['category'], model_cmp['zero_replicas'], model_cmp['pod_ready'],
+                          model_cmp['versions_aligned'], model_cmp['studio_service_state'],
+                          model_cmp['activity_status'], model_cmp['registry_status']),
+                         ('model', True, None, True, 'stopped', 'not_applicable', 'not_applicable'))
+
+        # 3. System app (project with MCP + studio declarations)
+        sys_snap = {
+            'app': 'project', 'category': 'system', 'replicas': 1,
+            'deployment': {'name': 'app-project', 'replicas': 1, 'readyReplicas': 1, 'image': 'app-project-v0.1.71'},
+            'hub': {'matchesHelm': True},
+            'helm': {'appVersion': '0.1.71', 'activityDeclared': False, 'studio': {'dashboard': True, 'navigation': True}},
+            'pods': [{'name': 'app-project-1', 'image': 'app-project-v0.1.71', 'ready': True, 'restarts': 0}],
+            'consumerServices': {'image-mcp': 'ready', 'video-mcp': 'ready'},
+            'activity': {'status': 'not_applicable', 'reason': 'activity_not_declared'},
+            'registry': {'kind': 'mcp', 'source': 'etcd_readonly', 'endpoint': 'https://app-project:8444/mcp', 'version': '0.1.71', 'toolsCount': 17},
+            'studio': {'installed': '0.1.71', 'service': 'ready'},
+        }
+        sys_cmp = A.compare(sys_snap, sys_snap)
+        self.assertTrue(all(v is not False for k, v in sys_cmp.items() if k not in A.COMPARE_INFORMATIONAL))
+        self.assertEqual((sys_cmp['category'], sys_cmp['studio_service_ready'], sys_cmp['navigation_declared'],
+                          sys_cmp['mcp_registered'], sys_cmp['mcp_tools_count']),
+                         ('system', True, True, True, [17, 17]))
+
+        # 4. Channel app without declared activity still passes compare cleanly
+        ch_snap = {
+            'app': 'grok', 'category': 'channel', 'replicas': 1,
+            'deployment': {'name': 'grok-channel', 'replicas': 1, 'readyReplicas': 1, 'image': 'grok-channel-v0.1.19'},
+            'hub': {'matchesHelm': True},
+            'helm': {'appVersion': '0.1.19', 'activityDeclared': False},
+            'pods': [{'name': 'grok-channel-1', 'image': 'grok-channel-v0.1.19', 'ready': True, 'restarts': 0}],
+            'consumerServices': {'image-mcp': 'ready', 'video-mcp': 'ready'},
+            'activity': {'status': 'not_applicable', 'reason': 'activity_not_declared'},
+            'registry': {'kind': 'channel', 'source': 'etcd_readonly',
+                         'instances': [{'generation': 5, 'execution_url': 'http://grok-channel:8000', 'capabilities': 2}],
+                         'status': {'state': 'enabled'}},
+            'studio': {'installed': '0.1.19', 'service': 'ready'},
+            'consumers': {'image_engines': [['grok', True, ['grok-imagine']]], 'video_submittable': 0},
+        }
+        ch_cmp = A.compare(ch_snap, ch_snap)
+        self.assertTrue(all(v is not False for k, v in ch_cmp.items() if k not in A.COMPARE_INFORMATIONAL))
+        self.assertIsNone(ch_cmp['history_kept'])
+        self.assertTrue(ch_cmp['registry_enabled'] and ch_cmp['registry_single_instance'])
 
 
 if __name__ == '__main__':
