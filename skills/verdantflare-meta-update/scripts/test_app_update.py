@@ -268,16 +268,28 @@ metadata:
             self.assertEqual((res['source'], res['status']['state'], len(res['instances']), res['instances'][0]['capabilities']),
                              ('etcd_readonly', 'enabled', 1, 2))
 
-        # Credential redaction in etcd_read_kvs error path
+        # Credential redaction in etcd_read_kvs error path + empty output never misclassified as not_found
         secret_json = json.dumps({'data': {
             'ETCD_USERNAME': base64.b64encode(b'secret-user').decode(),
             'ETCD_PASSWORD': base64.b64encode(b'super-secret-pass').decode(),
         }})
-        with mock.patch.object(A, 'kubectl_raw', side_effect=[(0, secret_json, ''), (1, '', 'auth failed for secret-user with super-secret-pass')]):
+        with mock.patch.object(A.time, 'sleep'), mock.patch.object(
+            A, 'kubectl_raw',
+            side_effect=[(0, secret_json, ''), (1, '', 'auth failed for secret-user with super-secret-pass'),
+                         (1, '', 'auth failed for secret-user with super-secret-pass')],
+        ):
             kvs, err = A.etcd_read_kvs([], '/verdantflare/mcp/services/world-mcp')
             self.assertIsNone(kvs)
             self.assertNotIn('super-secret-pass', err)
             self.assertNotIn('secret-user', err)
+
+        with mock.patch.object(A.time, 'sleep'), mock.patch.object(
+            A, 'kubectl_raw',
+            side_effect=[(0, secret_json, ''), (0, '', ''), (0, '', '')],
+        ):
+            kvs, err = A.etcd_read_kvs([], '/verdantflare/channels/v1/', prefix=True)
+            self.assertIsNone(kvs)
+            self.assertEqual(err, 'etcd_empty_output')
 
     def test_compare_four_categories_and_zero_replicas(self):
         # 1. MCP app
