@@ -659,22 +659,34 @@ def etcd_read_kvs(args, key, prefix=False, secret_ns=DEFAULT_ETCD_NAMESPACE, sec
            '--user', user, '--password', password, 'get', key, '-w', 'json']
     if prefix:
         cmd.append('--prefix')
-    rc, out, err = kubectl_raw(args, *cmd, timeout=20)
-    if rc != 0:
-        return None, 'kubectl_timeout' if rc == 124 else (_sanitize_error(err, user, password) or 'etcd_query_failed')
-    try:
-        payload = json.loads(out or '{}')
-    except json.JSONDecodeError:
-        return None, 'etcd_invalid_json'
-    items = []
-    for kv in payload.get('kvs') or []:
-        k = base64.b64decode(kv['key']).decode('utf-8', 'replace')
-        try:
-            v = json.loads(base64.b64decode(kv['value']).decode('utf-8', 'replace'))
-        except json.JSONDecodeError:
-            v = None
-        items.append((k, v))
-    return items, None
+    last_err = 'etcd_query_failed'
+    for attempt in range(2):
+        rc, out, err = kubectl_raw(args, *cmd, timeout=20)
+        if rc != 0:
+            last_err = 'kubectl_timeout' if rc == 124 else (_sanitize_error(err, user, password) or 'etcd_query_failed')
+        elif not out.strip():
+            last_err = 'etcd_empty_output'
+        else:
+            try:
+                payload = json.loads(out)
+            except json.JSONDecodeError:
+                last_err = 'etcd_invalid_json'
+            else:
+                if not isinstance(payload, dict) or 'header' not in payload:
+                    last_err = 'etcd_incomplete_response'
+                else:
+                    items = []
+                    for kv in payload.get('kvs') or []:
+                        k = base64.b64decode(kv['key']).decode('utf-8', 'replace')
+                        try:
+                            v = json.loads(base64.b64decode(kv['value']).decode('utf-8', 'replace'))
+                        except json.JSONDecodeError:
+                            v = None
+                        items.append((k, v))
+                    return items, None
+        if attempt == 0:
+            time.sleep(1)
+    return None, last_err
 
 
 def parse_channel_registry_kvs(kvs, channel):
