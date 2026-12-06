@@ -12,6 +12,7 @@ Validates:
 from __future__ import annotations
 
 import argparse
+import gzip
 import hashlib
 import json
 import math
@@ -70,6 +71,36 @@ def inspect_glb(glb_path: Path) -> dict[str, Any]:
     }
 
 
+def inspect_spz_v2(spz_path: Path) -> dict[str, Any]:
+    raw_gz = spz_path.read_bytes()
+    if len(raw_gz) < 18:
+        raise ValueError("SPZ file too small")
+    raw = gzip.decompress(raw_gz)
+    if len(raw) < 16:
+        raise ValueError(f"SPZ decompressed header truncated ({len(raw)} bytes)")
+    magic, version, num_points, sh_degree, frac_bits, flags, _reserved = struct.unpack("<IIIBBBB", raw[:16])
+    if magic != 0x5053474E or version != 2:
+        raise ValueError(f"Invalid SPZ header: magic=0x{magic:08x}, version={version}")
+    if num_points == 0:
+        raise ValueError("SPZ contains 0 gaussians")
+    sh_dim_map = {0: 0, 1: 9, 2: 24, 3: 45}
+    if sh_degree not in sh_dim_map:
+        raise ValueError(f"Unsupported SPZ sh_degree={sh_degree}")
+    expected_bytes = 16 + num_points * (19 + sh_dim_map[sh_degree])
+    if len(raw) != expected_bytes:
+        raise ValueError(f"SPZ v2 payload length mismatch: expected {expected_bytes}, got {len(raw)}")
+    return {
+        "name": spz_path.name,
+        "size_mib": round(len(raw_gz) / (1024 * 1024), 2),
+        "version": version,
+        "num_points": num_points,
+        "sh_degree": sh_degree,
+        "fractional_bits": frac_bits,
+        "flags": flags,
+        "decodable": True,
+    }
+
+
 def inspect_image_luma(img_path: Path, min_mean: float = 8.0, min_std: float = 4.0) -> dict[str, Any]:
     from PIL import Image, ImageStat
 
@@ -112,22 +143,33 @@ def audit_package(pkg_dir: Path, require_spz: bool = False, min_mean_luma: float
             if glb_info["mesh_count"] == 0:
                 errors.append("scene.glb contains 0 meshes")
             if not glb_info["has_dual_uv"]:
-                warnings.append("scene.glb does not contain Dual-UV (TEXCOORD_0 + TEXCOORD_1)")
+                if require_spz:
+                    errors.append("scene.glb missing required Dual-UV (TEXCOORD_0 + TEXCOORD_1) for v1.2 dual-layer package")
+                else:
+                    warnings.append("scene.glb does not contain Dual-UV (TEXCOORD_0 + TEXCOORD_1)")
         except Exception as exc:
             errors.append(f"scene.glb parse error: {exc}")
 
-    # 2. Optional/required scene.spz
+    # 2. Optional/required scene.spz (strict Niantic SPZ v2 decode check)
     spz_files = sorted(p for p in pkg_dir.rglob("*") if p.is_file() and p.suffix.lower() == ".spz")
     if spz_files:
-        report["spz"] = [{"name": p.name, "size_mib": round(p.stat().st_size / (1024 * 1024), 2)} for p in spz_files]
+        spz_reports: list[dict[str, Any]] = []
+        for p in spz_files:
+            if p.stat().st_size == 0:
+                spz_reports.append({"name": p.name, "size_mib": 0.0, "decodable": False, "error": "Empty .spz file"})
+                errors.append("Empty .spz file")
+                continue
+            try:
+                spz_reports.append(inspect_spz_v2(p))
+            except Exception as exc:
+                spz_reports.append({"name": p.name, "size_mib": round(p.stat().st_size / (1024 * 1024), 2), "decodable": False, "error": str(exc)})
+                errors.append(f"{p.name}: invalid SPZ v2 ({exc})")
+        report["spz"] = spz_reports
     elif require_spz:
         errors.append("Missing required 3DGS .spz realistic layer (set-package v1.2)")
 
-    if require_spz and spz_files:
-        if len(spz_files) != 1:
-            errors.append("Expected exactly one .spz file")
-        if any(p.stat().st_size == 0 for p in spz_files):
-            errors.append("Empty .spz file")
+    if require_spz and spz_files and len(spz_files) != 1:
+        errors.append("Expected exactly one .spz file")
 
     # 3. poster.png + cam_thumbs/*.png
     thumb_results: list[dict[str, Any]] = []
@@ -143,7 +185,8 @@ def audit_package(pkg_dir: Path, require_spz: bool = False, min_mean_luma: float
         except Exception as exc:
             errors.append(f"poster.png decode error: {exc}")
 
-    thumbs_dir = pkg_dir / "cam_thumbs"
+    thumbs_dir = pkg_dir / "cameras" if (pkg_dir / "cameras").is_dir() else pkg_dir / "cam_thumbs"
+    thumbs_rel_prefix = thumbs_dir.name
     if thumbs_dir.is_dir():
         for tp in sorted(thumbs_dir.glob("*.png")):
             try:
@@ -157,9 +200,9 @@ def audit_package(pkg_dir: Path, require_spz: bool = False, min_mean_luma: float
                 errors.append(f"Camera thumbnail {tp.name} decode error: {exc}")
         report["cam_thumbs"] = thumb_results
         if not thumb_results:
-            warnings.append("cam_thumbs directory exists but has 0 PNG thumbnails")
+            warnings.append(f"{thumbs_rel_prefix} directory exists but has 0 PNG thumbnails")
     else:
-        warnings.append("No cam_thumbs directory found")
+        warnings.append("No cameras or cam_thumbs directory found")
 
     # 4. cameras_extrinsics.json
     cam_json = pkg_dir / "cameras_extrinsics.json"
@@ -224,7 +267,7 @@ def audit_package(pkg_dir: Path, require_spz: bool = False, min_mean_luma: float
                     cid = camera["id"]
                     if not isinstance(cid, str) or not cid.strip():
                         raise ValueError("missing camera id")
-                    thumb = f"cam_thumbs/{cid}.png"
+                    thumb = f"{thumbs_rel_prefix}/{cid}.png"
                     if thumb in expected:
                         raise ValueError(f"duplicate camera id: {cid}")
                     if camera.get("thumbnail", thumb) != thumb:

@@ -2,6 +2,7 @@
 """Offline unit tests for verdantflare-crew-set deterministic scripts."""
 from __future__ import annotations
 
+import gzip
 import json
 import struct
 import tempfile
@@ -84,9 +85,14 @@ class CrewSetToolsTest(unittest.TestCase):
             spz = d / "scene.spz"
             spz.write_bytes(b"")
             self.assertIn("Empty .spz file", audit.audit_package(d, True)["errors"])
+            # Fake non-SPZ bytes must fail strict SPZ v2 decode check
             spz.write_bytes(b"candidate")
+            self.assertEqual(audit.audit_package(d, True)["status"], "FAIL")
+            # Write valid gzipped Niantic SPZ v2 (16 + 19*4 bytes)
+            valid_spz = gzip.compress(struct.pack("<IIIBBBB", 0x5053474E, 2, 4, 0, 12, 0, 0) + b"\x00" * (19 * 4))
+            spz.write_bytes(valid_spz)
             extra = d / "extra.spz"
-            extra.write_bytes(b"extra")
+            extra.write_bytes(valid_spz)
             self.assertIn("Expected exactly one .spz file", audit.audit_package(d, True)["errors"])
             extra.unlink()
             self.assertEqual(audit.audit_package(d, True)["status"], "PASS")
