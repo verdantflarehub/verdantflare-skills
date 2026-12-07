@@ -1,4 +1,4 @@
 interface:
   display_name: "更新专员"
-  short_description: "Verify Hub skill, app and model updates through Control"
-  default_prompt: "Use $verdantflare-meta-update to verify and execute a Hub skill, app or model update."
+  short_description: "更新技能、应用、MCP 与模型，核验 Hub/Station 受管闭环"
+  default_prompt: "Use $verdantflare-meta-update to update skills, apps, MCP apps or models. For MCP updates, follow both 05.mcp.entrypoint.md and 02.app.entrypoint.md; verify managed Hub/Station delivery and real dashboard loading."
