@@ -1,5 +1,7 @@
 import ast
+import contextlib
 import inspect
+import io
 import json
 import os
 import sys
@@ -246,6 +248,177 @@ class AppUpdateTests(unittest.TestCase):
         res_model = A.compare(model_snap, model_snap)
         self.assertTrue(res_model['zero_replicas'] and res_model['versions_aligned'])
         self.assertIsNone(res_model['pod_ready'])
+
+    def test_studio_install_blocker_and_flow(self):
+        env = {'STUDIO_URL': 'https://studio.example', 'STUDIO_USERNAME': 'u', 'STUDIO_PASSWORD': 'p'}
+        card = {
+            'appId': 'image-sr', 'cardKey': 'catalog:image-sr', 'bindingRevision': 'sha256:' + 'e' * 64,
+            'installedVersion': None, 'candidateVersion': '0.1.1', 'service': None,
+            'actions': [{'id': 'install', 'enabled': True, 'reasonCode': None}], 'operation': None,
+        }
+        self.assertIsNone(A.install_blocker(card))
+        self.assertEqual(A.install_blocker(card | {'installedVersion': '0.1.1'}), 'ALREADY_INSTALLED')
+        self.assertEqual(A.install_blocker(card | {'installedVersion': '0.1.1', 'operation': {'status': 'failed'}}), 'INSTALLATION_FAILED')
+        self.assertEqual(A.install_blocker(card | {'installedVersion': '0.1.1', 'statusCode': 'install_failed'}), 'INSTALLATION_FAILED')
+        self.assertEqual(A.install_blocker(card | {'actions': []}), 'INSTALL_ACTION_ABSENT')
+        self.assertEqual(A.install_blocker(card | {'actions': [{'id': 'install', 'enabled': False, 'reasonCode': 'NO_ENTITLEMENT'}]}),
+                         'INSTALL_ACTION_DISABLED:NO_ENTITLEMENT')
+        body = A.prepare_body(card, 'rid-inst', action='install')
+        self.assertEqual((body['actionId'], body['idempotencyKey']), ('install', 'install-rid-inst'))
+
+        with tempfile.TemporaryDirectory() as d:
+            # Duplicate cards must fail immediately without waiting
+            with mock.patch.object(A.Studio, 'login'), mock.patch.object(A.Studio, 'view', return_value={'items': [card, card]}):
+                self.assertEqual(A.studio_install(env, 'image-sr', d, apply=True, poll_seconds=10, wait_candidate_seconds=5), 1)
+            # Card not visible timeout
+            with mock.patch.object(A.Studio, 'login'), mock.patch.object(A.Studio, 'view', return_value={'items': []}), \
+                 mock.patch.object(A.time, 'sleep'):
+                self.assertEqual(A.studio_install(env, 'image-sr', d, apply=True, poll_seconds=10, wait_candidate_seconds=0), 1)
+
+            with mock.patch.object(A.Studio, 'login'), mock.patch.object(A.Studio, 'view', return_value={'items': [card]}):
+                rc_dry = A.studio_install(env, 'image-sr', d, apply=False, poll_seconds=10)
+            self.assertEqual(rc_dry, 0)
+            self.assertFalse(os.path.exists(os.path.join(d, 'image-sr.install-operation.json')))
+
+            calls = []
+
+            def fake_request(self_studio, method, path, payload=None):
+                calls.append((method, path, payload))
+                if path == '/studio/appcenter/v1/commands/prepare':
+                    return 200, {'command': {'action': 'install', 'app_version': '0.1.1'}}
+                if path == '/studio/appcenter/v1/commands':
+                    return 202, {'operation_id': 'op-install-1'}
+                if path == '/api/operations/op-install-1':
+                    return 200, {'status': 'succeeded', 'phase': 'completed'}
+                raise AssertionError(path)
+
+            with mock.patch.object(A.Studio, 'login'), \
+                 mock.patch.object(A.Studio, 'view', return_value={'items': [card]}), \
+                 mock.patch.object(A.Studio, 'request', fake_request):
+                rc_apply = A.studio_install(env, 'image-sr', d, apply=True, poll_seconds=30)
+            self.assertEqual(rc_apply, 0)
+            self.assertTrue(os.path.exists(os.path.join(d, 'image-sr.install-operation.json')))
+            self.assertEqual(calls[0][2]['actionId'], 'install')
+
+            # Terminal state file returns immediately without re-submitting; --new allows fresh submission
+            with mock.patch.object(A.Studio, 'login'), mock.patch.object(A.Studio, 'request') as req_mock:
+                self.assertEqual(A.studio_install(env, 'image-sr', d, apply=True, poll_seconds=10), 0)
+                req_mock.assert_not_called()
+
+            # Simulate failed terminal state file -> returns 1 without re-polling, --new overrides
+            with open(os.path.join(d, 'image-sr.install-operation.json'), 'w', encoding='utf-8') as f:
+                json.dump({'operationId': 'op-old-fail', 'final': {'status': 'failed', 'error': 'boom'}}, f)
+            with mock.patch.object(A.Studio, 'login'), mock.patch.object(A.Studio, 'request') as req_mock:
+                self.assertEqual(A.studio_install(env, 'image-sr', d, apply=True, poll_seconds=10), 1)
+                req_mock.assert_not_called()
+            with mock.patch.object(A.Studio, 'login'), \
+                 mock.patch.object(A.Studio, 'view', return_value={'items': [card]}), \
+                 mock.patch.object(A.Studio, 'request', fake_request):
+                self.assertEqual(A.studio_install(env, 'image-sr', d, apply=True, poll_seconds=30, new_operation=True), 0)
+
+    def test_build_publish_payload(self):
+        listing = {
+            'name': 'Kandinsky ImageSR 2.0', 'groupId': 'image', 'category': '模型运行服务',
+            'summary': '1x/2x/4x SR', 'description': 'desc', 'developer': 'VerdantFlare',
+            'showcase': {'screenshots': ['https://example.com/1.png'], 'highlights': ['prompt-free']},
+        }
+        args = SimpleNamespace(
+            version='0.1.1', chart_version='0.1.0', manifest_digest='sha256:' + 'a' * 64,
+            package_digest='sha256:' + 'b' * 64, source_revision='c' * 40, notes='init',
+            publisher='VerdantFlare', source_url=None, oci_base='oci://registry.verdantflare.ai/charts/',
+            org=['org-1'], expected_revision=0, upstream_version=None, license_id=None, license_url=None,
+        )
+        payload = A.build_publish_payload('image-sr', listing, args)
+        self.assertEqual(payload['appId'], 'image-sr')
+        self.assertEqual(payload['expectedRevision'], 0)
+        self.assertEqual(payload['organizationIds'], ['org-1'])
+        self.assertEqual(payload['version']['chart']['ociRef'], 'oci://registry.verdantflare.ai/charts/image-sr')
+
+    def test_hub_get_draft_without_published_version_and_baseline(self):
+        draft_record = {
+            'app': {'appId': 'photocraft', 'revision': 1, 'status': 'draft', 'groupId': 'desktop',
+                    'visibility': 'hidden', 'enabled': False},
+            'versions': [],
+        }
+        summary = A.format_hub_get('photocraft', draft_record)
+        self.assertEqual(summary['appId'], 'photocraft')
+        self.assertEqual(summary['revision'], 1)
+        self.assertIsNone(summary['publishedVersion'])
+        self.assertEqual(summary['status'], 'draft')
+        self.assertEqual(summary['versions'], [])
+        self.assertEqual((summary['visibility'], summary['enabled']), ('hidden', False))
+
+        # Verify hub_get passes snake_case app_id to app_publish.get
+        env = {'HUB_MCP_URL': 'https://hub.example/mcp', 'HUB_MCP_BEARER_TOKEN': 'tok'}
+        mcp_instance = mock.Mock()
+        mcp_instance.tool.return_value = (draft_record, False)
+        with mock.patch.object(A, 'hub', return_value=mcp_instance):
+            res = A.hub_get(env, 'photocraft')
+        mcp_instance.tool.assert_called_once_with('app_publish.get', {'app_id': 'photocraft'})
+        self.assertEqual(res['app']['revision'], 1)
+
+        # Missing optional keys ('publishedVersion', 'status', 'versions', 'chart') must not raise KeyError
+        minimal_record = {'app': {'revision': 2}, 'versions': [{'version': '0.1.0'}]}
+        buf = io.StringIO()
+        with mock.patch.object(A, 'hub_get', return_value=minimal_record), contextlib.redirect_stdout(buf):
+            rc = A.main(['hub-get', 'photocraft'])
+        self.assertEqual(rc, 0)
+        cli_out = json.loads(buf.getvalue())
+        self.assertEqual(cli_out['revision'], 2)
+        self.assertIsNone(cli_out['publishedVersion'])
+        self.assertIsNone(cli_out['status'])
+        self.assertEqual(cli_out['versions'][0]['chartVersion'], None)
+
+        # Published record keeps version details and status
+        pub_record = {
+            'app': {'appId': 'photocraft', 'revision': 3, 'publishedVersion': '0.1.1', 'status': '可用'},
+            'versions': [{
+                'version': '0.1.1',
+                'chart': {'version': '0.1.3', 'appVersion': '0.1.1',
+                          'manifestDigest': 'sha256:' + 'a' * 64, 'packageDigest': 'sha256:' + 'b' * 64},
+                'images': [{'component': 'app', 'image': 'registry.example/photocraft:v0.1.1'}],
+            }],
+        }
+        pub_out = A.format_hub_get('photocraft', pub_record)
+        self.assertEqual((pub_out['revision'], pub_out['publishedVersion'], pub_out['status']), (3, '0.1.1', '可用'))
+        self.assertEqual(pub_out['versions'][0]['images'], ['registry.example/photocraft:v0.1.1'])
+
+        # hub_baseline must also tolerate draft apps without publishedVersion
+        with mock.patch.object(A, 'hub_get', return_value=draft_record):
+            base = A.hub_baseline(env, 'photocraft', {'packageDigest': 'sha256:' + 'b' * 64})
+        self.assertIsNone(base['publishedVersion'])
+        self.assertEqual(base['groupId'], 'desktop')
+        self.assertIsNone(base['packageDigest'])
+        self.assertFalse(base['matchesHelm'])
+
+    def test_compare_mcp_registered_status_variants(self):
+        base = {
+            'schemaVersion': 1, 'app': 'photocraft', 'category': 'mcp', 'replicas': 1,
+            'deployment': {'name': 'photocraft-mcp-server', 'replicas': 1, 'readyReplicas': 1, 'image': 'photocraft-v0.1.1'},
+            'hub': {'matchesHelm': True}, 'helm': {'appVersion': '0.1.1', 'activityDeclared': False},
+            'pods': [{'name': 'p1', 'image': 'photocraft-v0.1.1', 'ready': True, 'restarts': 0}],
+            'activity': {'status': 'not_applicable', 'reason': 'activity_not_declared'},
+            'studio': {'installed': '0.1.1', 'service': 'ready'},
+            'consumerServices': {'image-mcp': 'ready', 'video-mcp': 'ready'},
+        }
+        registered = base | {
+            'registry': {'kind': 'mcp', 'source': 'etcd_readonly', 'status': 'registered',
+                         'key': '/verdantflare/mcp/services/photocraft',
+                         'endpoint': 'http://photocraft-mcp-server.verdantflare-app.svc.cluster.local:8444/mcp',
+                         'version': '0.1.1', 'toolsCount': 8},
+        }
+        res_ok = A.compare(registered, registered)
+        self.assertTrue(res_ok['mcp_registered'] and res_ok['mcp_version_aligned'] and res_ok['mcp_tools_nonempty'])
+        self.assertEqual(res_ok['registry_status'], 'ok')
+
+        unregistered = base | {
+            'registry': {'kind': 'mcp', 'source': 'etcd_readonly', 'status': 'not_found',
+                         'key': '/verdantflare/mcp/services/photocraft'},
+        }
+        res_missing = A.compare(unregistered, unregistered)
+        self.assertFalse(res_missing['mcp_registered'])
+        self.assertFalse(res_missing['mcp_tools_nonempty'])
+        self.assertEqual(res_missing['registry_status'], 'not_found')
 
 
 if __name__ == '__main__':

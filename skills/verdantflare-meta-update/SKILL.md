@@ -1,6 +1,6 @@
 ---
 name: verdantflare-meta-update
-description: 更新 VerdantFlare 的技能、应用或模型。应用按系统、MCP、渠道、模型运行服务分流，核对镜像、Chart、Hub 与 Station 安装运行版本，执行更新前后检查及失败恢复；技能发行和模型路由计费通过对应 Hub MCP 及 Control 校验。
+description: 更新 VerdantFlare 的技能、应用或模型。应用按系统、MCP、渠道、模型运行服务分流，覆盖新应用首次打包上架、etcd 最小权限凭据签发与 Station 安装及日常升级，核对镜像、Chart、Hub 与 Station 安装运行版本，执行更新前后检查及失败恢复；技能发行和模型路由计费通过对应 Hub MCP 及 Control 校验。
 ---
 
 # 更新专员
@@ -9,20 +9,20 @@ description: 更新 VerdantFlare 的技能、应用或模型。应用按系统�
 
 全局安装一次后，在任意项目通过本入口选择更新技能、更新应用或更新模型。先读取目标领域的能力专册及共用工作流，再发现该领域真实 MCP 工具和 schema。Control 按对应业务权限执行更新，技能包不包含凭据。
 
-更新应用时先按应用能力专册选择四类原子入口；Hub 发布回执和 Station 实际升级分别核验。存在运行版本漂移时先对账，正式完成必须有真实生命周期操作与功能回读。
+更新应用时先按应用能力专册选择四类原子入口（含新 MCP 与新模型应用的首次打包上架与安装）；Hub 发布回执和 Station 实际安装／升级分别核验。存在运行版本漂移时先对账，正式完成必须有真实生命周期操作与功能回读。
 
 ## 2. 能力清单与按任务读取
 
-| 能力         | 入口文档                                                        |
-| ------------ | --------------------------------------------------------------- |
-| 更新技能     | [01.skill.entrypoint.md](references/01.skill.entrypoint.md)     |
-| 更新应用     | [02.app.entrypoint.md](references/02.app.entrypoint.md)         |
-| 更新模型     | [03.model.entrypoint.md](references/03.model.entrypoint.md)     |
-| 更新渠道应用 | [06.channel.entrypoint.md](references/06.channel.entrypoint.md) |
+| 能力     | 入口文档                                                        |
+| -------- | --------------------------------------------------------------- |
+| 更新技能 | [01.skill.entrypoint.md](references/01.skill.entrypoint.md)     |
+| 更新应用 | [02.app.entrypoint.md](references/02.app.entrypoint.md)         |
+| 更新模型 | [03.model.entrypoint.md](references/03.model.entrypoint.md)     |
+| 更新渠道 | [06.channel.entrypoint.md](references/06.channel.entrypoint.md) |
 
 各项能力共用[更新与恢复流程](references/00.common.workflow.md)。单次请求只加载涉及的能力；复合请求分别建立领域任务，逐项报告实际结果。
 
-更新应用的分类入口为[系统应用](references/04.system.entrypoint.md)、[MCP 应用](references/05.mcp.entrypoint.md)、[渠道应用](references/06.channel.entrypoint.md)和[模型应用](references/07.modelapp.entrypoint.md)。先读应用总流程，再按类别读取对应专册。更新渠道应用可直接进入，但仍须同时执行[更新应用](references/02.app.entrypoint.md)的主流程。
+更新应用的分类入口为[系统应用](references/04.system.entrypoint.md)、[MCP 应用（含首次上架、etcd 凭据签发与日常升级）](references/05.mcp.entrypoint.md)、[渠道应用](references/06.channel.entrypoint.md)和[模型应用（含首次上架与日常升级）](references/07.modelapp.entrypoint.md)。先读应用总流程，再按类别读取对应专册。更新渠道应用可直接进入，但仍须同时执行[更新应用](references/02.app.entrypoint.md)的主流程。
 
 ## 3. 工具与命令
 
@@ -32,6 +32,7 @@ description: 更新 VerdantFlare 的技能、应用或模型。应用按系统�
 
 ```text
 python -X utf8 scripts/app_update.py --env-file <项目 .env> hub-get <appId>
+python -X utf8 scripts/app_update.py --env-file <项目 .env> studio-install <appId> --wait-candidate-seconds 60 --apply
 python -X utf8 scripts/app_update.py --env-file <项目 .env> snapshot <appId> --out before.json
 python -X utf8 scripts/app_update.py --env-file <项目 .env> studio-upgrade <appId> --wait-candidate-seconds 60 --apply
 python -X utf8 scripts/app_update.py compare before.json after.json

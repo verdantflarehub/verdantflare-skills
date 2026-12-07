@@ -125,6 +125,33 @@ def hub_get(env, app):
     return value
 
 
+def format_hub_get(app, record):
+    """Project an app_publish.get record safely, including draft apps without publishedVersion."""
+    app_info = record.get('app') or {}
+    status = app_info.get('status') if 'status' in app_info else record.get('status')
+    summary = {
+        'appId': app,
+        'revision': app_info.get('revision'),
+        'publishedVersion': app_info.get('publishedVersion'),
+        'status': status,
+        'versions': [
+            {
+                'version': v.get('version'),
+                'chartVersion': (v.get('chart') or {}).get('version'),
+                'chartAppVersion': (v.get('chart') or {}).get('appVersion'),
+                'manifestDigest': (v.get('chart') or {}).get('manifestDigest'),
+                'packageDigest': (v.get('chart') or {}).get('packageDigest'),
+                'images': [i.get('image') for i in v.get('images') or []],
+            }
+            for v in (record.get('versions') or [])
+        ],
+    }
+    for key in ('visibility', 'enabled', 'disabledReason'):
+        if key in app_info:
+            summary[key] = app_info.get(key)
+    return summary
+
+
 def find_version(record, version):
     return next((v for v in record.get('versions') or [] if v.get('version') == version), None)
 
@@ -219,10 +246,20 @@ def format_snapshot_error(app, http_status, code):
     return f'app snapshot failed [{label}] (HTTP {http_status}): {detail}'
 
 
+class CardNotFoundError(RuntimeError):
+    pass
+
+
+class DuplicateCardError(RuntimeError):
+    pass
+
+
 def pick_card(view, app):
     cards = [item for item in view.get('items') or [] if item.get('appId') == app]
-    if len(cards) != 1:
-        raise RuntimeError(f'expected one app-center card for {app}, found {len(cards)}')
+    if len(cards) == 0:
+        raise CardNotFoundError(f'app-center card not found for {app}')
+    if len(cards) > 1:
+        raise DuplicateCardError(f'expected one app-center card for {app}, found {len(cards)}')
     return cards[0]
 
 
@@ -256,11 +293,31 @@ def force_blocker(card):
     return None
 
 
+def install_blocker(card):
+    action = next((a for a in card.get('actions') or [] if a.get('id') == 'install'), None)
+    op = card.get('operation') or {}
+    if op.get('status') in ACTIVE_STATES:
+        return 'OPERATION_IN_PROGRESS'
+    if card.get('installedVersion'):
+        status_code = str(card.get('statusCode') or '').lower()
+        if op.get('status') == 'failed' or status_code in ('failed', 'install_failed', 'error'):
+            return 'INSTALLATION_FAILED'
+        return 'ALREADY_INSTALLED'
+    if action is None:
+        return 'INSTALL_ACTION_ABSENT'
+    if not action.get('enabled'):
+        return 'INSTALL_ACTION_DISABLED:' + str(action.get('reasonCode'))
+    return None
+
+
 def card_summary(card):
+    install = next((a for a in card.get('actions') or [] if a.get('id') == 'install'), {})
     upgrade = next((a for a in card.get('actions') or [] if a.get('id') == 'upgrade'), {})
     operation = card.get('operation') or {}
     return {'installed': card.get('installedVersion'), 'candidate': card.get('candidateVersion'),
             'service': (card.get('service') or {}).get('state'), 'status': card.get('statusCode'),
+            'install_action': 'absent' if not install else ('enabled' if install.get('enabled') else 'disabled'),
+            'install_reason': install.get('reasonCode'), 'install_blocker': install_blocker(card),
             'upgrade_action': 'absent' if not upgrade else ('enabled' if upgrade.get('enabled') else 'disabled'),
             'upgrade_reason': upgrade.get('reasonCode'), 'upgrade_blocker': upgrade_blocker(card),
             'force_action': 'absent' if not any(a.get('id') == 'force_upgrade' for a in card.get('actions') or []) else
@@ -268,10 +325,124 @@ def card_summary(card):
             'last_operation': {k: operation.get(k) for k in ('operationId', 'status', 'phase', 'updatedAt')}}
 
 
-def prepare_body(card, request_id, force=False):
-    action = 'force_upgrade' if force else 'upgrade'
-    return {'schemaVersion': 1, 'requestId': request_id, 'idempotencyKey': action.replace('_', '-') + '-' + request_id,
-            'cardKey': card['cardKey'], 'actionId': action, 'expectedBindingRevision': card['bindingRevision']}
+def prepare_body(card, request_id, force=False, action=None):
+    resolved = action or ('force_upgrade' if force else 'upgrade')
+    return {'schemaVersion': 1, 'requestId': request_id, 'idempotencyKey': resolved.replace('_', '-') + '-' + request_id,
+            'cardKey': card['cardKey'], 'actionId': resolved, 'expectedBindingRevision': card['bindingRevision']}
+
+
+def studio_install(env, app, state_dir, apply, poll_seconds, wait_candidate_seconds=0, new_operation=False):
+    if wait_candidate_seconds < 0 or wait_candidate_seconds > MAX_WAIT_CANDIDATE_SECONDS:
+        raise SystemExit(f'--wait-candidate-seconds must be between 0 and {MAX_WAIT_CANDIDATE_SECONDS}')
+    os.makedirs(state_dir, exist_ok=True)
+    state_file = os.path.join(state_dir, f'{app}.install-operation.json')
+    studio = Studio(env)
+    studio.login()
+    if os.path.exists(state_file) and not new_operation:
+        with open(state_file, encoding='utf-8') as handle:
+            state = json.load(handle)
+        final_op = state.get('final') if isinstance(state.get('final'), dict) else {}
+        if final_op.get('status') in ('succeeded', 'failed'):
+            print(json.dumps({
+                'resumed_terminal': True,
+                'operationId': state.get('operationId'),
+                'from': state.get('from'),
+                'to': state.get('to'),
+                'status': final_op.get('status'),
+                'phase': final_op.get('phase'),
+                'error': final_op.get('error'),
+                'hint': 'previous install operation already reached terminal state; pass --new (or move state file) to submit a new operation',
+            }, ensure_ascii=False))
+            return 0 if final_op.get('status') == 'succeeded' else 1
+        print(f'resuming install operation {state["operationId"]} from {state_file}')
+    else:
+        deadline_wait = time.monotonic() + wait_candidate_seconds
+        card = None
+        summary = None
+        blocker = None
+        while True:
+            view = studio.view()
+            try:
+                card = pick_card(view, app)
+                summary = card_summary(card)
+                blocker = summary['install_blocker']
+            except DuplicateCardError:
+                print(json.dumps({'not_submitted': True, 'reason': 'DUPLICATE_CARDS', 'card': None}, ensure_ascii=False))
+                return 1
+            except CardNotFoundError:
+                card = None
+                summary = None
+                blocker = 'APP_CARD_NOT_VISIBLE'
+            if blocker in ('APP_CARD_NOT_VISIBLE', 'INSTALL_ACTION_ABSENT') and wait_candidate_seconds > 0:
+                remaining = deadline_wait - time.monotonic()
+                if remaining <= 0:
+                    print(json.dumps({'not_submitted': True, 'reason': blocker + '_TIMEOUT', 'card': summary}, ensure_ascii=False))
+                    return 1
+                time.sleep(min(WAIT_CANDIDATE_POLL_SECONDS, remaining))
+                continue
+            break
+        if blocker:
+            print(json.dumps({'not_submitted': True, 'reason': blocker, 'card': summary}, ensure_ascii=False))
+            return 1
+        request_id = str(uuid.uuid4())
+        body = prepare_body(card, request_id, action='install')
+        if not apply:
+            print(json.dumps({'dry_run': True, 'card': summary, 'prepare': body}, ensure_ascii=False, indent=1))
+            return 0
+        status, core = studio.request('POST', '/studio/appcenter/v1/commands/prepare', body)
+        if status != 200:
+            print(json.dumps({'prepare_failed': status, 'body': core}, ensure_ascii=False))
+            return 1
+        status, operation = studio.request('POST', '/studio/appcenter/v1/commands', {'schemaVersion': 1, 'prepared': core})
+        if status != 202:
+            print(json.dumps({'submit_failed': status, 'body': operation}, ensure_ascii=False))
+            return 1
+        state = {'requestId': request_id, 'operationId': operation['operation_id'], 'action': 'install', 'from': None,
+                 'to': core['command']['app_version'], 'submittedAt': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}
+        with open(state_file, 'w', encoding='utf-8') as handle:
+            json.dump(state, handle)
+    deadline = time.time() + poll_seconds
+    operation = {}
+    while time.time() < deadline:
+        status, operation = studio.request('GET', f'/api/operations/{state["operationId"]}')
+        if status == 200 and operation.get('status') in ('succeeded', 'failed'):
+            break
+        time.sleep(10)
+    state['final'] = operation
+    with open(state_file, 'w', encoding='utf-8') as handle:
+        json.dump(state, handle, ensure_ascii=False)
+    print(json.dumps({k: state.get(k) for k in ('operationId', 'from', 'to')} | {
+        'status': operation.get('status'), 'phase': operation.get('phase'), 'error': operation.get('error')}, ensure_ascii=False))
+    return 0 if operation.get('status') == 'succeeded' else 1
+
+
+def build_publish_payload(app, listing, args):
+    oci_base = args.oci_base.rstrip('/')
+    version_obj = {
+        'version': args.version,
+        'chart': {
+            'ociRef': f'{oci_base}/{app}',
+            'version': args.chart_version,
+            'manifestDigest': args.manifest_digest,
+            'packageDigest': args.package_digest,
+        },
+        'releaseNotes': args.notes,
+        'sourceRevision': args.source_revision,
+        'publisher': args.publisher,
+        'sourceUrl': args.source_url or f'https://github.com/verdantflarehub/verdantflare-market/commit/{args.source_revision}',
+    }
+    if getattr(args, 'upstream_version', None):
+        version_obj['upstreamVersion'] = args.upstream_version
+    if getattr(args, 'license_id', None):
+        version_obj['licenseId'] = args.license_id
+    if getattr(args, 'license_url', None):
+        version_obj['licenseUrl'] = args.license_url
+    payload = dict(listing)
+    payload['appId'] = app
+    payload['version'] = version_obj
+    payload['organizationIds'] = list(args.org)
+    payload['expectedRevision'] = int(args.expected_revision)
+    return payload
 
 
 def studio_upgrade(env, app, state_dir, apply, poll_seconds, force=False, wait_candidate_seconds=0):
@@ -371,9 +542,11 @@ def hub_baseline(env, app, helm):
         record = hub_get(env, app)
     except Exception as exc:
         return {'error': f'hub_unavailable:{type(exc).__name__}'}
-    published = find_version(record, record['app']['publishedVersion']) or {}
+    app_info = record.get('app') or {}
+    published_ver = app_info.get('publishedVersion')
+    published = (find_version(record, published_ver) if published_ver else None) or {}
     digest = (published.get('chart') or {}).get('packageDigest')
-    return {'publishedVersion': record['app']['publishedVersion'], 'groupId': record['app'].get('groupId'),
+    return {'publishedVersion': published_ver, 'groupId': app_info.get('groupId'),
             'packageDigest': digest, 'matchesHelm': bool(helm) and digest == helm.get('packageDigest')}
 
 
@@ -568,7 +741,25 @@ def main(argv=None):
     parser.add_argument('--env-file', help='load credentials from a dotenv file instead of the process environment')
     sub = parser.add_subparsers(dest='command', required=True)
     sub.add_parser('hub-list')
+    sub.add_parser('hub-orgs')
     p = sub.add_parser('hub-get'); p.add_argument('app')
+    p = sub.add_parser('hub-readiness'); p.add_argument('app')
+    p = sub.add_parser('hub-publish'); p.add_argument('app')
+    p.add_argument('--listing', required=True, help='JSON file with name, groupId, category, summary, description, developer, showcase')
+    for name in ('--version', '--chart-version', '--manifest-digest', '--package-digest', '--source-revision'):
+        p.add_argument(name, required=True)
+    p.add_argument('--notes', required=True); p.add_argument('--publisher', default='VerdantFlare')
+    p.add_argument('--source-url'); p.add_argument('--oci-base', default='oci://registry.verdantflare.ai/charts')
+    p.add_argument('--upstream-version'); p.add_argument('--license-id'); p.add_argument('--license-url')
+    p.add_argument('--org', action='append', required=True, help='organization ID to grant (repeatable)')
+    p.add_argument('--expected-revision', type=int, default=0)
+    p.add_argument('--apply', action='store_true')
+    p = sub.add_parser('hub-grant'); p.add_argument('app')
+    p.add_argument('--org', action='append', required=True, help='organization ID to grant (repeatable)')
+    p.add_argument('--apply', action='store_true')
+    p = sub.add_parser('hub-enable'); p.add_argument('app')
+    p.add_argument('--reason', default='re-enable distribution')
+    p.add_argument('--apply', action='store_true')
     p = sub.add_parser('hub-register'); p.add_argument('app')
     for name in ('--version', '--chart-version', '--manifest-digest', '--package-digest', '--source-revision'):
         p.add_argument(name, required=True)
@@ -579,6 +770,12 @@ def main(argv=None):
     p.add_argument('--request-id'); p.add_argument('--apply', action='store_true')
     p = sub.add_parser('studio-view'); p.add_argument('apps', nargs='*')
     p = sub.add_parser('studio-operation'); p.add_argument('operation_id')
+    p = sub.add_parser('studio-install'); p.add_argument('app'); p.add_argument('--state-dir', default='.tmp/app-update')
+    p.add_argument('--poll-seconds', type=int, default=600); p.add_argument('--apply', action='store_true')
+    p.add_argument('--new', action='store_true', dest='new_operation',
+                   help='ignore any terminal state file and submit a fresh install operation')
+    p.add_argument('--wait-candidate-seconds', type=int, default=0,
+                   help='wait up to N seconds (0..300) when a newly released app card or install action is not yet visible')
     p = sub.add_parser('studio-upgrade'); p.add_argument('app'); p.add_argument('--state-dir', default='.tmp/app-update')
     p.add_argument('--poll-seconds', type=int, default=600); p.add_argument('--apply', action='store_true')
     p.add_argument('--force', action='store_true', help='admin force upgrade; only after an ordinary upgrade failed with INSTALLATION_BUSY')
@@ -593,12 +790,42 @@ def main(argv=None):
         value, _ = hub(env).tool('app_publish.list', {})
         items = value.get('apps') or value.get('items') or [] if isinstance(value, dict) else []
         print(json.dumps([{k: a.get(k) for k in ('appId', 'groupId', 'publishedVersion', 'enabled')} for a in items], ensure_ascii=False, indent=1))
+    elif args.command == 'hub-orgs':
+        value, _ = hub(env).tool('app_publish.organizations', {})
+        print(json.dumps(value, ensure_ascii=False, indent=1))
     elif args.command == 'hub-get':
         record = hub_get(env, args.app)
-        print(json.dumps({'appId': args.app, 'revision': record['app']['revision'], 'publishedVersion': record['app']['publishedVersion'],
-                          'versions': [{'version': v['version'], 'chartVersion': v['chart']['version'], 'chartAppVersion': v['chart'].get('appVersion'),
-                                        'manifestDigest': v['chart'].get('manifestDigest'), 'packageDigest': v['chart'].get('packageDigest'),
-                                        'images': [i.get('image') for i in v.get('images') or []]} for v in record['versions']]}, ensure_ascii=False, indent=1))
+        print(json.dumps(format_hub_get(args.app, record), ensure_ascii=False, indent=1))
+    elif args.command == 'hub-readiness':
+        value, _ = hub(env).tool('app_publish.readiness', {'app_id': args.app})
+        print(json.dumps(value, ensure_ascii=False, indent=1))
+    elif args.command == 'hub-publish':
+        with open(args.listing, encoding='utf-8') as handle:
+            listing = json.load(handle)
+        payload = build_publish_payload(args.app, listing, args)
+        if not args.apply:
+            print(json.dumps({'dry_run': True, 'tool': 'app_publish.publish', 'arguments': payload}, ensure_ascii=False, indent=1))
+            return 0
+        value, is_err = hub(env).tool('app_publish.publish', payload)
+        print(json.dumps(value, ensure_ascii=False, indent=1))
+        return 1 if is_err else 0
+    elif args.command == 'hub-grant':
+        payload = {'appId': args.app, 'organizationIds': list(args.org)}
+        if not args.apply:
+            print(json.dumps({'dry_run': True, 'tool': 'app_publish.grant_organizations', 'arguments': payload}, ensure_ascii=False, indent=1))
+            return 0
+        value, is_err = hub(env).tool('app_publish.grant_organizations', payload)
+        print(json.dumps(value, ensure_ascii=False, indent=1))
+        return 1 if is_err else 0
+    elif args.command == 'hub-enable':
+        record = hub_get(env, args.app)
+        payload = {'appId': args.app, 'expectedRevision': record['app']['revision'], 'reason': args.reason}
+        if not args.apply:
+            print(json.dumps({'dry_run': True, 'tool': 'app_publish.enable', 'arguments': payload}, ensure_ascii=False, indent=1))
+            return 0
+        value, is_err = hub(env).tool('app_publish.enable', payload)
+        print(json.dumps(value, ensure_ascii=False, indent=1))
+        return 1 if is_err else 0
     elif args.command == 'hub-register':
         record = hub_get(env, args.app)
         if find_version(record, args.version):
@@ -613,7 +840,7 @@ def main(argv=None):
         run_specialist(env, args.app, 'app.release', release_candidate(record['app']['revision'], registered),
                        args.request_id or str(uuid.uuid4()), args.apply)
         if args.apply:
-            print('published now', hub_get(env, args.app)['app']['publishedVersion'])
+            print('published now', (hub_get(env, args.app).get('app') or {}).get('publishedVersion'))
     elif args.command == 'studio-view':
         studio = Studio(env); studio.login(); view = studio.view()
         apps = args.apps or [item['appId'] for item in view['items']]
@@ -623,6 +850,9 @@ def main(argv=None):
         status, operation = studio.request('GET', f'/api/operations/{args.operation_id}')
         print(json.dumps({'http': status, 'operation': operation}, ensure_ascii=False, indent=1))
         return 0 if status == 200 else 1
+    elif args.command == 'studio-install':
+        return studio_install(env, args.app, args.state_dir, args.apply, args.poll_seconds,
+                              args.wait_candidate_seconds, args.new_operation)
     elif args.command == 'studio-upgrade':
         return studio_upgrade(env, args.app, args.state_dir, args.apply, args.poll_seconds,
                               args.force, args.wait_candidate_seconds)
