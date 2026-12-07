@@ -756,7 +756,7 @@ def cmd_generate(args: argparse.Namespace) -> int:
         args.resolution = args.resolution or "2k"
     project_id = validate_project_id(args.project_id)
     idempotency_key = args.idempotency_key or f"cli-{int(time.time() * 1000)}-{os.urandom(3).hex()}"
-    resolved_model = args.model or ("gpt-image-2.6-sunburst" if engine == "codex" else "nano2" if engine == "google-flow" else "midjourney-v8.2" if engine == "apimart" else "gemini-nano-banana-2.1")
+    resolved_model = args.model or ("gpt-image-2.6-sunburst" if engine == "codex" else "nano2" if engine == "google-flow" else "midjourney-v8.2" if engine in ("apimart", "midjourney") else "gemini-nano-banana-2.1")
 
     target_quality = getattr(args, "quality", "high") or "high"
     background = getattr(args, "background", "auto") or "auto"
@@ -812,6 +812,8 @@ def cmd_generate(args: argparse.Namespace) -> int:
                 print(f"[+] 附加参考图已登记为受控 Artifact: {rid}")
 
     mcp_mode = is_mcp_endpoint(base_url)
+    if engine == "midjourney" and not mcp_mode:
+        raise ImageClientError("Midjourney membership requires the Studio MCP endpoint")
 
     if mcp_mode:
         tool_name = "image.edit" if source_artifact_id else "image.create"
@@ -832,7 +834,7 @@ def cmd_generate(args: argparse.Namespace) -> int:
             mcp_args["reference_artifact_ids"] = ref_artifact_ids
         if engine in ("codex", "gemini", "grok", "apimart"):
             mcp_args["budget_limit"] = getattr(args, "budget_limit", None) or "1.00"
-        if engine == "apimart":
+        if engine in ("apimart", "midjourney"):
             for key in ("quality", "resolution", "background"):
                 mcp_args.pop(key, None)
             if getattr(args, "upscale", None):
@@ -850,6 +852,9 @@ def cmd_generate(args: argparse.Namespace) -> int:
                 val = getattr(args, attr, None)
                 if val is not None and val != "":
                     mcp_args[key] = val
+        if engine == "midjourney" and getattr(args, "budget_limit", None) is not None:
+            mcp_args["budget_limit"] = args.budget_limit
+            mcp_args["budget_unit"] = "gpu_minutes"
         if engine == "google-flow":
             for key in ("quality", "resolution"):
                 mcp_args.pop(key)
@@ -966,6 +971,25 @@ def cmd_generate(args: argparse.Namespace) -> int:
     elif artifact_id:
         print(f"[*] 产物 Artifact ID: {artifact_id}")
         print(f"[*] 下载地址: {resolve_download_url(base_url, artifact_id, download_path=download_path)}")
+
+    candidates = (task_record.get("metadata") or {}).get("candidates", [])
+    for candidate in sorted(candidates, key=lambda item: item["candidate_index"]):
+        index = candidate["candidate_index"]
+        if index == 0:
+            continue
+        candidate_id = candidate["artifact_id"]
+        if args.output:
+            primary = Path(args.output).resolve()
+            output = primary.with_name(f"{primary.stem}.candidate-{index}{primary.suffix}")
+            try:
+                download_artifact(base_url=base_url, token=token, artifact_id=candidate_id,
+                    output_path=output, expected_sha256=candidate["sha256"],
+                    requested_aspect_ratio=args.aspect_ratio, requested_resolution=args.resolution)
+            except ImageClientError as exc:
+                print(f"[-] candidate {index}: {exc}", file=sys.stderr)
+                return 1
+        else:
+            print(f"[*] 候选 {index}: {candidate_id}")
 
     if getattr(args, "rate_rating", None) and (artifact_id or task_id):
         target_vid = artifact_id or task_id
@@ -1237,7 +1261,7 @@ def main() -> int:
     # list
     sub_list = subparsers.add_parser("list", help="列出任务列表")
     sub_list.add_argument("--project-id", default=None, help="按项目筛选")
-    sub_list.add_argument("--engine", choices=["codex", "gemini", "google-flow", "apimart"], default=None, help="按引擎筛选")
+    sub_list.add_argument("--engine", choices=["codex", "gemini", "google-flow", "apimart", "midjourney"], default=None, help="按引擎筛选")
     sub_list.add_argument("--status", choices=["queued", "running", "completed", "failed", "canceled"], default=None, help="按状态筛选")
     sub_list.add_argument("--limit", type=int, default=20, help="展示条数")
     sub_list.add_argument("--json", action="store_true", help="以完整 JSON 输出")
@@ -1251,7 +1275,7 @@ def main() -> int:
     # generate
     sub_gen = subparsers.add_parser("generate", help="提交生图或编辑任务")
     sub_gen.add_argument("--prompt", required=True, help="生图提示词")
-    sub_gen.add_argument("--engine", choices=["codex", "gemini", "google-flow", "grok", "apimart", "moss-image"], default=None, help="底层引擎驱动 (未指定时：Google Nano Banana 模型默认走 google-flow，Midjourney 走 apimart，其余默认 codex)")
+    sub_gen.add_argument("--engine", choices=["codex", "gemini", "google-flow", "grok", "apimart", "midjourney", "moss-image"], default=None, help="底层引擎驱动 (未指定时：Google Nano Banana 模型默认走 google-flow，Midjourney 走 apimart，其余默认 codex)")
     sub_gen.add_argument("--model", default="", help="指定模型覆盖默认值 (google-flow 默认 nano2，可选 nano21 / nano-pro；codex 默认 gpt-image-2.6-sunburst)")
     sub_gen.add_argument("--aspect-ratio", choices=["16:9", "9:16", "1:1", "4:3", "3:4", "3:2", "2:3"], default="16:9", help="画幅比例 (默认 16:9)")
     sub_gen.add_argument("--resolution", choices=["1k", "2k", "4k"], default=None, help="分辨率 (默认 2k)")
@@ -1289,7 +1313,7 @@ def main() -> int:
     sub_batch.add_argument("--manifest", default="", help="JSON 任务清单路径（数组或 {\"tasks\": [...]}）")
     sub_batch.add_argument("--prompt", dest="prompts", action="append", default=[], help="快速多条提示词（可重复指定）")
     sub_batch.add_argument("--project-id", required=True, help="当前 Studio Project 的小写 UUIDv7 标识")
-    sub_batch.add_argument("--engine", choices=["codex", "gemini", "google-flow", "grok", "apimart", "moss-image"], default=None)
+    sub_batch.add_argument("--engine", choices=["codex", "gemini", "google-flow", "grok", "apimart", "midjourney", "moss-image"], default=None)
     sub_batch.add_argument("--model", default="")
     sub_batch.add_argument("--aspect-ratio", choices=["16:9", "9:16", "1:1", "4:3", "3:4", "3:2", "2:3"], default="16:9")
     sub_batch.add_argument("--resolution", choices=["1k", "2k", "4k"], default=None)

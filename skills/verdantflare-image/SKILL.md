@@ -8,7 +8,9 @@ description: 用户选择 VF 图像制作时，通过 VerdantFlare Image MCP 执
 ## 1. 范围与边界
 
 <!-- image-routing:start -->
+
 用户明确要求“直接用 GPT／客户端原生生图，不使用 VF／不走 MCP”时，本技能不适用。将该路径约束传递给上层导演与人物专员，使用宿主实际提供的原生生图工具；缺少原生能力时说明缺口，不能静默调用 VF、改为供应商脚本或自动上传结果。仅指定“GPT Image”表示模型偏好，在 VF 制作中沿用本技能，提交前简短说明“通过 VF 调用 GPT Image”。账号登录或 API Key 认证方式不决定执行路径。
+
 <!-- image-routing:end -->
 
 本技能通过 Studio Image MCP（`image.create/create_set/edit/inpaint/status/wait/result/rate_content` 及 `image.import*`）生成、编辑、同会话组图、恢复与下载具有不可变 Artifact 与 SHA-256 的图像候选。已绑定 Studio 项目的创作与返修默认完成素材传输、原项目保存及角色关联核验，沿用真实 `project_id`；仅本地、只讨论或暂不上传的明确限定优先。不负责 MV 导演或视频剪辑，不绕过 MCP/受控客户端直连供应商。
@@ -16,6 +18,8 @@ description: 用户选择 VF 图像制作时，通过 VerdantFlare Image MCP 执
 **模型选型与自动路由**：上层专员或调用方通过逻辑模型入参 `model` 选引擎，渠道网关由本技能内部自动映射（失败不静默切渠道）——默认 **GPT Image 2.6**（`engine="codex"`，`gpt-image-2.6-sunburst`）；指定 **Nano Banana 2 / 2.1 / Pro** 时默认一律走 **Google Flow**（`engine="google-flow"`，`nano2` / `nano21` / `nano-pro`，支持免费 `2k`/`4k` 超分），仅显式指定时用 Google AI Studio（`gemini`）；另有 **Grok**（单图轻编辑）与 **MOSS-Image**（文字海报/坐标排版，不保人脸一致）。生成产物在展示与同步前必须完成 K09 `image.rate_content`。
 
 人物五视图、半身照或 16:9 档案卡先读[人物设定技能](../verdantflare-crew-character/SKILL.md)；Project/World 接入遵循[共同接入规则](../_shared/project-world.md)，认证排查见[环境说明](../ENVIRONMENT.md)。
+
+Midjourney 会员渠道须显式指定 `engine=midjourney`；`midjourney-v8.2` / `midjourney-niji-8` 省略引擎仍走 APIMart。可选 `channel_account_id=default` 或 `acct_<8hex>`，指定后不换号；全部账号不可用时失败，不自动转单。预算为十进制字符串，单位 `gpu_minutes`，不能与 USD 相加。首验配置不匹配或能力未验证时保持关闭；目前编辑、遮罩与放大不得作为已启用能力使用。四候选以主图 `artifact_id` 和按序 `metadata.extra_artifact_ids` / `candidates` 收取，各图分别核验摘要与 K09；恢复沿原任务，只补收缺失候选，不重新生成。
 
 ## 2. 能力清单与按任务读取
 

@@ -4,14 +4,14 @@
 
 ## 1. 逻辑模型与渠道映射
 
-| 逻辑模型 / 引擎  | 内部渠道与详细附录                                                  |
-| :--------------- | :------------------------------------------------------------------ |
-| GPT Image 2.6    | `codex`（默认），见[公共契约](00.common.rules.md)                   |
-| Nano Banana 2    | `google-flow`（默认，支持 `2k`/`4k` 超分）                          |
-| Google AI Studio | `gemini`（仅显式指定），见[google.md](google.md)                    |
-| Grok             | `grok`（1K/2K 文生图与单图编辑），见[grok.md](grok.md)              |
+| 逻辑模型 / 引擎          | 内部渠道与详细附录                                                  |
+| :----------------------- | :------------------------------------------------------------------ |
+| GPT Image 2.6            | `codex`（默认），见[公共契约](00.common.rules.md)                   |
+| Nano Banana 2            | `google-flow`（默认，支持 `2k`/`4k` 超分）                          |
+| Google AI Studio         | `gemini`（仅显式指定），见[google.md](google.md)                    |
+| Grok                     | `grok`（1K/2K 文生图与单图编辑），见[grok.md](grok.md)              |
 | Midjourney v8.2 / Niji 8 | `apimart`（APIMart 渠道，`midjourney-v8.2` / `midjourney-niji-8`）  |
-| MOSS-Image       | `moss-image`（文字海报/坐标排版），见[moss-image.md](moss-image.md) |
+| MOSS-Image               | `moss-image`（文字海报/坐标排版），见[moss-image.md](moss-image.md) |
 
 ## 2. 各渠道参数边界与 GPU 租约
 
@@ -29,3 +29,5 @@
 - **不混用专属字段**：`gemini` 不传 `mask` / `image.inpaint` 或 `moss-image` 字段；`grok` 不传 `quality`、`instructions`、遮罩、多参考、透明背景或 4K；`moss-image` 严禁传 `channel_account_id`、`budget_limit`、`prefer_4k`、`resolution="4k"`、`mask` 或 `image.inpaint`（传入必报 `INVALID_ARGUMENT`）。
 - **角色一致性边界**：`moss-image` 参考图（1–3 张实验性 R2I）不保证人物身份一致，角色 IP 一致性出图不选 `moss-image`；用户明确指定时如实说明限制，不自动切换收费渠道。
 - **失败不静默切渠道**：上游返回 `image_safety`、`prohibited_content`、`no_image_returned` 或预算/配额错误时保留原 `reason_code` 并停止；`moss-image` 无人场景 `moss_mode="edit"` 另须核对 `execution.mode=edit`、`conditioning_mode=moss_edit_reference_latents` 与 `weight_sha256_checked`。
+
+Midjourney 会员渠道须显式指定 `engine=midjourney`；`midjourney-v8.2` / `midjourney-niji-8` 省略引擎仍走 APIMart。可选 `channel_account_id=default` 或 `acct_<8hex>`，指定后不换号；全部账号不可用时失败，不自动转单。预算为十进制字符串，单位 `gpu_minutes`，不能与 USD 相加。首验配置不匹配或能力未验证时保持关闭；目前编辑、遮罩与放大不得作为已启用能力使用。四候选以主图 `artifact_id` 和按序 `metadata.extra_artifact_ids` / `candidates` 收取，各图分别核验摘要与 K09；恢复沿原任务，只补收缺失候选，不重新生成。
