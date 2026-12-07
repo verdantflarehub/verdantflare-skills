@@ -23,7 +23,7 @@ description: 更新 VerdantFlare 的技能、应用、系统、MCP、渠道、�
 | 更新渠道 | [06.channel.entrypoint.md](references/06.channel.entrypoint.md)   |
 | 更新底座 | [08.platform.entrypoint.md](references/08.platform.entrypoint.md) |
 
-各项能力共用[更新与恢复流程](references/00.common.workflow.md)。单次请求只加载涉及的能力；复合请求分别建立领域任务，逐项报告实际结果。
+各项能力（更新底座除外）共用[更新与恢复流程](references/00.common.workflow.md)；`00.common.workflow.md` 中的 Hub／Control `verified` 门禁仅适用于 Hub 纳管对象，不适用于底座声明式更新。单次请求只加载涉及的能力；复合请求分别建立领域任务，逐项报告实际结果。
 
 更新系统、更新 MCP 与更新渠道可直接进入对应专册，但仍须同时遵循 [02.app.entrypoint.md](references/02.app.entrypoint.md) 主流程；禁止用本地 `helm upgrade` 绕过 Hub/Station 升级已纳管应用。更新底座（`studio`、`station-core`、`station-runtime`、`artifact`）走受控声明式清单与滚动更新流程，不经过 Hub 应用市场。
 
