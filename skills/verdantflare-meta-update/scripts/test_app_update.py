@@ -420,6 +420,61 @@ class AppUpdateTests(unittest.TestCase):
         self.assertFalse(res_missing['mcp_tools_nonempty'])
         self.assertEqual(res_missing['registry_status'], 'not_found')
 
+    def test_google_world_analysis_consumer_and_compare(self):
+        mcp_ok = mock.Mock()
+        mcp_ok.tool.return_value = ({
+            'enabled': True,
+            'models': ['gemini-3-flash-preview'],
+            'input_mime_types': ['audio/mpeg', 'audio/wav', 'video/mp4'],
+            'max_media_bytes': 50331648,
+        }, False)
+        wa_ok = A.world_analysis_view(mcp_ok)
+        mcp_ok.tool.assert_called_once_with('world.analyze', {'mode': 'capabilities'})
+        self.assertEqual(wa_ok['status'], 'ok')
+        self.assertTrue(wa_ok['enabled'])
+        self.assertEqual(wa_ok['models'], ['gemini-3-flash-preview'])
+
+        mcp_503 = mock.Mock()
+        mcp_503.tool.return_value = ({'code': 'DEPENDENCY_UNAVAILABLE'}, True)
+        wa_err = A.world_analysis_view(mcp_503)
+        self.assertEqual(wa_err['status'], 'unavailable')
+        self.assertFalse(wa_err['enabled'])
+
+        base_google = {
+            'schemaVersion': 1, 'app': 'google', 'installationId': 'inst-g', 'category': 'channel', 'replicas': 1,
+            'studio': {'installed': '0.1.33', 'service': 'ready'},
+            'hub': {'matchesHelm': True},
+            'helm': {'appVersion': '0.1.33', 'activityDeclared': True},
+            'pods': [{'image': 'google-channel-v0.1.33', 'ready': True, 'restarts': 0}],
+            'consumerServices': {'image-mcp': 'ready', 'video-mcp': 'ready', 'world': 'ready'},
+            'activity': {'schema_version': 1, 'scope': 'installation', 'submitted_count': 20, 'active_count': 0},
+            'registry': {'kind': 'channel', 'source': 'etcd_readonly',
+                         'instances': [{'generation': 39, 'execution_url': 'http://google-channel:8001', 'capabilities': 6}],
+                         'status': {'state': 'enabled'}},
+            'consumers': {'image_engines': [['gemini', True, ['nano-banana-2']]], 'video_submittable': 1,
+                          'world_analysis': wa_ok},
+        }
+        res_ok = A.compare(base_google, base_google)
+        self.assertTrue(res_ok['world_analysis_available'])
+        self.assertTrue(res_ok['consumers_unchanged'])
+        self.assertEqual(res_ok['world_analysis_models'], [['gemini-3-flash-preview'], ['gemini-3-flash-preview']])
+
+        after_503 = json.loads(json.dumps(base_google))
+        after_503['consumers']['world_analysis'] = wa_err
+        res_503 = A.compare(base_google, after_503)
+        self.assertFalse(res_503['world_analysis_available'])
+        self.assertFalse(res_503['consumers_unchanged'])
+
+        after_disabled = json.loads(json.dumps(base_google))
+        after_disabled['consumers']['world_analysis'] = {'status': 'ok', 'enabled': False, 'models': [], 'input_mime_types': [], 'max_media_bytes': 50331648}
+        res_disabled = A.compare(base_google, after_disabled)
+        self.assertFalse(res_disabled['world_analysis_available'])
+
+        both_disabled = json.loads(json.dumps(after_disabled))
+        res_off = A.compare(both_disabled, both_disabled)
+        self.assertIsNone(res_off['world_analysis_available'])
+        self.assertTrue(res_off['consumers_unchanged'])
+
 
 if __name__ == '__main__':
     unittest.main()

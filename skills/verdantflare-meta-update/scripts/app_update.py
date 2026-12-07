@@ -24,6 +24,7 @@ from urllib.parse import urlsplit
 ACTIVE_STATES = ('accepted', 'running')
 APP_CATEGORIES = ('channel', 'mcp', 'system', 'model')
 CONSUMER_APPS = ('image-mcp', 'video-mcp')
+ANALYSIS_CONSUMER_CHANNELS = ('google',)
 LEGACY_SNAPSHOT_FLAGS = (
     '--kubectl-arg',
     '--etcd-namespace',
@@ -519,7 +520,24 @@ def normalize_version(tag):
     return text[1:] if text.startswith('v') and len(text) > 1 and text[1].isdigit() else text
 
 
-def consumer_view(image_caps, video_caps, channel):
+def world_analysis_view(mcp):
+    try:
+        caps, is_err = mcp.tool('world.analyze', {'mode': 'capabilities'})
+    except Exception as exc:
+        return {'status': 'unavailable', 'enabled': False, 'error': f'{type(exc).__name__}: {str(exc)[:160]}'}
+    if is_err or not isinstance(caps, dict):
+        detail = json.dumps(caps, ensure_ascii=False)[:160] if not isinstance(caps, str) else caps[:160]
+        return {'status': 'unavailable', 'enabled': False, 'error': detail}
+    return {
+        'status': 'ok',
+        'enabled': bool(caps.get('enabled')),
+        'models': sorted(caps.get('models') or []),
+        'input_mime_types': sorted(caps.get('input_mime_types') or []),
+        'max_media_bytes': caps.get('max_media_bytes'),
+    }
+
+
+def consumer_view(image_caps, video_caps, channel, world_analysis=None):
     engines = sorted((e.get('engine'), bool(e.get('enabled')), tuple(sorted(e.get('supported_models') or [e.get('model')])))
                      for e in image_caps.get('engines') or [] if e.get('channel') == channel)
     caps = sorted((c.get('capability_id'), c.get('execution_state')) for c in
@@ -527,12 +545,15 @@ def consumer_view(image_caps, video_caps, channel):
     catalog = video_caps.get('catalog') or {}
     execution = (catalog.get('execution') or {}).get(channel) or {}
     blocked = sorted({str(v.get('reason_code')) for v in execution.values() if not v.get('can_submit')})
-    return {'image_engines': [[e, on, list(models)] for e, on, models in engines],
+    view = {'image_engines': [[e, on, list(models)] for e, on, models in engines],
             'video_capabilities': len(caps), 'video_enabled': sum(1 for _, s in caps if s == 'enabled'),
             'video_fingerprint': hashlib.sha256(json.dumps(caps).encode()).hexdigest()[:12],
             'video_submittable': sum(1 for v in execution.values() if v.get('can_submit')), 'video_blocked_reasons': blocked,
             'video_catalog': {'state': catalog.get('state'), 'registry_state': catalog.get('registry_state'),
                               'conflicts': len([c for c in catalog.get('conflicts') or [] if channel in json.dumps(c)])}}
+    if world_analysis is not None:
+        view['world_analysis'] = world_analysis
+    return view
 
 
 def hub_baseline(env, app, helm):
@@ -564,11 +585,17 @@ def snapshot(env, app):
         except RuntimeError:
             consumer_services[consumer] = None
     resolved_category = cluster.get('category') or _snapshot_category(cluster)
+    if resolved_category == 'channel' and app in ANALYSIS_CONSUMER_CHANNELS:
+        try:
+            consumer_services['world'] = card_summary(pick_card(view, 'world'))['service']
+        except RuntimeError:
+            pass
     if resolved_category == 'channel':
         mcp = studio_mcp(env)
         image_caps, _ = mcp.tool('image.capabilities')
         video_caps, _ = mcp.tool('video.capabilities')
-        consumers = consumer_view(image_caps, video_caps, app)
+        world_analysis = world_analysis_view(mcp) if app in ANALYSIS_CONSUMER_CHANNELS else None
+        consumers = consumer_view(image_caps, video_caps, app, world_analysis=world_analysis)
     else:
         consumers = {'status': 'not_applicable', 'reason': 'non_channel_app'}
     return {
@@ -627,7 +654,7 @@ COMPARE_INFORMATIONAL = (
     'category', 'replicas', 'restarts', 'zero_replicas',
     'activity_declared', 'activity_status', 'registry_status',
     'in_flight_after', 'registry_generation', 'registry_capability_entries',
-    'video_submittable', 'mcp_tools_count', 'studio_service_state',
+    'video_submittable', 'world_analysis_models', 'mcp_tools_count', 'studio_service_state',
     'navigation_declared', 'dashboard_declared',
 )
 
@@ -689,6 +716,27 @@ def compare(before, after):
             'in_flight_after': act_a.get('active_count'),
             'consumers_unchanged': before.get('consumers') == after.get('consumers'),
         }
+        wa_b = (before.get('consumers') or {}).get('world_analysis')
+        wa_a = (after.get('consumers') or {}).get('world_analysis')
+        if isinstance(wa_b, dict) or isinstance(wa_a, dict):
+            wa_b = wa_b if isinstance(wa_b, dict) else {}
+            wa_a = wa_a if isinstance(wa_a, dict) else {}
+            if wa_a.get('status') != 'ok':
+                wa_available = False
+            elif wa_a.get('enabled'):
+                wa_available = True
+            elif wa_b.get('enabled'):
+                wa_available = False
+            else:
+                wa_available = None
+            result |= {
+                'world_analysis_available': wa_available,
+                'world_analysis_models': [wa_b.get('models'), wa_a.get('models')],
+            }
+        listeners_b = before.get('listeners') if 'listeners' in before else before.get('servicePorts')
+        listeners_a = after.get('listeners') if 'listeners' in after else after.get('servicePorts')
+        if listeners_b is not None and listeners_a is not None:
+            result['listeners_unchanged'] = listeners_b == listeners_a
     elif category == 'mcp':
         has_mcp_a = bool(reg_a.get('endpoint')) and _registry_status(reg_a) == 'ok'
         has_mcp_b = bool(reg_b.get('endpoint')) and _registry_status(reg_b) == 'ok'
