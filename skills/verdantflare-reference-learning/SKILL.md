@@ -1,6 +1,6 @@
 ---
 name: verdantflare-reference-learning
-description: 拆解视频、歌曲、剧本与风格参考，学习已有拆解方法；通过 Studio MCP 读取、保存并复用数字世界成果，改写适配目标模型的提示词。用于完整分析、独立资产沉淀及方法复用，不替代媒体生成技能。
+description: 按定时截图或逐镜拆解视频的剧情、镜头与光影，学习歌曲、剧本及风格参考；通过 Studio MCP 读取、保存并复用数字世界成果，改写适配目标模型的提示词。用于完整分析、独立资产沉淀及方法复用，不替代媒体生成技能。
 ---
 
 # 参考拆解与成果复用（verdantflare-reference-learning）
@@ -19,7 +19,7 @@ description: 拆解视频、歌曲、剧本与风格参考，学习已有拆解�
 | 世界归档               | [02.world-asset.entrypoint.md](references/02.world-asset.entrypoint.md)         |
 | 提示词改写             | [03.prompt-adapt.entrypoint.md](references/03.prompt-adapt.entrypoint.md)       |
 
-先读目标能力的 `entrypoint.md`；同一请求可组合拆解、读取、适配与保存，但“读取／复制”不自动触发生成，“入库”不等于安装技能。
+遇到定时截图、拉片或参考原片试拍时，从[短片拉片流程](references/01.media-breakdown.entrypoint.md#311-用定时帧建立短片拉片索引)进入。其他任务先读目标能力的 `entrypoint.md`；同一请求可组合拆解、读取、适配与保存，但“读取／复制”不自动触发生成，“入库”不等于安装技能。
 
 跨能力公共文档：[00.common.rules.md](references/00.common.rules.md)（由各能力入口引用）。
 
