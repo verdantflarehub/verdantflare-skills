@@ -15,4 +15,8 @@ description: 声音与音乐设计专员，负责声音设计与同步。在项�
 
 ## 3. 工具与命令
 
-通过宿主取得固定的项目引用，按[专员接单与回交](../_shared/crew-task.md)记录输入、执行轮次和交付。
+通过宿主取得固定的项目引用，按[专员接单与回交](../_shared/crew-task.md)记录输入、执行轮次和交付。处理自然口播 TTS（如 `gemini-3.8-flash-tts`）分段音频尾部 0Hz 直流脉冲时，使用包内确定性清洗脚本 [clean_tts_dc_tail.py](scripts/clean_tts_dc_tail.py)（仅用 Python 标准库）：
+
+```text
+python -X utf8 scripts/clean_tts_dc_tail.py /path/to/raw_tts_dir -o /path/to/clean_wav_dir --fade-ms 25 --target-peak-db -2.0
+```
