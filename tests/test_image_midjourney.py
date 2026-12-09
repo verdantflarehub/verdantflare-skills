@@ -1,6 +1,8 @@
 import argparse
+import json
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -9,9 +11,11 @@ import image_client
 
 
 class MidjourneyClientTests(unittest.TestCase):
+    PROJECT_ID = "0199c6d3-6d00-7a21-8b4c-123456789abc"
+
     def submit(self, engine, model, budget=None):
         args = argparse.Namespace(prompt="square", engine=engine, model=model, aspect_ratio="1:1", resolution=None,
-            quality=None, background="auto", project_id="0199c6d3-6d00-7a21-8b4c-123456789abc",
+            quality=None, background="auto", project_id=self.PROJECT_ID,
             idempotency_key="test", wait=False, output="", budget_limit=budget, channel_account_id="default")
         with patch.object(image_client, "load_config", return_value=("https://studio.invalid/mcp", "fixture")), patch.object(image_client, "call_mcp_tool", return_value={"task_id": "test", "status": "queued"}) as call:
             self.assertEqual(image_client.cmd_generate(args), 0)
@@ -31,6 +35,143 @@ class MidjourneyClientTests(unittest.TestCase):
     def test_membership_does_not_invent_currency_budget(self):
         args = self.submit("midjourney", "midjourney-v8.2")
         self.assertNotIn("budget_limit", args)
+
+    def test_cli_mj_v82_four_ref_edit_and_full_params(self):
+        argv = [
+            "image_client", "generate",
+            "--project-id", self.PROJECT_ID,
+            "--model", "midjourney-v8.2",
+            "--prompt", "boy from first image riding firecracker in cosmic storm",
+            "--aspect-ratio", "16:9",
+            "--source-artifact-id", "art-boy-1",
+            "--ref-artifact-id", "art-spectacle-2",
+            "--ref-artifact-id", "art-prop-3",
+            "--ref-artifact-id", "art-pose-4",
+            "--sref", "1234567890 random",
+            "--sw", "250",
+            "--weird", "120",
+            "--personalize", "mood_vf_01",
+            "--negative-prompt", "watermark, text",
+            "--raw",
+            "--hd",
+        ]
+        with patch.object(sys, "argv", argv), \
+                patch.object(image_client, "load_config", return_value=("https://studio.invalid/mcp", "fixture")), \
+                patch.object(image_client, "call_mcp_tool", return_value={"task_id": "t1", "status": "queued"}) as call:
+            self.assertEqual(image_client.main(), 0)
+        tool_name, mcp_args = call.call_args.args[2:4]
+        self.assertEqual(tool_name, "image.edit")
+        self.assertEqual(mcp_args["engine"], "apimart")
+        self.assertEqual(mcp_args["model"], "midjourney-v8.2")
+        self.assertEqual(mcp_args["source_artifact_id"], "art-boy-1")
+        self.assertEqual(mcp_args["reference_artifact_ids"], ["art-spectacle-2", "art-prop-3", "art-pose-4"])
+        self.assertTrue(mcp_args["raw"])
+        self.assertTrue(mcp_args["hd"])
+        self.assertEqual(mcp_args["sref"], "1234567890 random")
+        self.assertEqual(mcp_args["sw"], 250)
+        self.assertEqual(mcp_args["weird"], 120)
+        self.assertEqual(mcp_args["personalize"], "mood_vf_01")
+        self.assertEqual(mcp_args["negative_prompt"], "watermark, text")
+
+    def test_inline_style_raw_and_hd_auto_normalized(self):
+        argv = [
+            "image_client", "generate",
+            "--project-id", self.PROJECT_ID,
+            "--model", "midjourney-v8.2",
+            "--source-artifact-id", "art-clean-base",
+            "--prompt", "cinematic rim light portrait --style raw --hd",
+        ]
+        with patch.object(sys, "argv", argv), \
+                patch.object(image_client, "load_config", return_value=("https://studio.invalid/mcp", "fixture")), \
+                patch.object(image_client, "call_mcp_tool", return_value={"task_id": "t2", "status": "queued"}) as call:
+            self.assertEqual(image_client.main(), 0)
+        tool_name, mcp_args = call.call_args.args[2:4]
+        self.assertEqual(tool_name, "image.edit")
+        self.assertEqual(mcp_args["prompt"], "cinematic rim light portrait")
+        self.assertTrue(mcp_args["raw"])
+        self.assertTrue(mcp_args["hd"])
+
+    def test_promotes_first_ref_artifact_and_rejects_over_four_refs(self):
+        argv_promote = [
+            "image_client", "generate",
+            "--project-id", self.PROJECT_ID,
+            "--model", "midjourney-v8.2",
+            "--prompt", "combine character and stage",
+            "--ref-artifact-id", "art-1",
+            "--ref-artifact-id", "art-2",
+        ]
+        with patch.object(sys, "argv", argv_promote), \
+                patch.object(image_client, "load_config", return_value=("https://studio.invalid/mcp", "fixture")), \
+                patch.object(image_client, "call_mcp_tool", return_value={"task_id": "t3", "status": "queued"}) as call:
+            self.assertEqual(image_client.main(), 0)
+        tool_name, mcp_args = call.call_args.args[2:4]
+        self.assertEqual(tool_name, "image.edit")
+        self.assertEqual(mcp_args["source_artifact_id"], "art-1")
+        self.assertEqual(mcp_args["reference_artifact_ids"], ["art-2"])
+
+        argv_over = [
+            "image_client", "generate",
+            "--project-id", self.PROJECT_ID,
+            "--model", "midjourney-v8.2",
+            "--prompt", "five refs",
+            "--source-artifact-id", "art-1",
+            "--ref-artifact-id", "art-2",
+            "--ref-artifact-id", "art-3",
+            "--ref-artifact-id", "art-4",
+            "--ref-artifact-id", "art-5",
+        ]
+        with patch.object(sys, "argv", argv_over), \
+                patch.object(image_client, "load_config", return_value=("https://studio.invalid/mcp", "fixture")):
+            with self.assertRaises(image_client.ImageClientError):
+                image_client.main()
+
+    def test_generate_batch_cli_forwards_mj_style_and_flags(self):
+        captured = []
+
+        def fake_call(base_url, token, name, arguments, timeout=60.0):
+            if name in ("image.create", "image.edit"):
+                captured.append((name, dict(arguments)))
+                return {"task_id": "tb-1", "status": "completed", "artifact_id": "art-out"}
+            if name == "image.wait":
+                return {
+                    "task_id": "tb-1",
+                    "status": "completed",
+                    "timed_out": False,
+                    "artifact_id": "art-out",
+                    "result": {"task_id": "tb-1", "artifact_id": "art-out"},
+                }
+            raise AssertionError(f"Unexpected tool: {name}")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest = Path(tmp) / "mj_batch.json"
+            manifest.write_text(
+                json.dumps([{"prompt": "neon concert stage", "idempotency_key": "k1"}]),
+                encoding="utf-8",
+            )
+            argv = [
+                "image_client", "generate-batch",
+                "--project-id", self.PROJECT_ID,
+                "--manifest", str(manifest),
+                "--model", "midjourney-v8.2",
+                "--sref", "987654321",
+                "--sw", "300",
+                "--stylize", "250",
+                "--raw",
+                "--hd",
+            ]
+            with patch.object(sys, "argv", argv), \
+                    patch.object(image_client, "load_config", return_value=("https://studio.invalid/mcp", "fixture")), \
+                    patch.object(image_client, "call_mcp_tool", side_effect=fake_call):
+                self.assertEqual(image_client.main(), 0)
+
+        self.assertEqual(len(captured), 1)
+        tool_name, mcp_args = captured[0]
+        self.assertEqual(tool_name, "image.create")
+        self.assertEqual(mcp_args["sref"], "987654321")
+        self.assertEqual(mcp_args["sw"], 300)
+        self.assertEqual(mcp_args["stylize"], 250)
+        self.assertTrue(mcp_args["raw"])
+        self.assertTrue(mcp_args["hd"])
 
 
 if __name__ == "__main__":

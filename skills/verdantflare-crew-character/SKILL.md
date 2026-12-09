@@ -1,6 +1,6 @@
 ---
 name: verdantflare-crew-character
-description: 剧组角色设计专员（Crew），负责角色全链路视觉设计与定妆资产交付：人物五视图、人物半身照、16:9 人物视觉档案卡、视频抽帧锁脸多角度参考库以及回头/高低机位补图与表情肤质局部修复。遵循三层信息隔离契约，零底层模型权重渗透，统一委托 verdantflare-image / verdantflare-video / verdantflare-project 执行生产与归档。
+description: 剧组角色设计专员（Crew），负责角色全链路视觉设计、身份基因治理与 Studio 角色项目维护：人物五视图、人物半身照、16:9 人物视觉档案卡、视频抽帧锁脸多角度参考库、补图精修与表情资产库，以及身份基因锁与母版升级、角色资产四层分流入库门禁和存量角色项目体检清洗。遵循三层信息隔离契约，零底层模型权重渗透，统一委托 verdantflare-image / verdantflare-video / verdantflare-photocraft / verdantflare-project 执行生产、精修与归档。
 ---
 
 # 角色设计专员（verdantflare-crew-character）
@@ -17,24 +17,28 @@ description: 剧组角色设计专员（Crew），负责角色全链路视觉设
 
 ## 2. 能力清单与按任务读取
 
-按对外独立交付的角色资产类型直达对应入口：
+按对外独立交付的角色资产类型与治理任务直达对应入口（`01`–`06` 为视觉生产能力，`07`–`09` 为身份治理与 Studio 项目维护能力）：
 
-| 原子能力   | 入口文档                                                                        |
-| :--------- | :------------------------------------------------------------------------------ |
-| 人物五视图 | [01.five-views.entrypoint.md](references/01.five-views.entrypoint.md)           |
-| 人物半身照 | [02.portrait.entrypoint.md](references/02.portrait.entrypoint.md)               |
-| 人物档案卡 | [03.character-sheet.entrypoint.md](references/03.character-sheet.entrypoint.md) |
-| 多角参考库 | [04.multi-angle-lib.entrypoint.md](references/04.multi-angle-lib.entrypoint.md) |
-| 补图精修   | [05.local-repair.entrypoint.md](references/05.local-repair.entrypoint.md)       |
-| 表情资产库 | [06.expression-lib.entrypoint.md](references/06.expression-lib.entrypoint.md)   |
+| 原子能力 | 入口文档 |
+| :--- | :--- |
+| 01 人物五视图（生产） | [01.five-views.entrypoint.md](references/01.five-views.entrypoint.md) |
+| 02 人物半身照（生产） | [02.portrait.entrypoint.md](references/02.portrait.entrypoint.md) |
+| 03 人物档案卡（生产） | [03.character-sheet.entrypoint.md](references/03.character-sheet.entrypoint.md) |
+| 04 多角参考库（生产） | [04.multi-angle-lib.entrypoint.md](references/04.multi-angle-lib.entrypoint.md) |
+| 05 补图精修（生产） | [05.local-repair.entrypoint.md](references/05.local-repair.entrypoint.md) |
+| 06 表情资产库（生产） | [06.expression-lib.entrypoint.md](references/06.expression-lib.entrypoint.md) |
+| 07 身份基因锁（治理） | [07.identity-anchor.entrypoint.md](references/07.identity-anchor.entrypoint.md) |
+| 08 资产分流入库（治理） | [08.asset-intake.entrypoint.md](references/08.asset-intake.entrypoint.md) |
+| 09 存量项目体检（治理） | [09.project-audit.entrypoint.md](references/09.project-audit.entrypoint.md) |
 
 先读目标能力的 `entrypoint.md`（输入与输出 → 分类 → 工作流 → 规范 → 验收），无需通读其他能力；跨能力参考组织、坐标与锁脸红线、首轮母版检查点及 `audit_images.py` 技术审计规则见 [00.common.rules.md](references/00.common.rules.md)（由各能力入口引用）。
 
 ## 3. 工具与命令
 
-出图、视频取姿态与项目归档分别委托[图像技能](../verdantflare-image/SKILL.md)、[视频技能](../verdantflare-video/SKILL.md)、[资产技能](../verdantflare-artifact/SKILL.md)与[项目技能](../verdantflare-project/SKILL.md)。包内[图片取证脚本](scripts/audit_images.py)（Python 3.10+ 与 Pillow）用于对清单实测解码尺寸、SHA-256、编号重复与缺图；[27 机位切图放大脚本](scripts/split_27grid.py)用于将 3×9 总表无重绘切出 27 张单图并做 4× 放大：
+出图、像素精修、视频取姿态与项目归档分别委托[图像技能](../verdantflare-image/SKILL.md)、[像素精修技能](../verdantflare-photocraft/SKILL.md)、[视频技能](../verdantflare-video/SKILL.md)、[资产技能](../verdantflare-artifact/SKILL.md)与[项目技能](../verdantflare-project/SKILL.md)。包内[图片取证脚本](scripts/audit_images.py)（Python 3.10+ 与 Pillow）用于对清单实测解码尺寸、SHA-256、编号重复与缺图；[角色项目体检脚本](scripts/audit_character_project.py)用于对 Studio 角色项目快照执行字段污染、跨层串台、撞号、空卡与临时文件残留审计；[27 机位切图放大脚本](scripts/split_27grid.py)用于将 3×9 总表无重绘切出 27 张单图并做 4× 放大：
 
 ```text
 python -X utf8 scripts/split_27grid.py /path/to/sheet.png --out /path/to/out --prefix SN-A
 python -X utf8 scripts/audit_images.py /path/to/manifest.json --output /path/to/audit.json
+python -X utf8 scripts/audit_character_project.py /path/to/project_snapshot.json --output /path/to/project_audit.json
 ```

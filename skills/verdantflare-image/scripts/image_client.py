@@ -710,6 +710,32 @@ def cmd_rate(args: argparse.Namespace) -> int:
 
 
 _APIMART_MODELS = {"midjourney-v8.2", "midjourney-niji-8"}
+_INLINE_MJ_STYLE_RAW = re.compile(r"(?:^|\s)--style\s+raw(?=\s|$)", re.IGNORECASE)
+_INLINE_MJ_RAW = re.compile(r"(?:^|\s)--raw(?=\s|$)", re.IGNORECASE)
+_INLINE_MJ_HD = re.compile(r"(?:^|\s)--hd(?=\s|$)", re.IGNORECASE)
+
+
+def _normalize_mj_prompt_and_flags(
+    prompt: str,
+    resolved_model: str,
+    raw_flag: bool,
+    hd_flag: bool,
+) -> tuple[str, bool, bool]:
+    """剥离 Midjourney prompt 内联的 --style raw / --raw / --hd 并归一化为布尔字段。"""
+    cleaned = prompt
+    effective_raw = bool(raw_flag)
+    effective_hd = bool(hd_flag)
+    if resolved_model == "midjourney-v8.2" and _INLINE_MJ_STYLE_RAW.search(cleaned):
+        cleaned = _INLINE_MJ_STYLE_RAW.sub(" ", cleaned)
+        effective_raw = True
+    if _INLINE_MJ_RAW.search(cleaned):
+        cleaned = _INLINE_MJ_RAW.sub(" ", cleaned)
+        effective_raw = True
+    if _INLINE_MJ_HD.search(cleaned):
+        cleaned = _INLINE_MJ_HD.sub(" ", cleaned)
+        effective_hd = True
+    cleaned = re.sub(r"\s{2,}", " ", cleaned).strip()
+    return cleaned, effective_raw, effective_hd
 _GOOGLE_FLOW_MODELS = {"nano2", "nano21", "nano-pro"}
 _GOOGLE_FLOW_MODEL_ALIASES = {
     "nano-banana-2": "nano2",
@@ -758,6 +784,19 @@ def cmd_generate(args: argparse.Namespace) -> int:
     idempotency_key = args.idempotency_key or f"cli-{int(time.time() * 1000)}-{os.urandom(3).hex()}"
     resolved_model = args.model or ("gpt-image-2.6-sunburst" if engine == "codex" else "nano2" if engine == "google-flow" else "midjourney-v8.2" if engine in ("apimart", "midjourney") else "gemini-nano-banana-2.1")
 
+    effective_raw = bool(getattr(args, "raw", False))
+    effective_hd = bool(getattr(args, "hd", False))
+    if engine in ("apimart", "midjourney"):
+        prompt, effective_raw, effective_hd = _normalize_mj_prompt_and_flags(
+            prompt,
+            resolved_model,
+            effective_raw,
+            effective_hd,
+        )
+        if not prompt:
+            print("[-] 错误: 剥离 Midjourney 内联标记后 --prompt 不能为空", file=sys.stderr)
+            return 1
+
     target_quality = getattr(args, "quality", "high") or "high"
     background = getattr(args, "background", "auto") or "auto"
 
@@ -789,6 +828,10 @@ def cmd_generate(args: argparse.Namespace) -> int:
         )
 
     ref_artifact_ids: list[str] = []
+    for preset_rid in getattr(args, "ref_artifact_ids", None) or []:
+        rid_clean = str(preset_rid).strip()
+        if rid_clean and rid_clean != source_artifact_id and rid_clean not in ref_artifact_ids:
+            ref_artifact_ids.append(rid_clean)
     if getattr(args, "ref_images", None):
         for ref_img_str in args.ref_images:
             r_path = Path(ref_img_str).resolve()
@@ -807,9 +850,16 @@ def cmd_generate(args: argparse.Namespace) -> int:
                 print(f"[-] 上传附加参考图失败: {e}", file=sys.stderr)
                 return 1
             rid = upload_res.get("artifact", {}).get("artifact_id", "") or upload_res.get("artifact_id", "")
-            if rid:
+            if rid and rid != source_artifact_id and rid not in ref_artifact_ids:
                 ref_artifact_ids.append(rid)
                 print(f"[+] 附加参考图已登记为受控 Artifact: {rid}")
+
+    if engine in ("apimart", "midjourney"):
+        if engine == "apimart" and not source_artifact_id and ref_artifact_ids:
+            source_artifact_id, ref_artifact_ids = ref_artifact_ids[0], ref_artifact_ids[1:]
+        total_mj_refs = int(bool(source_artifact_id)) + len(ref_artifact_ids)
+        if total_mj_refs > 4:
+            raise ImageClientError("Midjourney Edit 最多支持 4 张参考图（主图 + 附加参考图合计不超过 4 张）")
 
     mcp_mode = is_mcp_endpoint(base_url)
     if engine == "midjourney" and not mcp_mode:
@@ -843,15 +893,23 @@ def cmd_generate(args: argparse.Namespace) -> int:
                 ("speed", "speed"),
                 ("stylize", "stylize"),
                 ("chaos", "chaos"),
+                ("weird", "weird"),
                 ("seed", "seed"),
                 ("sref", "sref"),
+                ("sw", "sw"),
                 ("cref", "cref"),
                 ("cw", "cw"),
+                ("personalize", "personalize"),
+                ("negative_prompt", "negative_prompt"),
                 ("upscale_index", "upscale_index"),
             ):
                 val = getattr(args, attr, None)
                 if val is not None and val != "":
                     mcp_args[key] = val
+            if effective_raw:
+                mcp_args["raw"] = True
+            if effective_hd:
+                mcp_args["hd"] = True
         if engine == "midjourney" and getattr(args, "budget_limit", None) is not None:
             mcp_args["budget_limit"] = args.budget_limit
             mcp_args["budget_unit"] = "gpu_minutes"
@@ -911,6 +969,33 @@ def cmd_generate(args: argparse.Namespace) -> int:
                 payload["budget_limit"] = args.budget_limit
             if getattr(args, "upscale", None):
                 payload["upscale"] = args.upscale.lower()
+        if engine == "apimart":
+            for key in ("quality", "resolution", "background", "size"):
+                payload.pop(key, None)
+            payload["budget_limit"] = getattr(args, "budget_limit", None) or "1.00"
+            if getattr(args, "upscale", None):
+                payload["upscale"] = args.upscale.lower()
+            for attr, key in (
+                ("speed", "speed"),
+                ("stylize", "stylize"),
+                ("chaos", "chaos"),
+                ("weird", "weird"),
+                ("seed", "seed"),
+                ("sref", "sref"),
+                ("sw", "sw"),
+                ("cref", "cref"),
+                ("cw", "cw"),
+                ("personalize", "personalize"),
+                ("negative_prompt", "negative_prompt"),
+                ("upscale_index", "upscale_index"),
+            ):
+                val = getattr(args, attr, None)
+                if val is not None and val != "":
+                    payload[key] = val
+            if effective_raw:
+                payload["raw"] = True
+            if effective_hd:
+                payload["hd"] = True
         if source_artifact_id:
             payload["source_artifact_id"] = source_artifact_id
         if ref_artifact_ids:
@@ -1062,10 +1147,16 @@ def _build_batch_item_args(defaults: argparse.Namespace, item: dict[str, Any], i
         speed=item.get("speed", getattr(defaults, "speed", None)),
         stylize=item.get("stylize", getattr(defaults, "stylize", None)),
         chaos=item.get("chaos", getattr(defaults, "chaos", None)),
+        weird=item.get("weird", getattr(defaults, "weird", None)),
         seed=item.get("seed", getattr(defaults, "seed", None)),
         sref=item.get("sref", getattr(defaults, "sref", "")),
+        sw=item.get("sw", getattr(defaults, "sw", None)),
         cref=item.get("cref", getattr(defaults, "cref", "")),
         cw=item.get("cw", getattr(defaults, "cw", None)),
+        personalize=item.get("personalize", getattr(defaults, "personalize", "")),
+        negative_prompt=item.get("negative_prompt", getattr(defaults, "negative_prompt", "")),
+        raw=bool(item.get("raw", getattr(defaults, "raw", False))),
+        hd=bool(item.get("hd", getattr(defaults, "hd", False))),
         upscale_index=item.get("upscale_index", getattr(defaults, "upscale_index", None)),
         quality=item.get("quality", getattr(defaults, "quality", None)),
         background=item.get("background", getattr(defaults, "background", "auto")),
@@ -1077,6 +1168,12 @@ def _build_batch_item_args(defaults: argparse.Namespace, item: dict[str, Any], i
         timeout=float(item.get("timeout", defaults.timeout)),
         image=item.get("image", getattr(defaults, "image", "")),
         source_artifact_id=item.get("source_artifact_id", getattr(defaults, "source_artifact_id", "")),
+        ref_artifact_ids=list(
+            item.get(
+                "ref_artifact_ids",
+                item.get("reference_artifact_ids", getattr(defaults, "ref_artifact_ids", []) or []),
+            )
+        ),
         ref_images=list(item.get("ref_images", getattr(defaults, "ref_images", []) or [])),
         output=out_path,
         rate_rating=item.get("rate_rating", getattr(defaults, "rate_rating", None)),
@@ -1283,16 +1380,22 @@ def main() -> int:
     sub_gen.add_argument("--speed", choices=["fast", "relax", "turbo"], default=None, help="APIMart Midjourney 速度档位 (fast | relax | turbo)")
     sub_gen.add_argument("--stylize", type=int, default=None, help="APIMart Midjourney --stylize [0, 1000]")
     sub_gen.add_argument("--chaos", type=int, default=None, help="APIMart Midjourney --chaos [0, 100]")
+    sub_gen.add_argument("--weird", type=int, default=None, help="APIMart Midjourney --weird [0, 3000]")
     sub_gen.add_argument("--seed", type=int, default=None, help="随机种子 (APIMart Midjourney / 本地引擎)")
-    sub_gen.add_argument("--sref", default="", help="APIMart Midjourney --sref 风格参考 HTTPS 图片地址")
+    sub_gen.add_argument("--sref", default="", help="APIMart Midjourney --sref 风格参考（HTTPS URL、数字风格码或 random，可空格分隔多个）")
+    sub_gen.add_argument("--sw", type=int, default=None, help="APIMart Midjourney --sw 风格权重 [0, 1000]")
     sub_gen.add_argument("--cref", default="", help="APIMart Midjourney --cref 角色参考 HTTPS 图片地址")
     sub_gen.add_argument("--cw", type=int, default=None, help="APIMart Midjourney --cw 角色权重 [0, 100]")
+    sub_gen.add_argument("--personalize", default="", help="APIMart Midjourney --p 个性化/Moodboard 代码")
+    sub_gen.add_argument("--negative-prompt", dest="negative_prompt", default="", help="APIMart Midjourney / 本地引擎负面提示词")
+    sub_gen.add_argument("--raw", action="store_true", help="开启 Midjourney v8.2 Raw 模式 (raw=True，抑制默认过度美化)")
+    sub_gen.add_argument("--hd", action="store_true", help="开启 Midjourney v8.2 HD 原生高分输出 (hd=True，如 16:9 返回 2944x1648)")
     sub_gen.add_argument("--upscale-index", type=int, choices=[1, 2, 3, 4], default=None, help="APIMart Midjourney 放大象限 1–4 (默认 1)")
     sub_gen.add_argument("--quality", choices=["auto", "low", "medium", "high", "xhigh", "max", "hd", "standard"], default=None, help="图像质量 (默认 high)")
     sub_gen.add_argument("--background", choices=["auto", "transparent", "opaque"], default="auto", help="背景模式 (transparent 生成纯透明通道 PNG)")
     sub_gen.add_argument("--project-id", required=True, help="当前 Studio Project 的小写 UUIDv7 标识")
     sub_gen.add_argument("--idempotency-key", default="", help="客户端幂等业务键")
-    sub_gen.add_argument("--budget-limit", default=None, help="Google Flow 使用可选的非负整数积分上限。Codex、Gemini、Grok 的 USD 上限默认 1.00")
+    sub_gen.add_argument("--budget-limit", default=None, help="Google Flow 使用可选的非负整数积分上限。Codex、Gemini、Grok、APIMart 的 USD 上限默认 1.00")
     sub_gen.add_argument("--channel-account-id", default="", help="可选渠道账号 ID")
     sub_gen.add_argument("--session-id", default="", help="可选 ChatGPT 会话 ID（同会话自动续接上下文并锁号）")
     sub_gen.add_argument("--continue-from-task-id", default="", help="可选前序 task_id（自动续接其 ChatGPT 会话与上下文）")
@@ -1302,6 +1405,7 @@ def main() -> int:
     sub_gen.add_argument("--timeout", type=float, default=600.0, help="轮询超时时间 (秒，默认 600)")
     sub_gen.add_argument("--image", "--reference", dest="image", default="", help="主参考底图本地路径")
     sub_gen.add_argument("--source-artifact-id", dest="source_artifact_id", default="", help="已导入的主参考图原生 Artifact ID")
+    sub_gen.add_argument("--ref-artifact-id", dest="ref_artifact_ids", action="append", default=[], help="已导入的附加参考图原生 Artifact ID（可多次指定，MJ Edit 合计最多 4 张）")
     sub_gen.add_argument("--ref-image", "--ref", dest="ref_images", action="append", default=[], help="附加参考图路径（可多次指定）")
     sub_gen.add_argument("-o", "--output", default="", help="下载并保存产物的目标路径")
     sub_gen.add_argument("--rate-rating", choices=["general", "nsfw"], default=None, help="生成完成后自动调用 image.rate_content 提交分级 (K09)")
@@ -1318,12 +1422,27 @@ def main() -> int:
     sub_batch.add_argument("--aspect-ratio", choices=["16:9", "9:16", "1:1", "4:3", "3:4", "3:2", "2:3"], default="16:9")
     sub_batch.add_argument("--resolution", choices=["1k", "2k", "4k"], default=None)
     sub_batch.add_argument("--upscale", choices=["2k", "4k"], default=None)
+    sub_batch.add_argument("--speed", choices=["fast", "relax", "turbo"], default=None)
+    sub_batch.add_argument("--stylize", type=int, default=None)
+    sub_batch.add_argument("--chaos", type=int, default=None)
+    sub_batch.add_argument("--weird", type=int, default=None)
+    sub_batch.add_argument("--seed", type=int, default=None)
+    sub_batch.add_argument("--sref", default="")
+    sub_batch.add_argument("--sw", type=int, default=None)
+    sub_batch.add_argument("--cref", default="")
+    sub_batch.add_argument("--cw", type=int, default=None)
+    sub_batch.add_argument("--personalize", default="")
+    sub_batch.add_argument("--negative-prompt", dest="negative_prompt", default="")
+    sub_batch.add_argument("--raw", action="store_true")
+    sub_batch.add_argument("--hd", action="store_true")
+    sub_batch.add_argument("--upscale-index", type=int, choices=[1, 2, 3, 4], default=None)
     sub_batch.add_argument("--quality", choices=["auto", "low", "medium", "high", "xhigh", "max", "hd", "standard"], default=None)
     sub_batch.add_argument("--background", choices=["auto", "transparent", "opaque"], default="auto")
     sub_batch.add_argument("--budget-limit", default=None)
     sub_batch.add_argument("--channel-account-id", default="")
     sub_batch.add_argument("--image", "--reference", dest="image", default="")
     sub_batch.add_argument("--source-artifact-id", dest="source_artifact_id", default="")
+    sub_batch.add_argument("--ref-artifact-id", dest="ref_artifact_ids", action="append", default=[])
     sub_batch.add_argument("--ref-image", "--ref", dest="ref_images", action="append", default=[])
     sub_batch.add_argument("--output-dir", default="", help="未单独指定 output 时的默认输出目录")
     sub_batch.add_argument("--concurrency", type=int, default=4, help="并发任务数 (默认 4)")
