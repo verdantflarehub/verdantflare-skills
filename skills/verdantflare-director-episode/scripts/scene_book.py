@@ -20,6 +20,43 @@ def label(value, key):
     return text
 
 
+def review_readings(shot, goals, assets, space, figure, rows):
+    """Bind a director's required beats to inspected images for this setup."""
+    reviews = shot.get("reading_reviews", {})
+    if not isinstance(goals, dict) or not isinstance(reviews, dict):
+        raise ValueError("逐拍可读性要求与核验须按事件登记")
+    issues = []
+    accepted = {}
+    if set(reviews) - set(goals):
+        issues.append("可读性核验含本镜未受派的事件")
+    for event, question in goals.items():
+        try:
+            if event not in shot["events"] or not isinstance(question, str) or not question.strip():
+                raise ValueError("须对应本镜的剧情事件与可见事实")
+            rows.append(f"观众应读到 · {event} · {question}")
+            item = reviews.get(event)
+            if not isinstance(item, dict):
+                raise ValueError("缺该事件的实际画格核验")
+            if item.get("question") != question:
+                raise ValueError("叙事目标已改变，须复核")
+            seen = label(item, "observation")
+            rows.append(f"画格观察 · {seen}")
+            if item.get("board_sha256") != assets[shot["board"]]["sha256"] or (
+                    item.get("camera_frame_sha256") != assets[shot["camera_frame"]]["sha256"]):
+                raise ValueError("分镜或机位预览已换版，须复核")
+            key = label(item, "evidence")
+            if item.get("evidence_sha256") != assets[key]["sha256"]:
+                raise ValueError("核验画格已换版")
+            rows.append(figure(key, "coverage", camera_id=shot["camera_id"], space_sha256=space["sha256"]))
+            if item.get("outcome") != "readable":
+                raise ValueError(f"本项待补 · {seen}")
+            accepted[event] = {"question": question, "observation": seen,
+                               "evidence": key, "sha256": assets[key]["sha256"]}
+        except (KeyError, ValueError, TypeError) as error:
+            issues.append(f"{event} · {error}")
+    return accepted, issues
+
+
 def make_cast_sheet(actor, assets, media):
     from PIL import Image
 
@@ -62,7 +99,7 @@ def verify_audio(data, path):
         raise ValueError(f"{path}: no decodable audio or damaged audio stream")
 
 
-def scene_book(plan, root):
+def scene_book(plan, root, *, check_readings=False):
     bind_references = plan.get("bind_references", False)
     if type(bind_references) is not bool:
         raise ValueError("bind_references must be boolean")
@@ -282,6 +319,14 @@ def scene_book(plan, root):
         covered = set()
         participants = set()
         events = scene["events"]
+        if (check_readings or bind_references) and "reading_goals" not in scene:
+            raise ValueError(f"{scene['id']}: 缺执行导演的逐镜可读性判定")
+        reading_goals = scene.get("reading_goals", {})
+        if not isinstance(reading_goals, dict) or set(reading_goals) - {s["id"] for s in scene["shots"]}:
+            raise ValueError(f"{scene['id']}: 可读性要求的镜号无效")
+        revision_holds = scene.get("revision_holds", {})
+        if not isinstance(revision_holds, dict) or set(revision_holds) - {shot["id"] for shot in scene["shots"]}:
+            raise ValueError(f"{scene['id']}: 返修清单须引用本场镜号")
         for shot in scene["shots"]:
             number = label(shot, "id")
             onscreen = shot["cast"]
@@ -305,6 +350,20 @@ def scene_book(plan, root):
             covered.update(shot["events"])
             rows.append(f"**{number}**　{label(shot, 'purpose')}")
             issues = list(scene_issues)
+            if number in revision_holds:
+                hold = revision_holds[number]
+                try:
+                    if not isinstance(hold, dict):
+                        raise ValueError("返修项须包含原委托、责任岗、审核依据和恢复条件")
+                    task, owner, reason, resume = (label(hold, key) for key in ("task", "owner", "reason", "resume"))
+                    path = attachment(hold["review"])
+                    detail = f"{task} · {owner} · {reason} · 恢复条件：{resume}"
+                    issues.append(f"{number} 待原委托复核 · {detail}")
+                    rows.append(f"返修依据 · [{number}]({quote(path.as_posix())}) · {detail}")
+                except (KeyError, TypeError, ValueError, OSError) as error:
+                    issues.append(f"{number} 返修依据待补 · {error}")
+                if not bind_references:
+                    rows.extend(issues)
             try:
                 rows.append(figure(shot["board"], "frame"))
             except (ValueError, KeyError, OSError) as error:
@@ -316,6 +375,11 @@ def scene_book(plan, root):
                      "镜位／景别／运动　" + label(shot, "camera"),
                      "表演、对白与反应　" + label(shot, "performance"),
                      "听点与剪点　" + label(shot, "edit")]
+            readings, reading_issues = review_readings(
+                shot, reading_goals.get(number, {}), assets, space, figure, rows)
+            issues.extend(reading_issues)
+            if reading_issues and not bind_references:
+                rows.extend(reading_issues)
             light_notes = "场次光线与材质　" + label(scene, "lighting")
             if "lighting" in shot:
                 try:
@@ -419,7 +483,7 @@ def scene_book(plan, root):
                 for name, actor in actors.items():
                     if "face" not in actor or "look" not in actor:
                         continue
-                    if "views" in actor and sheet_modes:
+                    if "views" in actor:
                         angles = tuple(assets[actor["views"][a]]["sha256"] for a in ("front", "side", "back"))
                         if angles in seen_view_sets:
                             issues.append(f"{number} {seen_view_sets[angles]} 与 {name} 的三视图相同")
@@ -513,6 +577,8 @@ def scene_book(plan, root):
                         shot_input["video_capability"] = dict(shot["video_capability"])
                     if "opening_lighting" in shot:
                         shot_input["opening_lighting"] = light
+                    if readings:
+                        shot_input["reading_reviews"] = readings
                     shot_inputs[number] = shot_input
                 rows.append("本镜实物　" + ("、".join(assets.get(key, {}).get("label", key) for key in prop_ids) or "无"))
             for event in shot["events"]:
@@ -536,9 +602,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("plan", type=Path)
     parser.add_argument("bundle", type=Path, help="new offline ZIP")
+    parser.add_argument("--check-readings", action="store_true", help="require an explicit scene readability assessment")
     args = parser.parse_args()
     try:
-        text, images = scene_book(json.loads(args.plan.read_text(encoding="utf-8")), args.plan.parent)
+        text, images = scene_book(json.loads(args.plan.read_text(encoding="utf-8")), args.plan.parent, check_readings=args.check_readings)
         with tempfile.NamedTemporaryFile(dir=args.bundle.parent) as draft:
             with zipfile.ZipFile(draft, "w", compression=zipfile.ZIP_DEFLATED) as archive:
                 archive.writestr("project.review.md", text.encode())

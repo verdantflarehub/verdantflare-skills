@@ -55,7 +55,7 @@ class EpisodeDispatchTests(unittest.TestCase):
                           "lighting_preview": image("light" + camera, "lighting", **camera_binding)})
         self.scene = {"id": "S", "title": "test", "entry": "in", "exit": "out", "dramatic_change": "warn",
                       "lighting": "window", "sound": "voice", "events": {"e": "heard"}, "cast": [actor],
-                      "props": [], "floorplan": image("floor", "space"), "light_plot": image("plot", "lighting"),
+                      "reading_goals": {}, "props": [], "floorplan": image("floor", "space"), "light_plot": image("plot", "lighting"),
                       "camera_plot": image("cameras", "cameras", **space_binding),
                       "elevation": image("sideplot", "elevation", **space_binding), "space_source": space,
                       "shots": shots}
@@ -69,6 +69,57 @@ class EpisodeDispatchTests(unittest.TestCase):
         for shot in index["shots"].values():
             self.assertEqual(shot["direction"]["dramatic_change"], self.scene["dramatic_change"])
         return index
+
+    def test_revision_hold_scopes_dispatch_and_can_resume_original_shot(self):
+        note = self.root / "review.md"
+        note.write_text("C1 退修：听到喊声后应立即抬眼")
+        hold = {"task": "original-task", "owner": "acting", "reason": "late reaction",
+                "resume": "verify cut against shout",
+                "review": {"path": note.name, "sha256": hashlib.sha256(note.read_bytes()).hexdigest()}}
+        baseline = self.compile()["shots"]
+        self.scene["revision_holds"] = {"C1": hold}
+        held = self.compile()
+        self.assertEqual(held["shots"], {"C2": baseline["C2"]})
+        self.assertIn("original-task", str(held["blocked_shots"]["C1"]))
+        note.write_text("new revision")
+        self.assertIn("changed reference bytes", str(self.compile()["blocked_shots"]["C1"]))
+        self.scene["revision_holds"] = {"typo": hold}
+        with self.assertRaisesRegex(ValueError, "本场镜号"):
+            self.compile()
+        self.scene["revision_holds"].clear()
+        self.assertEqual(self.compile()["shots"], baseline)
+
+    def test_reviewed_beat_controls_only_the_assigned_shot(self):
+        del self.scene["reading_goals"]
+        with self.assertRaisesRegex(ValueError, "缺执行导演"):
+            episode.scene_book(self.plan, self.root)
+        question = "Can we see the receiving palm before release?"
+        self.scene["reading_goals"] = {"C1": {"e": question}}
+        self.assertIn("C1", self.compile()["blocked_shots"])
+        image = dict(self.plan["assets"]["C1"], role="coverage")
+        self.plan["assets"]["contact"] = image
+        shot = self.scene["shots"][0]
+        review = {"question": question, "evidence": "contact", "evidence_sha256": image["sha256"],
+                  "board_sha256": self.plan["assets"]["boardC1"]["sha256"],
+                  "camera_frame_sha256": image["sha256"], "observation": "Thumb meets the book edge",
+                  "outcome": "unreadable"}
+        shot["reading_reviews"] = {"e": review}
+        self.assertIn("C1", self.compile()["blocked_shots"])
+        review["outcome"] = "readable"
+        index = self.compile()
+        self.assertEqual(index["shots"]["C1"]["reading_reviews"]["e"]["sha256"], image["sha256"])
+        for key in ("board_sha256", "camera_frame_sha256", "evidence_sha256", "question"):
+            with self.subTest(key=key):
+                old = review[key]
+                review[key] = "stale"
+                index = self.compile()
+                self.assertNotIn("C1", index["shots"])
+                self.assertIn("C2", index["shots"])
+                review[key] = old
+        image["camera_id"] = "C2"
+        self.assertIn("C1", self.compile()["blocked_shots"])
+        self.scene["reading_goals"] = {}
+        self.assertIn("C1", self.compile()["blocked_shots"])
 
     def test_sound_handoff_inherits_room_and_retains_per_shot_issues(self):
         with wave.open(str(self.root / "room.wav"), "wb") as sound:
@@ -179,6 +230,12 @@ class EpisodeDispatchTests(unittest.TestCase):
         self.assertIn("C1 A 与 B 的三视图合图相同", str(index["blocked_shots"]["C1"]))
         board = index["shots"]["C2"]["actors"]["A"]["board"]
         self.assertEqual(index["shots"]["C2"]["references"][board]["character_id"], "A")
+
+        for actor in self.scene["cast"]:
+            actor["pack_views"] = False
+        separate = self.compile()
+        self.assertEqual(set(separate["shots"]), {"C2"})
+        self.assertIn("A 与 B 的三视图相同", str(separate["blocked_shots"]["C1"]))
 
     def test_each_shot_carries_its_own_light(self):
         index = self.compile()
