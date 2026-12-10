@@ -1,0 +1,92 @@
+{
+  "schema_version": 1,
+  "style_id": "qingwu-liuguang",
+  "display_name": "青雾流光",
+  "recipe_version": "0.1.0",
+  "status": "有实测",
+  "summary": "青蓝雾气里的柔光与微暖，让衣料透光，让人物留在故事里。",
+  "tags": [
+    "冷青蓝",
+    "柔和侧逆光",
+    "月白丝料",
+    "分层薄雾"
+  ],
+  "visual_traits": [
+    "深青绿暗部与冷青环境光",
+    "衣缘的珍珠白侧逆光",
+    "后景分层薄雾、浅景深和少量暖粉散景"
+  ],
+  "applicability": "已有森林人物单帧实测。其他角色和场景需按输入验证。",
+  "preserve": [
+    "指定人物身份与妆造",
+    "姿势、视线和双手接触",
+    "服装结构、道具、空间与构图"
+  ],
+  "adjust": [
+    "环境光色",
+    "轮廓光和织物透光",
+    "雾层和散景"
+  ],
+  "avoid": [
+    "全局压黑",
+    "整图模糊",
+    "手部与道具变形"
+  ],
+  "prompt_template": "Preserve {subject}, {costume}, {pose_and_contacts}, {props_and_framing} from the supplied base. Use restrained cyan-blue atmospheric haze, deep cool shadows, delicate pearlescent side-back rim light and subtle warm pink bokeh. Preserve facial detail and the original material structure.",
+  "execution": {
+    "tool": "image.edit",
+    "engine": "apimart",
+    "model": "midjourney-v8.2",
+    "raw": true,
+    "hd": true,
+    "sw": 100,
+    "sref": "https://cdn.midjourney.com/1728bd23-625a-44ce-b7f5-aff352c91f6d/0_0.png"
+  },
+  "references": {
+    "job_url": "https://www.midjourney.com/jobs/1728bd23-625a-44ce-b7f5-aff352c91f6d?index=0",
+    "index": 0,
+    "image": {
+      "key": "managed/references/mj-1728/source--6292a8d28cfdbfb2747c3d15d1c447180decbbce8e62baca40beadf1a3bdc8c5.png",
+      "sha256": "6292a8d28cfdbfb2747c3d15d1c447180decbbce8e62baca40beadf1a3bdc8c5"
+    },
+    "original_prompt": {
+      "key": "managed/references/mj-1728/prompt--96bb145d37e444d5ba330eb63988ea368bae58a3b1cf5d13afe9d97e5700dfd0.txt",
+      "sha256": "96bb145d37e444d5ba330eb63988ea368bae58a3b1cf5d13afe9d97e5700dfd0"
+    }
+  },
+  "evidence": [
+    {
+      "title": "雾林余音",
+      "shot": "02 / 寻琴",
+      "base": {
+        "key": "output/video/shuning-misty-forest/frames/candidate-01/02-finding.png",
+        "sha256": "4f55ba66cd140f4fe633d438ffc91f1b92ee2c95acf3ee28041f7478c700084e"
+      },
+      "result": {
+        "key": "output/video/shuning-misty-forest/frames/mj-texture-r01/02-finding.png",
+        "sha256": "7262fa62095bb530d61b9eb5a3ba046037e2a08149308b72333c83bccd3c28c0"
+      },
+      "task_id": "imgtask-e52eb8515ddc441f",
+      "receipt": {
+        "key": "output/video/shuning-misty-forest/frames/mj-texture-r01/result.json",
+        "sha256": "21528056192e4e2899e5a3b55feeeee6a074bdffd86cb8134da71408c7280c89"
+      },
+      "submitted_prompt": {
+        "key": "output/video/shuning-misty-forest/frames/mj-texture-r01/prompt.txt",
+        "sha256": "6175b4f22c22138c3f34c08029ec9fa487c3075ccc31c6deaa43ada234eae5a7"
+      },
+      "feedback": "确实更好点了",
+      "selection": "未定稿",
+      "dimensions": [
+        2944,
+        1648
+      ]
+    }
+  ],
+  "limitations": [
+    "单帧单样本",
+    "对比偏硬，五官和衣褶有重绘",
+    "六镜连续性待验证"
+  ],
+  "research_ref": "docs/design/skills/details/K13-reverse-prompt.shuning-story-workflow.md"
+}

@@ -1,0 +1,27 @@
+---
+name: verdantflare-mj-style
+description: 将 MJ 来源图、原始提示词和已有编辑实验沉淀为具名、版本化的 Style 配方。用户要求从参考提炼可重复使用的风格，或以青雾流光处理指定角色底图时使用。
+---
+
+# MJ 风格化
+
+## 1. 范围与边界
+
+把用户提供的素材和已有实验归入同一份 Style 档案。配方供技能读取，研究记录保留判断依据。
+
+## 2. 能力清单与按任务读取
+
+| 原子能力 | 入口文档                                                                        |
+| -------- | ------------------------------------------------------------------------------- |
+| 沉淀风格 | [01.distill.entrypoint.md](references/01.distill.entrypoint.md)                 |
+| 青雾流光 | [02.qingwu-liuguang.entrypoint.md](references/02.qingwu-liuguang.entrypoint.md) |
+
+版本及证据处理见[公共规则](references/00.common.rules.md)。
+
+## 3. 工具与命令
+
+读取项目资产目录并使用[配方校验脚本](scripts/check_recipe.py)核对版本、原始素材与回执。以下命令从技能目录运行，ASSET_ROOT 替换为项目资产根目录。
+
+```text
+python scripts/check_recipe.py resources/styles/qingwu-liuguang/style.json --assets ASSET_ROOT --version 0.1.0
+```
