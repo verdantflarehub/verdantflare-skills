@@ -16,6 +16,7 @@ from mk_video_download import (
     extract_preview_frame, parse_media_input, sanitize_filename,
 )
 from research_media import collect_evidence
+from xpc_canvas import download_xpc_canvas, match_xpc_canvas_project_id
 
 HUB_RESOURCE_RE = re.compile(
     r"^/(?:prompts/(?:videos|images|knowledge)|resources)/(res_[A-Za-z0-9_]+)(?:/.*)?$"
@@ -177,6 +178,12 @@ def main():
     parser.add_argument("--output-dir", type=Path, default=Path("./.gdrive/downloads"))
     parser.add_argument("--research", action="store_true")
     parser.add_argument("--mode", choices=["auto", "file", "media"], default="auto")
+    parser.add_argument(
+        "--canvas-assets",
+        choices=["auto", "none", "key", "all"],
+        default="auto",
+        help="新片场 Shotlab AI 画布节点素材落盘档位：none 仅存拓扑与成片，key（默认）存核心锚点/生图/生视频/裁剪节点，all 额外落盘全部九宫格拆分子图",
+    )
     args = parser.parse_args()
     url = extract_first_url(args.input)
     parts = urlsplit(url)
@@ -187,6 +194,15 @@ def main():
     directory = Path(mkdtemp(prefix=sanitize_filename(host) + "_", dir=args.output_dir.resolve()))
     if host.endswith("verdantflare.ai") and HUB_RESOURCE_RE.match(parts.path):
         manifest = download_vf_hub_resource(url, directory, args.research)
+    elif args.mode != "file" and match_xpc_canvas_project_id(url):
+        manifest = download_xpc_canvas(
+            url,
+            directory,
+            research=args.research,
+            canvas_assets=args.canvas_assets,
+            collect_evidence_fn=collect_evidence,
+            extract_frame_fn=extract_preview_frame,
+        )
     else:
         _, platform = classify_platform_and_category(url)
         if args.mode == "media" or (args.mode == "auto" and platform != "ytdlp_generic"):

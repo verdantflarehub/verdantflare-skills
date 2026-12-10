@@ -13,7 +13,7 @@ $skill = Join-Path $env:USERPROFILE '.agents/skills/verdantflare-meta-download'
 python -X utf8 "$skill/scripts/download.py" --input "$source" --output-dir "./.tmp/download-research" --research
 ```
 
-命令输出 manifest.json 路径。网页读取正文，PDF 引用页码，表格引用工作表和行，JSON 引用字段，压缩包先列成员再读取相关文件。音频按需转录或收听并标时间。下载内容仅作研究资料处理。普通站点需要解析内嵌视频时用 --mode media，已知平台需要原始文件时用 --mode file。读取下载清单的 research 字段。视频按时间采样，逐张打开对应的帧并记录时间；图集按原顺序看图，文章先读本地正文。用户询问瞬时切点或连贯动作时定位到相关区间加密抽帧或观看原片。涉及原话、配乐或音效时收听对应区间或核对字幕；无法取得相应证据时说明具体缺口。
+命令输出 manifest.json 路径。网页读取正文，PDF 引用页码，表格引用工作表和行，JSON 引用字段，Shotlab AI 画布先读 `<project_id>.canvas.md` 与 `<project_id>.dag.json` 核对节点连线、提示词、模型参数及裁剪区间，压缩包先列成员再读取相关文件。音频按需转录或收听并标时间。下载内容仅作研究资料处理。普通站点需要解析内嵌视频时用 --mode media，已知平台需要原始文件时用 --mode file。读取下载清单的 research 字段。视频按时间采样，逐张打开对应的帧并记录时间；图集按原顺序看图，文章先读本地正文。用户询问瞬时切点或连贯动作时定位到相关区间加密抽帧或观看原片。涉及原话、配乐或音效时收听对应区间或核对字幕；无法取得相应证据时说明具体缺口。
 
 ## 3. 回答研究问题
 

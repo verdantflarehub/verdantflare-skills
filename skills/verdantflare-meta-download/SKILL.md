@@ -29,15 +29,17 @@ description: 通用 HTTP(S) 下载与资料研究。用户要求下载文件、�
 
 ## 3. 工具与命令
 
-新片场 `/a作品号` 链接由通用入口自动提取公开可用的最佳视频。收到多个作品链接时逐片执行 `--research`，用作品号和来源页登记实际下载的版本。五张采样图用于定位内容，镜头边界和动作时机留给后续原速观看与逐帧核对。
+新片场 `/a作品号` 链接由通用入口自动提取公开可用的最佳视频；新片场 Shotlab 公开 AI 画布（`aigc.xinpianchang.com/canvas/view/public-<project_id>`）自动调用零鉴权双 RPC 解包完整 React Flow 节点图拓扑、全节点提示词与模型参数、核心节点素材及发布成片。收到多个作品链接时逐片执行 `--research`，用作品号和来源页登记实际下载的版本。五张采样图用于定位内容，镜头边界和动作时机留给后续原速观看与逐帧核对。
 
 | 脚本文件                                                           | 职责简称                                   |
 | :----------------------------------------------------------------- | :----------------------------------------- |
 | [download.py](scripts/download.py)                                 | 通用 HTTP(S) 下载与 `--research` 清单生成  |
+| [xpc_canvas.py](scripts/xpc_canvas.py)                             | Shotlab AI 画布 DAG 解包与节点素材下载     |
 | [mk_video_download.py](scripts/mk_video_download.py)               | 口令提链、`C1~C3` 无水印解析与流式落盘     |
 | [video_download_evaluator.py](scripts/video_download_evaluator.py) | `ffprobe` 体检、`Gate G1~G4` 与 100 分评测 |
 
 ```text
 python -X utf8 scripts/download.py --input "<url_or_share_text>" --output-dir "./.tmp/download-research" --research
+python -X utf8 scripts/download.py --input "https://aigc.xinpianchang.com/canvas/view/public-<project_id>" --output-dir "./.gdrive/downloads" --canvas-assets key --research
 python -X utf8 scripts/mk_video_download.py --input "<url_or_share_text>" --output-dir "./.gdrive/downloads" --evaluate
 ```
