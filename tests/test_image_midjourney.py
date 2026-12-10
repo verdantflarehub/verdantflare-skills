@@ -227,6 +227,34 @@ class MidjourneyClientTests(unittest.TestCase):
             with self.assertRaises(image_client.ImageClientError):
                 image_client.main()
 
+        # Edit without --model defaults to midjourney-v8.2; explicit --model midjourney-v9 on Edit is rejected
+        argv_auto_edit = [
+            "image_client", "generate",
+            "--project-id", self.PROJECT_ID,
+            "--engine", "apimart",
+            "--source-artifact-id", "art-clean-base",
+            "--prompt", "add warm sunset rim light",
+        ]
+        with patch.object(sys, "argv", argv_auto_edit), \
+                patch.object(image_client, "load_config", return_value=("https://studio.invalid/mcp", "fixture")), \
+                patch.object(image_client, "call_mcp_tool", return_value={"task_id": "tedit", "status": "queued"}) as call_edit:
+            self.assertEqual(image_client.main(), 0)
+        edit_tool, edit_args = call_edit.call_args.args[2:4]
+        self.assertEqual(edit_tool, "image.edit")
+        self.assertEqual(edit_args["model"], "midjourney-v8.2")
+
+        argv_bad_v9_edit = [
+            "image_client", "generate",
+            "--project-id", self.PROJECT_ID,
+            "--model", "midjourney-v9",
+            "--source-artifact-id", "art-clean-base",
+            "--prompt", "v9 has no native edit model",
+        ]
+        with patch.object(sys, "argv", argv_bad_v9_edit), \
+                patch.object(image_client, "load_config", return_value=("https://studio.invalid/mcp", "fixture")):
+            with self.assertRaises(image_client.ImageClientError):
+                image_client.main()
+
 
 if __name__ == "__main__":
     unittest.main()

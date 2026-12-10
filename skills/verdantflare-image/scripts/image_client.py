@@ -790,7 +790,17 @@ def cmd_generate(args: argparse.Namespace) -> int:
         args.resolution = args.resolution or "2k"
     project_id = validate_project_id(args.project_id)
     idempotency_key = args.idempotency_key or f"cli-{int(time.time() * 1000)}-{os.urandom(3).hex()}"
-    resolved_model = args.model or ("gpt-image-2.6-sunburst" if engine == "codex" else "nano2" if engine == "google-flow" else "midjourney-v9" if engine in ("apimart", "midjourney") else "gemini-nano-banana-2.1")
+    has_mj_edit_refs = bool(
+        getattr(args, "image", None)
+        or getattr(args, "source_artifact_id", None)
+        or (engine == "apimart" and (getattr(args, "ref_images", None) or getattr(args, "ref_artifact_ids", None)))
+    )
+    mj_default_model = "midjourney-v8.2" if has_mj_edit_refs else "midjourney-v9"
+    resolved_model = args.model or ("gpt-image-2.6-sunburst" if engine == "codex" else "nano2" if engine == "google-flow" else mj_default_model if engine in ("apimart", "midjourney") else "gemini-nano-banana-2.1")
+    if engine in ("apimart", "midjourney") and has_mj_edit_refs and resolved_model == "midjourney-v9":
+        raise ImageClientError(
+            "Midjourney V9 首发暂不支持原生 V9 Edit 模型（官方对 V9 图编辑底层回退 V8.2 Edit Model）；图生图/多图 Edit 请指定 --model midjourney-v8.2（或省略 --model 自动走 midjourney-v8.2）"
+        )
 
     effective_raw = bool(getattr(args, "raw", False))
     effective_hd = bool(getattr(args, "hd", False))
