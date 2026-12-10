@@ -4,15 +4,15 @@
 
 ## 1. 逻辑模型与渠道映射
 
-| 逻辑模型 / 引擎          | 内部渠道与详细附录                                                  |
-| :----------------------- | :------------------------------------------------------------------ |
-| GPT Image 2.6            | `codex`（默认），见[公共契约](00.common.rules.md)                   |
-| Nano Banana 2            | `google-flow`（默认，支持 `2k`/`4k` 超分）                          |
-| Nano Banana 3            | `gemini`（`gemini-nano-banana-3`，含 `svg_layering` 分层 SVG）      |
-| Google AI Studio         | `gemini`（仅显式指定），见[google.md](google.md)                    |
-| Grok                     | `grok`（1K/2K 文生图与单图编辑），见[grok.md](grok.md)              |
-| Midjourney v8.2 / Niji 8 | `apimart`（APIMart 渠道，`midjourney-v8.2` / `midjourney-niji-8`）  |
-| MOSS-Image               | `moss-image`（文字海报/坐标排版），见[moss-image.md](moss-image.md) |
+| 逻辑模型 / 引擎               | 内部渠道与详细附录                                                                   |
+| :---------------------------- | :----------------------------------------------------------------------------------- |
+| GPT Image 2.6                 | `codex`（默认），见[公共契约](00.common.rules.md)                                    |
+| Nano Banana 2                 | `google-flow`（默认，支持 `2k`/`4k` 超分）                                           |
+| Nano Banana 3                 | `gemini`（`gemini-nano-banana-3`，含 `svg_layering` 分层 SVG）                       |
+| Google AI Studio              | `gemini`（仅显式指定），见[google.md](google.md)                                     |
+| Grok                          | `grok`（1K/2K 文生图与单图编辑），见[grok.md](grok.md)                               |
+| Midjourney v9 / v8.2 / Niji 8 | `apimart`（APIMart 渠道，`midjourney-v9` / `midjourney-v8.2` / `midjourney-niji-8`） |
+| MOSS-Image                    | `moss-image`（文字海报/坐标排版），见[moss-image.md](moss-image.md)                  |
 
 ## 2. 各渠道参数边界与 GPU 租约
 
@@ -21,7 +21,7 @@
    - **Google Flow（`engine="google-flow"`）**：默认 `nano2`，可选 `nano21`、`nano-pro`；画幅 `1:1`、`16:9` 或 `9:16`，最多 3 张参考图；可选 `upscale="2k" | "4k"`（默认关闭，0 积分免费超分，`4k` 需 Ultra 账号，偶发失败降级保留 1K 原图并标 `upscale_status="fallback_original"`）；可通过 `--budget-limit` 指定整数积分上限。
    - **Google AI Studio（`engine="gemini"`）**：区分展示名与 `model_id`（默认 `gemini-nano-banana-3`，兼容 `gemini-nano-banana-2.1`），支持 1–6 张参考图（`<=24MB`），不支持遮罩重绘；`gemini-nano-banana-3` 另支持经 `/v1beta/interactions` 传入 `generation_config.image_config.task="svg_layering"` 一次输出 5 层可独立编辑的真实 SVG（`image/svg+xml`）与 PNG 预览，详见[google.md](google.md)。
    - **Grok（`engine="grok"`）**：模型取 `image.capabilities` 声明，`image.edit` 仅接受 1 张同项目 `source_artifact_id` 且继承画幅，不走 REST CLI，详见[grok.md](grok.md)。
-   - **APIMart（`engine="apimart"`）**：提供 `midjourney-v8.2`（默认）与 `midjourney-niji-8`，支持画幅 `1:1`、`16:9`、`9:16`、`4:3`、`3:4`、`3:2`、`2:3` 与 0–4 张参考图，不支持遮罩重绘（`inpaint`）；需传入正数十进制 `budget_limit`（USD 上限）。`image.edit`（需 `apimart >= v0.1.6`，走 `/v1/midjourney/generations/edits`）支持通过 `image_client.py` 传入 `--source-artifact-id` 与最多 3 个 `--ref-artifact-id`（合计 1–4 张已导入参考图），以及 `--raw --hd`、`--sref`（HTTPS URL、数字风格码或 `random`）、`--sw`、`--weird`、`--personalize`、`--negative-prompt`，一步直出调色、光影、风格与真实质感；**禁止对同一产物多跳串联 `Edit → Edit → Edit`**，不满意一律回到干净底图重新 1 步直出。
+   - **APIMart（`engine="apimart"`）**：提供 `midjourney-v9`（默认）、`midjourney-v8.2` 与 `midjourney-niji-8`，支持画幅 `1:1`、`16:9`、`9:16`、`4:3`、`3:4`、`3:2`、`2:3` 与 0–4 张参考图，不支持遮罩重绘（`inpaint`）；需传入正数十进制 `budget_limit`（USD 上限）。`image.edit`（走 `/v1/midjourney/generations/edits`）支持通过 `image_client.py` 传入 `--source-artifact-id` 与最多 3 个 `--ref-artifact-id`（合计 1–4 张已导入参考图），以及 `--raw --hd`、`--thinking`（仅 `midjourney-v9` 支持的深度推理自检模式）、`--sref`（HTTPS URL、数字风格码或 `random`）、`--sw`、`--weird`、`--personalize`、`--negative-prompt`，一步直出调色、光影、风格与真实质感；**禁止对同一产物多跳串联 `Edit → Edit → Edit`**，不满意一律回到干净底图重新 1 步直出。
    - **MOSS-Image（`engine="moss-image"`）**：传入显式 `width`/`height`（16 倍数、`[512, 2048]`、总像素 `<=2M`）、可选 `layout`（`meta/items`，`box_2d=[x1,y1,x2,y2]`，最多 32 项）、`steps`/`cfg_scale`/`seed` 与独立 `negative_prompt`，详见[moss-image.md](moss-image.md)。
 3. **GPU 排队与恢复**：自托管本地 GPU 引擎（`moss-image` 及 CUDA 版 `face-fusion`）由 Image MCP 自动向 Station GPU 调度器（`:5056`）申请显存租约并执行按需冷启动（`0 -> 1`）；云渠道与 CPU 模式 `face-fusion` 不占用本地 GPU 租约。返回 `queued`（`waiting_gpu_lease`）或 `ENGINE_NOT_READY` 属正常排队，继续轮询原 `task_id`，严禁重提或手动卸载其他 GPU 应用。
 
@@ -31,4 +31,4 @@
 - **角色一致性边界**：`moss-image` 参考图（1–3 张实验性 R2I）不保证人物身份一致，角色 IP 一致性出图不选 `moss-image`；实测 `gemini-nano-banana-3` 在中远景真人全身多图合成中存在明显锁脸崩坏（`<5/10`），严禁将其直接用于真人角色中远景定妆或全身合成交付，须改用 ROI 人脸贴回或 PhotoCraft 精修兜底（该模型主攻单图/多轮编辑、中英文排版海报、数据图表与 `svg_layering`）。用户明确指定时如实说明限制，不自动切换收费渠道。
 - **失败不静默切渠道**：上游返回 `image_safety`、`prohibited_content`、`no_image_returned` 或预算/配额错误时保留原 `reason_code` 并停止；`moss-image` 无人场景 `moss_mode="edit"` 另须核对 `execution.mode=edit`、`conditioning_mode=moss_edit_reference_latents` 与 `weight_sha256_checked`。
 
-Midjourney 会员渠道须显式指定 `engine=midjourney`；`midjourney-v8.2` / `midjourney-niji-8` 省略引擎仍走 APIMart。可选 `channel_account_id=default` 或 `acct_<8hex>`，指定后不换号；全部账号不可用时失败，不自动转单。预算为十进制字符串，单位 `gpu_minutes`，不能与 USD 相加。首验配置不匹配或能力未验证时保持关闭；目前编辑、遮罩与放大不得作为已启用能力使用。四候选以主图 `artifact_id` 和按序 `metadata.extra_artifact_ids` / `candidates` 收取，各图分别核验摘要与 K09；恢复沿原任务，只补收缺失候选，不重新生成。
+Midjourney 会员渠道须显式指定 `engine=midjourney`；`midjourney-v9` / `midjourney-v8.2` / `midjourney-niji-8` 省略引擎仍走 APIMart。可选 `channel_account_id=default` 或 `acct_<8hex>`，指定后不换号；全部账号不可用时失败，不自动转单。预算为十进制字符串，单位 `gpu_minutes`，不能与 USD 相加。首验配置不匹配或能力未验证时保持关闭；目前编辑、遮罩与放大不得作为已启用能力使用。四候选以主图 `artifact_id` 和按序 `metadata.extra_artifact_ids` / `candidates` 收取，各图分别核验摘要与 K09；恢复沿原任务，只补收缺失候选，不重新生成。

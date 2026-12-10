@@ -1,6 +1,6 @@
 ---
 name: verdantflare-image
-description: 用户选择 VF 图像制作时，通过 VerdantFlare Image MCP 执行文生图（T2I）、图生图/多参考编辑（I2I）与遮罩局部重绘（Inpaint），支持按场景指定逻辑模型（默认 GPT Image 2.6，可选 Nano Banana 2 / Grok / Midjourney v8.2 & Niji 8 / MOSS-Image），内部自动映射对应渠道并执行像素核验与 K09 内容分级。
+description: 用户选择 VF 图像制作时，通过 VerdantFlare Image MCP 执行文生图（T2I）、图生图/多参考编辑（I2I）与遮罩局部重绘（Inpaint），支持按场景指定逻辑模型（默认 GPT Image 2.6，可选 Nano Banana 2 / Nano Banana 3 / Grok / Midjourney v9 & v8.2 & Niji 8 / MOSS-Image），内部自动映射对应渠道并执行像素核验与 K09 内容分级。
 ---
 
 # VerdantFlare Image
@@ -19,7 +19,7 @@ description: 用户选择 VF 图像制作时，通过 VerdantFlare Image MCP 执
 
 人物五视图、半身照或 16:9 档案卡先读[人物设定技能](../verdantflare-crew-character/SKILL.md)；Project/World 接入遵循[共同接入规则](../_shared/project-world.md)，认证排查见[环境说明](../ENVIRONMENT.md)。
 
-Midjourney 会员渠道须显式指定 `engine=midjourney`；`midjourney-v8.2` / `midjourney-niji-8` 省略引擎仍走 APIMart。可选 `channel_account_id=default` 或 `acct_<8hex>`，指定后不换号；全部账号不可用时失败，不自动转单。预算为十进制字符串，单位 `gpu_minutes`，不能与 USD 相加。首验配置不匹配或能力未验证时保持关闭；目前编辑、遮罩与放大不得作为已启用能力使用。四候选以主图 `artifact_id` 和按序 `metadata.extra_artifact_ids` / `candidates` 收取，各图分别核验摘要与 K09；恢复沿原任务，只补收缺失候选，不重新生成。
+Midjourney 会员渠道须显式指定 `engine=midjourney`；`midjourney-v9` / `midjourney-v8.2` / `midjourney-niji-8` 省略引擎仍走 APIMart。可选 `channel_account_id=default` 或 `acct_<8hex>`，指定后不换号；全部账号不可用时失败，不自动转单。预算为十进制字符串，单位 `gpu_minutes`，不能与 USD 相加。首验配置不匹配或能力未验证时保持关闭；目前编辑、遮罩与放大不得作为已启用能力使用。四候选以主图 `artifact_id` 和按序 `metadata.extra_artifact_ids` / `candidates` 收取，各图分别核验摘要与 K09；恢复沿原任务，只补收缺失候选，不重新生成。
 
 ## 2. 能力清单与按任务读取
 

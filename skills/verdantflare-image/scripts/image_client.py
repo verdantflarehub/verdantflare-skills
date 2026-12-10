@@ -709,10 +709,11 @@ def cmd_rate(args: argparse.Namespace) -> int:
         return 1
 
 
-_APIMART_MODELS = {"midjourney-v8.2", "midjourney-niji-8"}
+_APIMART_MODELS = {"midjourney-v9", "midjourney-v8.2", "midjourney-niji-8"}
 _INLINE_MJ_STYLE_RAW = re.compile(r"(?:^|\s)--style\s+raw(?=\s|$)", re.IGNORECASE)
 _INLINE_MJ_RAW = re.compile(r"(?:^|\s)--raw(?=\s|$)", re.IGNORECASE)
 _INLINE_MJ_HD = re.compile(r"(?:^|\s)--hd(?=\s|$)", re.IGNORECASE)
+_INLINE_MJ_THINKING = re.compile(r"(?:^|\s)--thinking(?=\s|$)", re.IGNORECASE)
 
 
 def _normalize_mj_prompt_and_flags(
@@ -720,12 +721,14 @@ def _normalize_mj_prompt_and_flags(
     resolved_model: str,
     raw_flag: bool,
     hd_flag: bool,
-) -> tuple[str, bool, bool]:
-    """剥离 Midjourney prompt 内联的 --style raw / --raw / --hd 并归一化为布尔字段。"""
+    thinking_flag: bool = False,
+) -> tuple[str, bool, bool, bool]:
+    """剥离 Midjourney prompt 内联的 --style raw / --raw / --hd / --thinking 并归一化为布尔字段。"""
     cleaned = prompt
     effective_raw = bool(raw_flag)
     effective_hd = bool(hd_flag)
-    if resolved_model == "midjourney-v8.2" and _INLINE_MJ_STYLE_RAW.search(cleaned):
+    effective_thinking = bool(thinking_flag)
+    if resolved_model in ("midjourney-v9", "midjourney-v8.2") and _INLINE_MJ_STYLE_RAW.search(cleaned):
         cleaned = _INLINE_MJ_STYLE_RAW.sub(" ", cleaned)
         effective_raw = True
     if _INLINE_MJ_RAW.search(cleaned):
@@ -734,8 +737,13 @@ def _normalize_mj_prompt_and_flags(
     if _INLINE_MJ_HD.search(cleaned):
         cleaned = _INLINE_MJ_HD.sub(" ", cleaned)
         effective_hd = True
+    if _INLINE_MJ_THINKING.search(cleaned):
+        cleaned = _INLINE_MJ_THINKING.sub(" ", cleaned)
+        effective_thinking = True
+    if effective_thinking and resolved_model != "midjourney-v9":
+        raise ImageClientError("Midjourney --thinking 推理模式仅支持 midjourney-v9")
     cleaned = re.sub(r"\s{2,}", " ", cleaned).strip()
-    return cleaned, effective_raw, effective_hd
+    return cleaned, effective_raw, effective_hd, effective_thinking
 _GOOGLE_FLOW_MODELS = {"nano2", "nano21", "nano-pro"}
 _GOOGLE_FLOW_MODEL_ALIASES = {
     "nano-banana-2": "nano2",
@@ -782,16 +790,18 @@ def cmd_generate(args: argparse.Namespace) -> int:
         args.resolution = args.resolution or "2k"
     project_id = validate_project_id(args.project_id)
     idempotency_key = args.idempotency_key or f"cli-{int(time.time() * 1000)}-{os.urandom(3).hex()}"
-    resolved_model = args.model or ("gpt-image-2.6-sunburst" if engine == "codex" else "nano2" if engine == "google-flow" else "midjourney-v8.2" if engine in ("apimart", "midjourney") else "gemini-nano-banana-2.1")
+    resolved_model = args.model or ("gpt-image-2.6-sunburst" if engine == "codex" else "nano2" if engine == "google-flow" else "midjourney-v9" if engine in ("apimart", "midjourney") else "gemini-nano-banana-2.1")
 
     effective_raw = bool(getattr(args, "raw", False))
     effective_hd = bool(getattr(args, "hd", False))
+    effective_thinking = bool(getattr(args, "thinking", False))
     if engine in ("apimart", "midjourney"):
-        prompt, effective_raw, effective_hd = _normalize_mj_prompt_and_flags(
+        prompt, effective_raw, effective_hd, effective_thinking = _normalize_mj_prompt_and_flags(
             prompt,
             resolved_model,
             effective_raw,
             effective_hd,
+            effective_thinking,
         )
         if not prompt:
             print("[-] 错误: 剥离 Midjourney 内联标记后 --prompt 不能为空", file=sys.stderr)
@@ -910,6 +920,8 @@ def cmd_generate(args: argparse.Namespace) -> int:
                 mcp_args["raw"] = True
             if effective_hd:
                 mcp_args["hd"] = True
+            if effective_thinking:
+                mcp_args["thinking"] = True
         if engine == "midjourney" and getattr(args, "budget_limit", None) is not None:
             mcp_args["budget_limit"] = args.budget_limit
             mcp_args["budget_unit"] = "gpu_minutes"
@@ -996,6 +1008,8 @@ def cmd_generate(args: argparse.Namespace) -> int:
                 payload["raw"] = True
             if effective_hd:
                 payload["hd"] = True
+            if effective_thinking:
+                payload["thinking"] = True
         if source_artifact_id:
             payload["source_artifact_id"] = source_artifact_id
         if ref_artifact_ids:
@@ -1157,6 +1171,7 @@ def _build_batch_item_args(defaults: argparse.Namespace, item: dict[str, Any], i
         negative_prompt=item.get("negative_prompt", getattr(defaults, "negative_prompt", "")),
         raw=bool(item.get("raw", getattr(defaults, "raw", False))),
         hd=bool(item.get("hd", getattr(defaults, "hd", False))),
+        thinking=bool(item.get("thinking", getattr(defaults, "thinking", False))),
         upscale_index=item.get("upscale_index", getattr(defaults, "upscale_index", None)),
         quality=item.get("quality", getattr(defaults, "quality", None)),
         background=item.get("background", getattr(defaults, "background", "auto")),
@@ -1388,8 +1403,9 @@ def main() -> int:
     sub_gen.add_argument("--cw", type=int, default=None, help="APIMart Midjourney --cw 角色权重 [0, 100]")
     sub_gen.add_argument("--personalize", default="", help="APIMart Midjourney --p 个性化/Moodboard 代码")
     sub_gen.add_argument("--negative-prompt", dest="negative_prompt", default="", help="APIMart Midjourney / 本地引擎负面提示词")
-    sub_gen.add_argument("--raw", action="store_true", help="开启 Midjourney v8.2 Raw 模式 (raw=True，抑制默认过度美化)")
-    sub_gen.add_argument("--hd", action="store_true", help="开启 Midjourney v8.2 HD 原生高分输出 (hd=True，如 16:9 返回 2944x1648)")
+    sub_gen.add_argument("--raw", action="store_true", help="开启 Midjourney v9 / v8.2 Raw 模式 (raw=True，抑制默认过度美化)")
+    sub_gen.add_argument("--hd", action="store_true", help="开启 Midjourney v9 / v8.2 HD 原生高分输出 (hd=True，如 16:9 返回 2944x1648)")
+    sub_gen.add_argument("--thinking", action="store_true", help="开启 Midjourney v9 Thinking 深度推理校验模式 (thinking=True，仅 midjourney-v9 支持)")
     sub_gen.add_argument("--upscale-index", type=int, choices=[1, 2, 3, 4], default=None, help="APIMart Midjourney 放大象限 1–4 (默认 1)")
     sub_gen.add_argument("--quality", choices=["auto", "low", "medium", "high", "xhigh", "max", "hd", "standard"], default=None, help="图像质量 (默认 high)")
     sub_gen.add_argument("--background", choices=["auto", "transparent", "opaque"], default="auto", help="背景模式 (transparent 生成纯透明通道 PNG)")
@@ -1435,6 +1451,7 @@ def main() -> int:
     sub_batch.add_argument("--negative-prompt", dest="negative_prompt", default="")
     sub_batch.add_argument("--raw", action="store_true")
     sub_batch.add_argument("--hd", action="store_true")
+    sub_batch.add_argument("--thinking", action="store_true")
     sub_batch.add_argument("--upscale-index", type=int, choices=[1, 2, 3, 4], default=None)
     sub_batch.add_argument("--quality", choices=["auto", "low", "medium", "high", "xhigh", "max", "hd", "standard"], default=None)
     sub_batch.add_argument("--background", choices=["auto", "transparent", "opaque"], default="auto")

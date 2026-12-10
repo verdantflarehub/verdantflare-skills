@@ -29,8 +29,10 @@ class MidjourneyClientTests(unittest.TestCase):
         self.assertNotIn("resolution", args)
 
     def test_default_models_keep_apimart(self):
-        for model in ("midjourney-v8.2", "midjourney-niji-8"):
+        for model in ("midjourney-v9", "midjourney-v8.2", "midjourney-niji-8"):
             self.assertEqual(self.submit(None, model)["engine"], "apimart")
+        self.assertEqual(self.submit("apimart", "")["model"], "midjourney-v9")
+        self.assertEqual(self.submit("midjourney", "")["model"], "midjourney-v9")
 
     def test_membership_does_not_invent_currency_budget(self):
         args = self.submit("midjourney", "midjourney-v8.2")
@@ -172,6 +174,58 @@ class MidjourneyClientTests(unittest.TestCase):
         self.assertEqual(mcp_args["stylize"], 250)
         self.assertTrue(mcp_args["raw"])
         self.assertTrue(mcp_args["hd"])
+
+    def test_v9_thinking_cli_inline_and_legacy_guardrail(self):
+        argv_v9 = [
+            "image_client", "generate",
+            "--project-id", self.PROJECT_ID,
+            "--model", "midjourney-v9",
+            "--prompt", "retro-futuristic clockwork diagram --style raw --thinking",
+            "--hd",
+        ]
+        with patch.object(sys, "argv", argv_v9), \
+                patch.object(image_client, "load_config", return_value=("https://studio.invalid/mcp", "fixture")), \
+                patch.object(image_client, "call_mcp_tool", return_value={"task_id": "tv9", "status": "queued"}) as call:
+            self.assertEqual(image_client.main(), 0)
+        tool_name, mcp_args = call.call_args.args[2:4]
+        self.assertEqual(tool_name, "image.create")
+        self.assertEqual(mcp_args["engine"], "apimart")
+        self.assertEqual(mcp_args["model"], "midjourney-v9")
+        self.assertEqual(mcp_args["prompt"], "retro-futuristic clockwork diagram")
+        self.assertTrue(mcp_args["raw"])
+        self.assertTrue(mcp_args["hd"])
+        self.assertTrue(mcp_args["thinking"])
+
+        argv_member_v9 = [
+            "image_client", "generate",
+            "--project-id", self.PROJECT_ID,
+            "--engine", "midjourney",
+            "--model", "midjourney-v9",
+            "--thinking",
+            "--raw",
+            "--prompt", "epic stadium laser show",
+        ]
+        with patch.object(sys, "argv", argv_member_v9), \
+                patch.object(image_client, "load_config", return_value=("https://studio.invalid/mcp", "fixture")), \
+                patch.object(image_client, "call_mcp_tool", return_value={"task_id": "tmv9", "status": "queued"}) as call_m:
+            self.assertEqual(image_client.main(), 0)
+        _, m_args = call_m.call_args.args[2:4]
+        self.assertEqual(m_args["engine"], "midjourney")
+        self.assertEqual(m_args["model"], "midjourney-v9")
+        self.assertTrue(m_args["thinking"])
+        self.assertTrue(m_args["raw"])
+
+        argv_bad_v82 = [
+            "image_client", "generate",
+            "--project-id", self.PROJECT_ID,
+            "--model", "midjourney-v8.2",
+            "--thinking",
+            "--prompt", "legacy model should reject thinking",
+        ]
+        with patch.object(sys, "argv", argv_bad_v82), \
+                patch.object(image_client, "load_config", return_value=("https://studio.invalid/mcp", "fixture")):
+            with self.assertRaises(image_client.ImageClientError):
+                image_client.main()
 
 
 if __name__ == "__main__":
