@@ -16,7 +16,7 @@
     "衣缘的珍珠白侧逆光",
     "后景分层薄雾、浅景深和少量暖粉散景"
   ],
-  "applicability": "已有森林人物单帧实测。其他角色和场景需按输入验证。",
+  "applicability": "已在同一位角色、同一森林场景的六个镜头实测。其他角色和场景需单独验证。",
   "preserve": [
     "指定人物身份与妆造",
     "姿势、视线和双手接触",
@@ -57,6 +57,33 @@
   "evidence": [
     {
       "title": "雾林余音",
+      "shot": "01 / 闻声",
+      "base": {
+        "key": "output/video/shuning-misty-forest/frames/candidate-01/01-hearing.png",
+        "sha256": "4c89bbc103c7645bce48b728f893887367494ce4ac2da948ce24c7b61847ad03"
+      },
+      "result": {
+        "key": "output/video/shuning-misty-forest/frames/mj-texture-r01/01-hearing/01-hearing.png",
+        "sha256": "63940eafdb2ae332a4bfc6597c5c17e8436ef26a7649e52ebe2e632d84e8ec44"
+      },
+      "task_id": "imgtask-d788c67b6b5c46d4",
+      "receipt": {
+        "key": "output/video/shuning-misty-forest/frames/mj-texture-r01/01-hearing/result.json",
+        "sha256": "451d1a9525e730921fc93f9741091f34b70214a812a45312065adea08d11467a"
+      },
+      "submitted_prompt": {
+        "key": "output/video/shuning-misty-forest/frames/mj-texture-r01/01-hearing/prompt.txt",
+        "sha256": "db290c7de407dab3e7277c843c630b8a9f239e6f9c545b2e473504df8404db3f"
+      },
+      "feedback": "",
+      "selection": "未定稿",
+      "dimensions": [
+        2944,
+        1648
+      ]
+    },
+    {
+      "title": "雾林余音",
       "shot": "02 / 寻琴",
       "base": {
         "key": "output/video/shuning-misty-forest/frames/candidate-01/02-finding.png",
@@ -81,12 +108,120 @@
         2944,
         1648
       ]
+    },
+    {
+      "title": "雾林余音",
+      "shot": "03 / 试弦",
+      "base": {
+        "key": "output/video/shuning-misty-forest/frames/candidate-01/03-first-note.png",
+        "sha256": "824c88a8bab2577a2e698604723a9affbdbf03dfcc26b3c225e7cd6962e79716"
+      },
+      "result": {
+        "key": "output/video/shuning-misty-forest/frames/mj-texture-r01/03-first-note/03-first-note.png",
+        "sha256": "8af6e87f2293692d0a1bff8a128fe41860186b3eee32a4f42d989c7bec377ad0"
+      },
+      "task_id": "imgtask-77364e52f0b84c0c",
+      "receipt": {
+        "key": "output/video/shuning-misty-forest/frames/mj-texture-r01/03-first-note/result.json",
+        "sha256": "e6eb9bbff94854afbab6c78737072be1be229cf246b5c9a0811f46a8df442c30"
+      },
+      "submitted_prompt": {
+        "key": "output/video/shuning-misty-forest/frames/mj-texture-r01/03-first-note/prompt.txt",
+        "sha256": "f761d90e66dda0b2a66348a363736e070353240a8964f4c87b156aecdddf4833"
+      },
+      "feedback": "",
+      "selection": "未定稿",
+      "dimensions": [
+        2944,
+        1648
+      ]
+    },
+    {
+      "title": "雾林余音",
+      "shot": "04 / 唤光",
+      "base": {
+        "key": "output/video/shuning-misty-forest/frames/candidate-01/04-awakening.png",
+        "sha256": "cc75fc5a2af19f425a02a620f1a9d5807ba6af684687c05a4ddc2e6c27d4ab89"
+      },
+      "result": {
+        "key": "output/video/shuning-misty-forest/frames/mj-texture-r01/04-awakening/04-awakening.png",
+        "sha256": "43a5cb3449d9c74f98d1888358605263fc2ba622b61c5a166a244d22762e5383"
+      },
+      "task_id": "imgtask-a005712ffa9f4c4f",
+      "receipt": {
+        "key": "output/video/shuning-misty-forest/frames/mj-texture-r01/04-awakening/result.json",
+        "sha256": "22018e9d07b97e434ff2ac6864f7d96f44812c512c52117637d63b8cad0dd9ed"
+      },
+      "submitted_prompt": {
+        "key": "output/video/shuning-misty-forest/frames/mj-texture-r01/04-awakening/prompt.txt",
+        "sha256": "60b4f7e5b8b09b53c992bccd1059148c99da60064d0828bca4edcd9667b9640f"
+      },
+      "feedback": "",
+      "selection": "未定稿",
+      "dimensions": [
+        2944,
+        1648
+      ]
+    },
+    {
+      "title": "雾林余音",
+      "shot": "05 / 送光",
+      "base": {
+        "key": "output/video/shuning-misty-forest/frames/candidate-01/05-release.png",
+        "sha256": "36b2701d1c2b668e891b51587eafb4c2e3f78f0db5353c4185478196c73c99bb"
+      },
+      "result": {
+        "key": "output/video/shuning-misty-forest/frames/mj-texture-r01/05-release/05-release.png",
+        "sha256": "51890b19ef2a84fc447f2ad0cc40d76d33bcfa52d0ae3e2a57492caa362acff0"
+      },
+      "task_id": "imgtask-ce6bb0cbf5884595",
+      "receipt": {
+        "key": "output/video/shuning-misty-forest/frames/mj-texture-r01/05-release/result.json",
+        "sha256": "cb476cd30349dfcda97ab2413b494390f7262011f2e021f517c0e9384ec876e4"
+      },
+      "submitted_prompt": {
+        "key": "output/video/shuning-misty-forest/frames/mj-texture-r01/05-release/prompt.txt",
+        "sha256": "e329257a8eee7cb29ac8e562c79cfd62726fd7d564969e4d8ef2c4517e52b92a"
+      },
+      "feedback": "",
+      "selection": "未定稿",
+      "dimensions": [
+        2944,
+        1648
+      ]
+    },
+    {
+      "title": "雾林余音",
+      "shot": "06 / 余音",
+      "base": {
+        "key": "output/video/shuning-misty-forest/frames/candidate-01/06-afterglow.png",
+        "sha256": "250a56d532a2d8ad0217725182225795caf5af9baf8a24ee5086e583a79577f4"
+      },
+      "result": {
+        "key": "output/video/shuning-misty-forest/frames/mj-texture-r01/06-afterglow/06-afterglow.png",
+        "sha256": "4869585946a60d74f00d5cd2f3920558a3f0df712a0a43e76936360d5aa9da23"
+      },
+      "task_id": "imgtask-ccf7ac0cb56942d9",
+      "receipt": {
+        "key": "output/video/shuning-misty-forest/frames/mj-texture-r01/06-afterglow/result.json",
+        "sha256": "f637d310a12e3c216688f126ade49df8a366fb7a100b9fe5c12642b4c18137b6"
+      },
+      "submitted_prompt": {
+        "key": "output/video/shuning-misty-forest/frames/mj-texture-r01/06-afterglow/prompt.txt",
+        "sha256": "cdb3414ce138396a2cf7abe235d11c665a76e36f0109a00d920bb8411e191ccc"
+      },
+      "feedback": "",
+      "selection": "未定稿",
+      "dimensions": [
+        2944,
+        1648
+      ]
     }
   ],
   "limitations": [
-    "单帧单样本",
-    "对比偏硬，五官和衣褶有重绘",
-    "六镜连续性待验证"
+    "同一角色、单个场景，每镜一次编辑",
+    "五官、衣褶和琴纹存在重绘",
+    "跨镜身份及手指接触精度待人工选用"
   ],
   "research_ref": "docs/design/skills/details/K13-reverse-prompt.shuning-story-workflow.md"
 }
