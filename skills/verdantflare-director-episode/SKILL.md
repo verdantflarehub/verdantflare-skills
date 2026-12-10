@@ -13,6 +13,8 @@ description: 本集执行导演，按短剧总导演的本集委托组织各场�
 
 用目标画幅原速连看受托单元与前后镜，将最影响表达的时间码、证据与返修结果交总导演签收。
 
+接段时按场委托[场记](../verdantflare-crew-continuity/references/02.script-supervision.entrypoint.md)。常规场由连续性专员兼任，群戏、多机或跨集并行拍摄可单开场记 Session。转场前签收缺镜、可试接条次与补拍起态，决定补拍范围。
+
 ## 2. 能力清单与按任务读取
 
 | 能力     | 入口                                                      |
