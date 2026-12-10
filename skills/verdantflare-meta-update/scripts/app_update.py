@@ -67,6 +67,25 @@ def studio_origin(env):
     return f'{parts.scheme}://{parts.netloc}'
 
 
+def hub_origin(env):
+    explicit = setting(env, 'HUB_URL', required=False)
+    if explicit:
+        return explicit.rstrip('/')
+    parts = urlsplit(setting(env, 'HUB_MCP_URL'))
+    return f'{parts.scheme}://{parts.netloc}'
+
+
+def login_origin(env):
+    explicit = setting(env, 'LOGIN_URL', 'HUB_LOGIN_URL', required=False)
+    if explicit:
+        return explicit.rstrip('/')
+    parts = urlsplit(hub_origin(env))
+    host = parts.netloc
+    if host.startswith('hub.'):
+        host = 'login.' + host[4:]
+    return f'{parts.scheme}://{host}'
+
+
 # ---------- JSON-RPC MCP ----------
 
 def parse_rpc_body(raw):
@@ -183,6 +202,111 @@ def run_specialist(env, app, operation, candidate, request_id, apply):
     return value
 
 
+STUDIO_POLICY_KEYS = ('allowedGrants', 'allowedServices', 'allowedMcpTools', 'allowNavigation')
+
+
+def validate_studio_policy_payload(payload):
+    if not isinstance(payload, dict):
+        raise ValueError('studio policy payload must be a JSON object')
+    unknown = sorted(set(payload) - set(STUDIO_POLICY_KEYS))
+    missing = [k for k in STUDIO_POLICY_KEYS if k not in payload]
+    if unknown:
+        raise ValueError('unsupported studio policy field(s): ' + ', '.join(unknown))
+    if missing:
+        raise ValueError('missing required studio policy field(s): ' + ', '.join(missing))
+    if not isinstance(payload['allowNavigation'], bool):
+        raise ValueError('allowNavigation must be a boolean')
+    normalized = {}
+    for key in ('allowedGrants', 'allowedServices', 'allowedMcpTools'):
+        raw = payload[key]
+        if not isinstance(raw, list) or not all(isinstance(item, str) and item.strip() for item in raw):
+            raise ValueError(f'{key} must be a list of non-empty strings')
+        normalized[key] = [item.strip() for item in raw]
+    normalized['allowNavigation'] = payload['allowNavigation']
+    return normalized
+
+
+class HubAdmin:
+    """Pure HTTPS client for Center Hub ops endpoints guarded by Login session cookies."""
+
+    def __init__(self, env):
+        self.hub_url = hub_origin(env)
+        self.login_url = login_origin(env)
+        self.email = setting(env, 'HUB_ADMIN_USER', 'HUB_USERNAME')
+        self.password = setting(env, 'HUB_ADMIN_PASSWORD', 'HUB_PASSWORD')
+        self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+
+    def _json_request(self, origin, method, path, body=None):
+        data = json.dumps(body).encode() if body is not None else None
+        headers = {'Origin': origin, 'Accept': 'application/json'}
+        if data is not None:
+            headers['Content-Type'] = 'application/json'
+        request = urllib.request.Request(origin + path, data=data, method=method, headers=headers)
+        try:
+            with self.opener.open(request, timeout=60) as response:
+                return response.status, json.loads(response.read().decode() or 'null')
+        except urllib.error.HTTPError as error:
+            text = error.read().decode('utf-8', 'replace')
+            try:
+                return error.code, json.loads(text)
+            except json.JSONDecodeError:
+                return error.code, text[:500]
+
+    def login(self):
+        status, body = self._json_request(self.login_url, 'POST', '/api/auth/sign-in',
+                                          {'email': self.email, 'password': self.password})
+        if status not in (200, 201):
+            code = body.get('code', '') if isinstance(body, dict) else ''
+            raise RuntimeError(f'Hub login failed: HTTP {status} {code}'.strip())
+
+    def get_studio_policy(self, app):
+        status, value = self._json_request(self.hub_url, 'GET', f'/api/control/ops/v2/studio-policies/{app}')
+        if status == 200 and isinstance(value, dict):
+            return 200, {'exists': True} | value
+        if status == 404:
+            return 404, {'appId': app, 'exists': False, 'error': value}
+        raise RuntimeError(f'get studio policy failed for {app}: HTTP {status} {value}')
+
+    def put_studio_policy(self, app, payload):
+        normalized = validate_studio_policy_payload(payload)
+        status, value = self._json_request(self.hub_url, 'PUT', f'/api/control/ops/v2/studio-policies/{app}', normalized)
+        if status not in (200, 201) or not isinstance(value, dict):
+            raise RuntimeError(f'put studio policy failed for {app}: HTTP {status} {value}')
+        return value
+
+
+def hub_studio_policy_command(env, app, put_file=None, apply=False):
+    if put_file:
+        with open(put_file, encoding='utf-8') as handle:
+            normalized = validate_studio_policy_payload(json.load(handle))
+        if not apply:
+            print(json.dumps({
+                'dry_run': True,
+                'method': 'PUT',
+                'path': f'/api/control/ops/v2/studio-policies/{app}',
+                'payload': normalized,
+            }, ensure_ascii=False, indent=1))
+            return 0
+        admin = HubAdmin(env)
+        admin.login()
+        written = admin.put_studio_policy(app, normalized)
+        _, readback = admin.get_studio_policy(app)
+        verified = (
+            readback.get('exists') is True
+            and readback.get('allowNavigation') == normalized['allowNavigation']
+            and sorted(readback.get('allowedGrants') or []) == sorted(normalized['allowedGrants'])
+            and sorted(readback.get('allowedServices') or []) == sorted(normalized['allowedServices'])
+            and sorted(readback.get('allowedMcpTools') or []) == sorted(normalized['allowedMcpTools'])
+        )
+        print(json.dumps({'verified': verified, 'written': written, 'readback': readback}, ensure_ascii=False, indent=1))
+        return 0 if verified else 1
+    admin = HubAdmin(env)
+    admin.login()
+    _, policy = admin.get_studio_policy(app)
+    print(json.dumps(policy, ensure_ascii=False, indent=1))
+    return 0
+
+
 # ---------- Studio ----------
 
 class Studio:
@@ -227,6 +351,61 @@ class Studio:
             return value
         code = value.get('code', '') if isinstance(value, dict) else ''
         raise RuntimeError(format_snapshot_error(app, status, code))
+
+    def navigation(self):
+        status, value = self.request('GET', '/studio/navigation')
+        if status == 200 and isinstance(value, dict):
+            return value
+        raise RuntimeError(f'studio navigation failed: HTTP {status} {value}')
+
+
+def navigation_app_summary(nav, app):
+    mode = nav.get('mode') if isinstance(nav, dict) else None
+    entries = ((nav.get('projection') or {}).get('entries') or []) if isinstance(nav, dict) else []
+    diagnostics = (nav.get('diagnostics') or []) if isinstance(nav, dict) else []
+    entry = next((item for item in entries if item.get('appId') == app), None)
+    diag = next((item.get('code') for item in diagnostics if item.get('appId') == app), None)
+    children = [
+        {
+            'entryId': child.get('entryId'),
+            'title': child.get('title'),
+            'route': child.get('route'),
+            'order': child.get('order'),
+        }
+        for child in ((entry.get('children') or []) if entry else [])
+    ]
+    return {
+        'mode': mode,
+        'present': entry is not None,
+        'appVersion': entry.get('appVersion') if entry else None,
+        'entryId': entry.get('entryId') if entry else None,
+        'title': entry.get('title') if entry else None,
+        'group': entry.get('group') if entry else None,
+        'availability': entry.get('availability') if entry else None,
+        'pinned': entry.get('pinned') if entry else None,
+        'childrenCount': len(children),
+        'children': children,
+        'diagnostic': diag,
+    }
+
+
+def format_studio_nav(nav, apps=None):
+    if apps:
+        by_app = {app: navigation_app_summary(nav, app) for app in apps}
+        return {
+            'mode': nav.get('mode'),
+            'preferenceRevision': nav.get('preferenceRevision'),
+            'apps': by_app,
+            'missing': [app for app, item in by_app.items() if not item['present']],
+            'diagnostics': [d for d in (nav.get('diagnostics') or []) if d.get('appId') in set(apps)],
+        }
+    entries = (nav.get('projection') or {}).get('entries') or []
+    return {
+        'mode': nav.get('mode'),
+        'preferenceRevision': nav.get('preferenceRevision'),
+        'entries': [navigation_app_summary(nav, item.get('appId')) | {'appId': item.get('appId')} for item in entries],
+        'diagnostics': nav.get('diagnostics') or [],
+    }
 
 
 def format_snapshot_error(app, http_status, code):
@@ -332,6 +511,19 @@ def prepare_body(card, request_id, force=False, action=None):
             'cardKey': card['cardKey'], 'actionId': resolved, 'expectedBindingRevision': card['bindingRevision']}
 
 
+def _recover_unknown_submission(studio, app, previous_op_id):
+    """Recover an accepted operation ID when command submission returns 502 APPCENTER_SUBMISSION_UNKNOWN."""
+    try:
+        card = pick_card(studio.view(), app)
+    except Exception:
+        return None
+    op = card.get('operation') or {}
+    op_id = op.get('operationId')
+    if op_id and op_id != previous_op_id and op.get('status') in ('accepted', 'running', 'succeeded'):
+        return op_id
+    return None
+
+
 def studio_install(env, app, state_dir, apply, poll_seconds, wait_candidate_seconds=0, new_operation=False):
     if wait_candidate_seconds < 0 or wait_candidate_seconds > MAX_WAIT_CANDIDATE_SECONDS:
         raise SystemExit(f'--wait-candidate-seconds must be between 0 and {MAX_WAIT_CANDIDATE_SECONDS}')
@@ -390,15 +582,19 @@ def studio_install(env, app, state_dir, apply, poll_seconds, wait_candidate_seco
         if not apply:
             print(json.dumps({'dry_run': True, 'card': summary, 'prepare': body}, ensure_ascii=False, indent=1))
             return 0
+        prev_op_id = (summary.get('last_operation') or {}).get('operationId') if isinstance(summary, dict) else None
         status, core = studio.request('POST', '/studio/appcenter/v1/commands/prepare', body)
         if status != 200:
             print(json.dumps({'prepare_failed': status, 'body': core}, ensure_ascii=False))
             return 1
         status, operation = studio.request('POST', '/studio/appcenter/v1/commands', {'schemaVersion': 1, 'prepared': core})
-        if status != 202:
+        op_id = operation.get('operation_id') if status == 202 and isinstance(operation, dict) else None
+        if not op_id and status == 502 and isinstance(operation, dict) and operation.get('code') == 'APPCENTER_SUBMISSION_UNKNOWN':
+            op_id = _recover_unknown_submission(studio, app, prev_op_id)
+        if not op_id:
             print(json.dumps({'submit_failed': status, 'body': operation}, ensure_ascii=False))
             return 1
-        state = {'requestId': request_id, 'operationId': operation['operation_id'], 'action': 'install', 'from': None,
+        state = {'requestId': request_id, 'operationId': op_id, 'action': 'install', 'from': None,
                  'to': core['command']['app_version'], 'submittedAt': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}
         with open(state_file, 'w', encoding='utf-8') as handle:
             json.dump(state, handle)
@@ -482,15 +678,19 @@ def studio_upgrade(env, app, state_dir, apply, poll_seconds, force=False, wait_c
         if not apply:
             print(json.dumps({'dry_run': True, 'card': summary, 'prepare': body}, ensure_ascii=False, indent=1))
             return 0
+        prev_op_id = (summary.get('last_operation') or {}).get('operationId') if isinstance(summary, dict) else None
         status, core = studio.request('POST', '/studio/appcenter/v1/commands/prepare', body)
         if status != 200:
             print(json.dumps({'prepare_failed': status, 'body': core}, ensure_ascii=False))
             return 1
         status, operation = studio.request('POST', '/studio/appcenter/v1/commands', {'schemaVersion': 1, 'prepared': core})
-        if status != 202:
+        op_id = operation.get('operation_id') if status == 202 and isinstance(operation, dict) else None
+        if not op_id and status == 502 and isinstance(operation, dict) and operation.get('code') == 'APPCENTER_SUBMISSION_UNKNOWN':
+            op_id = _recover_unknown_submission(studio, app, prev_op_id)
+        if not op_id:
             print(json.dumps({'submit_failed': status, 'body': operation}, ensure_ascii=False))
             return 1
-        state = {'requestId': request_id, 'operationId': operation['operation_id'], 'force': force, 'from': summary['installed'],
+        state = {'requestId': request_id, 'operationId': op_id, 'force': force, 'from': summary['installed'],
                  'to': core['command']['app_version'], 'submittedAt': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}
         with open(state_file, 'w', encoding='utf-8') as handle:
             json.dump(state, handle)
@@ -598,6 +798,14 @@ def snapshot(env, app):
         consumers = consumer_view(image_caps, video_caps, app, world_analysis=world_analysis)
     else:
         consumers = {'status': 'not_applicable', 'reason': 'non_channel_app'}
+    studio_decl = (helm or {}).get('studio') or {}
+    if resolved_category == 'system' or studio_decl.get('navigation'):
+        try:
+            navigation_info = navigation_app_summary(studio.navigation(), app)
+        except Exception as exc:
+            navigation_info = {'status': 'probe_unavailable', 'error': f'{type(exc).__name__}: {str(exc)[:160]}'}
+    else:
+        navigation_info = {'status': 'not_applicable', 'reason': 'non_navigation_app'}
     return {
         'schemaVersion': cluster.get('schemaVersion', 1),
         'app': cluster.get('app', app),
@@ -616,6 +824,7 @@ def snapshot(env, app):
         'activity': cluster.get('activity'),
         'registry': cluster.get('registry'),
         'studio': card_summary(pick_card(view, app)),
+        'navigation': navigation_info,
         'consumers': consumers,
     }
 
@@ -655,7 +864,7 @@ COMPARE_INFORMATIONAL = (
     'activity_declared', 'activity_status', 'registry_status',
     'in_flight_after', 'registry_generation', 'registry_capability_entries',
     'video_submittable', 'world_analysis_models', 'mcp_tools_count', 'studio_service_state',
-    'navigation_declared', 'dashboard_declared',
+    'navigation_diagnostic', 'navigation_children_count',
 )
 
 
@@ -755,9 +964,31 @@ def compare(before, after):
         installed_ver = normalize_version((after.get('studio') or {}).get('installed'))
         result |= {
             'studio_service_ready': (after.get('studio') or {}).get('service') == 'ready',
-            'navigation_declared': studio_decl.get('navigation'),
-            'dashboard_declared': studio_decl.get('dashboard'),
+            'navigation_declared': bool(studio_decl.get('navigation')),
+            'dashboard_declared': bool(studio_decl.get('dashboard')),
         }
+        nav_b = before.get('navigation') if isinstance(before.get('navigation'), dict) else {}
+        nav_a = after.get('navigation') if isinstance(after.get('navigation'), dict) else {}
+        if nav_a.get('status') == 'probe_unavailable':
+            result |= {
+                'navigation_present': False,
+                'navigation_healthy': False,
+                'navigation_diagnostic': nav_a.get('error'),
+            }
+        elif nav_a.get('mode') == 'preinstalled':
+            nav_present = bool(nav_a.get('present'))
+            result |= {
+                'navigation_present': nav_present,
+                'navigation_version_aligned': (normalize_version(nav_a.get('appVersion')) == installed_ver) if (nav_present and installed_ver) else False,
+                'navigation_healthy': nav_present and nav_a.get('diagnostic') is None,
+                'navigation_diagnostic': nav_a.get('diagnostic'),
+                'navigation_children_count': [
+                    nav_b.get('childrenCount') if nav_b.get('mode') == 'preinstalled' else None,
+                    nav_a.get('childrenCount'),
+                ],
+            }
+            if nav_b.get('mode') == 'preinstalled' and nav_b.get('present') and (nav_b.get('childrenCount') or 0) > 0:
+                result['navigation_children_kept'] = (nav_a.get('childrenCount') or 0) >= (nav_b.get('childrenCount') or 0)
         if has_mcp_a or has_mcp_b:
             result |= {
                 'mcp_registered': has_mcp_a,
@@ -783,57 +1014,16 @@ def _reject_legacy_snapshot_flags(argv):
             raise SystemExit(f'unsupported legacy argument {flag}: 已切换为受控 Studio 只读快照接口，无需集群参数')
 
 
-def main(argv=None):
-    _reject_legacy_snapshot_flags(argv)
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument('--env-file', help='load credentials from a dotenv file instead of the process environment')
-    sub = parser.add_subparsers(dest='command', required=True)
-    sub.add_parser('hub-list')
-    sub.add_parser('hub-orgs')
-    p = sub.add_parser('hub-get'); p.add_argument('app')
-    p = sub.add_parser('hub-readiness'); p.add_argument('app')
-    p = sub.add_parser('hub-publish'); p.add_argument('app')
-    p.add_argument('--listing', required=True, help='JSON file with name, groupId, category, summary, description, developer, showcase')
-    for name in ('--version', '--chart-version', '--manifest-digest', '--package-digest', '--source-revision'):
-        p.add_argument(name, required=True)
-    p.add_argument('--notes', required=True); p.add_argument('--publisher', default='VerdantFlare')
-    p.add_argument('--source-url'); p.add_argument('--oci-base', default='oci://registry.verdantflare.ai/charts')
-    p.add_argument('--upstream-version'); p.add_argument('--license-id'); p.add_argument('--license-url')
-    p.add_argument('--org', action='append', required=True, help='organization ID to grant (repeatable)')
-    p.add_argument('--expected-revision', type=int, default=0)
-    p.add_argument('--apply', action='store_true')
-    p = sub.add_parser('hub-grant'); p.add_argument('app')
-    p.add_argument('--org', action='append', required=True, help='organization ID to grant (repeatable)')
-    p.add_argument('--apply', action='store_true')
-    p = sub.add_parser('hub-enable'); p.add_argument('app')
-    p.add_argument('--reason', default='re-enable distribution')
-    p.add_argument('--apply', action='store_true')
-    p = sub.add_parser('hub-register'); p.add_argument('app')
-    for name in ('--version', '--chart-version', '--manifest-digest', '--package-digest', '--source-revision'):
-        p.add_argument(name, required=True)
-    p.add_argument('--notes', required=True); p.add_argument('--publisher', default='VerdantFlare')
-    p.add_argument('--source-url'); p.add_argument('--oci-base', default='oci://registry.verdantflare.ai/charts')
-    p.add_argument('--request-id'); p.add_argument('--apply', action='store_true')
-    p = sub.add_parser('hub-release'); p.add_argument('app'); p.add_argument('--version', required=True)
-    p.add_argument('--request-id'); p.add_argument('--apply', action='store_true')
-    p = sub.add_parser('studio-view'); p.add_argument('apps', nargs='*')
-    p = sub.add_parser('studio-operation'); p.add_argument('operation_id')
-    p = sub.add_parser('studio-install'); p.add_argument('app'); p.add_argument('--state-dir', default='.tmp/app-update')
-    p.add_argument('--poll-seconds', type=int, default=600); p.add_argument('--apply', action='store_true')
-    p.add_argument('--new', action='store_true', dest='new_operation',
-                   help='ignore any terminal state file and submit a fresh install operation')
-    p.add_argument('--wait-candidate-seconds', type=int, default=0,
-                   help='wait up to N seconds (0..300) when a newly released app card or install action is not yet visible')
-    p = sub.add_parser('studio-upgrade'); p.add_argument('app'); p.add_argument('--state-dir', default='.tmp/app-update')
-    p.add_argument('--poll-seconds', type=int, default=600); p.add_argument('--apply', action='store_true')
-    p.add_argument('--force', action='store_true', help='admin force upgrade; only after an ordinary upgrade failed with INSTALLATION_BUSY')
-    p.add_argument('--wait-candidate-seconds', type=int, default=0,
-                   help='wait up to N seconds (0..300) when a fresh non-force upgrade sees NO_NEWER_CANDIDATE')
-    p = sub.add_parser('snapshot'); p.add_argument('app'); p.add_argument('--out', required=True)
-    p = sub.add_parser('compare'); p.add_argument('before'); p.add_argument('after')
-    args = parser.parse_args(argv)
-    env = dict(os.environ) | (load_env_file(args.env_file) if args.env_file else {})
+def _redact_error_text(message):
+    text = str(message or '').strip()
+    home = os.path.expanduser('~')
+    for variant in {home, home.replace('\\', '/'), home.replace('/', '\\')}:
+        if variant and len(variant) > 3:
+            text = text.replace(variant, '%USERPROFILE%')
+    return text[:400]
 
+
+def _run_cli(args, env):
     if args.command == 'hub-list':
         value, _ = hub(env).tool('app_publish.list', {})
         items = value.get('apps') or value.get('items') or [] if isinstance(value, dict) else []
@@ -847,6 +1037,8 @@ def main(argv=None):
     elif args.command == 'hub-readiness':
         value, _ = hub(env).tool('app_publish.readiness', {'app_id': args.app})
         print(json.dumps(value, ensure_ascii=False, indent=1))
+    elif args.command == 'hub-studio-policy':
+        return hub_studio_policy_command(env, args.app, args.put, args.apply)
     elif args.command == 'hub-publish':
         with open(args.listing, encoding='utf-8') as handle:
             listing = json.load(handle)
@@ -893,6 +1085,11 @@ def main(argv=None):
         studio = Studio(env); studio.login(); view = studio.view()
         apps = args.apps or [item['appId'] for item in view['items']]
         print(json.dumps({'partial': view.get('partial'), 'cards': {a: card_summary(pick_card(view, a)) for a in apps}}, ensure_ascii=False, indent=1))
+    elif args.command == 'studio-nav':
+        studio = Studio(env); studio.login(); nav = studio.navigation()
+        out = format_studio_nav(nav, args.apps or None)
+        print(json.dumps(out, ensure_ascii=False, indent=1))
+        return 1 if args.apps and out.get('missing') else 0
     elif args.command == 'studio-operation':
         studio = Studio(env); studio.login()
         status, operation = studio.request('GET', f'/api/operations/{args.operation_id}')
@@ -916,6 +1113,83 @@ def main(argv=None):
         print(json.dumps(result, ensure_ascii=False, indent=1))
         return 0 if all(v is not False for k, v in result.items() if k not in COMPARE_INFORMATIONAL) else 1
     return 0
+
+
+def main(argv=None):
+    _reject_legacy_snapshot_flags(argv)
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument('--env-file', help='load credentials from a dotenv file instead of the process environment')
+    sub = parser.add_subparsers(dest='command', required=True)
+    sub.add_parser('hub-list')
+    sub.add_parser('hub-orgs')
+    p = sub.add_parser('hub-get'); p.add_argument('app')
+    p = sub.add_parser('hub-readiness'); p.add_argument('app')
+    p = sub.add_parser('hub-studio-policy'); p.add_argument('app')
+    p.add_argument('--put', help='JSON file with allowedGrants, allowedServices, allowedMcpTools, allowNavigation')
+    p.add_argument('--apply', action='store_true')
+    p = sub.add_parser('hub-publish'); p.add_argument('app')
+    p.add_argument('--listing', required=True, help='JSON file with name, groupId, category, summary, description, developer, showcase')
+    for name in ('--version', '--chart-version', '--manifest-digest', '--package-digest', '--source-revision'):
+        p.add_argument(name, required=True)
+    p.add_argument('--notes', required=True); p.add_argument('--publisher', default='VerdantFlare')
+    p.add_argument('--source-url'); p.add_argument('--oci-base', default='oci://registry.verdantflare.ai/charts')
+    p.add_argument('--upstream-version'); p.add_argument('--license-id'); p.add_argument('--license-url')
+    p.add_argument('--org', action='append', required=True, help='organization ID to grant (repeatable)')
+    p.add_argument('--expected-revision', type=int, default=0)
+    p.add_argument('--apply', action='store_true')
+    p = sub.add_parser('hub-grant'); p.add_argument('app')
+    p.add_argument('--org', action='append', required=True, help='organization ID to grant (repeatable)')
+    p.add_argument('--apply', action='store_true')
+    p = sub.add_parser('hub-enable'); p.add_argument('app')
+    p.add_argument('--reason', default='re-enable distribution')
+    p.add_argument('--apply', action='store_true')
+    p = sub.add_parser('hub-register'); p.add_argument('app')
+    for name in ('--version', '--chart-version', '--manifest-digest', '--package-digest', '--source-revision'):
+        p.add_argument(name, required=True)
+    p.add_argument('--notes', required=True); p.add_argument('--publisher', default='VerdantFlare')
+    p.add_argument('--source-url'); p.add_argument('--oci-base', default='oci://registry.verdantflare.ai/charts')
+    p.add_argument('--request-id'); p.add_argument('--apply', action='store_true')
+    p = sub.add_parser('hub-release'); p.add_argument('app'); p.add_argument('--version', required=True)
+    p.add_argument('--request-id'); p.add_argument('--apply', action='store_true')
+    p = sub.add_parser('studio-view'); p.add_argument('apps', nargs='*')
+    p = sub.add_parser('studio-nav'); p.add_argument('apps', nargs='*')
+    p = sub.add_parser('studio-operation'); p.add_argument('operation_id')
+    p = sub.add_parser('studio-install'); p.add_argument('app'); p.add_argument('--state-dir', default='.tmp/app-update')
+    p.add_argument('--poll-seconds', type=int, default=600); p.add_argument('--apply', action='store_true')
+    p.add_argument('--new', action='store_true', dest='new_operation',
+                   help='ignore any terminal state file and submit a fresh install operation')
+    p.add_argument('--wait-candidate-seconds', type=int, default=0,
+                   help='wait up to N seconds (0..300) when a newly released app card or install action is not yet visible')
+    p = sub.add_parser('studio-upgrade'); p.add_argument('app'); p.add_argument('--state-dir', default='.tmp/app-update')
+    p.add_argument('--poll-seconds', type=int, default=600); p.add_argument('--apply', action='store_true')
+    p.add_argument('--force', action='store_true', help='admin force upgrade; only after an ordinary upgrade failed with INSTALLATION_BUSY')
+    p.add_argument('--wait-candidate-seconds', type=int, default=0,
+                   help='wait up to N seconds (0..300) when a fresh non-force upgrade sees NO_NEWER_CANDIDATE')
+    p = sub.add_parser('snapshot'); p.add_argument('app'); p.add_argument('--out', required=True)
+    p = sub.add_parser('compare'); p.add_argument('before'); p.add_argument('after')
+    args = parser.parse_args(argv)
+    env = dict(os.environ) | (load_env_file(args.env_file) if args.env_file else {})
+    try:
+        return _run_cli(args, env)
+    except urllib.error.URLError as exc:
+        reason = getattr(exc, 'reason', exc)
+        print(json.dumps({
+            'error': True,
+            'code': 'NETWORK_UNAVAILABLE',
+            'command': args.command,
+            'cause': type(reason).__name__,
+            'detail': _redact_error_text(reason),
+        }, ensure_ascii=False, indent=1))
+        return 1
+    except (RuntimeError, ValueError, OSError) as exc:
+        print(json.dumps({
+            'error': True,
+            'code': 'COMMAND_FAILED',
+            'command': args.command,
+            'cause': type(exc).__name__,
+            'detail': _redact_error_text(exc),
+        }, ensure_ascii=False, indent=1))
+        return 1
 
 
 if __name__ == '__main__':

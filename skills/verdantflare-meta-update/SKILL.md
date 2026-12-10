@@ -21,7 +21,7 @@ description: 更新 VerdantFlare 的技能、应用、系统、MCP、渠道、�
 | 更新应用 | [02.app.entrypoint.md](references/02.app.entrypoint.md)           |
 | 更新模型 | [03.model.entrypoint.md](references/03.model.entrypoint.md)       |
 | 更新系统 | [04.system.entrypoint.md](references/04.system.entrypoint.md)     |
-| 更新 MCP | [05.mcp.entrypoint.md](references/05.mcp.entrypoint.md)           |
+| 更新MCP  | [05.mcp.entrypoint.md](references/05.mcp.entrypoint.md)           |
 | 更新渠道 | [06.channel.entrypoint.md](references/06.channel.entrypoint.md)   |
 | 更新底座 | [08.platform.entrypoint.md](references/08.platform.entrypoint.md) |
 
@@ -39,6 +39,8 @@ description: 更新 VerdantFlare 的技能、应用、系统、MCP、渠道、�
 
 ```text
 python -X utf8 scripts/app_update.py --env-file <项目 .env> hub-get <appId>
+python -X utf8 scripts/app_update.py --env-file <项目 .env> hub-studio-policy <appId>
+python -X utf8 scripts/app_update.py --env-file <项目 .env> studio-nav [appId...]
 python -X utf8 scripts/app_update.py --env-file <项目 .env> studio-install <appId> --wait-candidate-seconds 60 --apply
 python -X utf8 scripts/app_update.py --env-file <项目 .env> snapshot <appId> --out before.json
 python -X utf8 scripts/app_update.py --env-file <项目 .env> studio-upgrade <appId> --wait-candidate-seconds 60 --apply

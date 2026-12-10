@@ -31,7 +31,7 @@ class MidjourneyClientTests(unittest.TestCase):
     def test_default_models_keep_apimart(self):
         for model in ("midjourney-v9", "midjourney-v8.2", "midjourney-niji-8"):
             self.assertEqual(self.submit(None, model)["engine"], "apimart")
-        self.assertEqual(self.submit("apimart", "")["model"], "midjourney-v9")
+        self.assertEqual(self.submit("apimart", "")["model"], "midjourney-v8.2")
         self.assertEqual(self.submit("midjourney", "")["model"], "midjourney-v9")
 
     def test_membership_does_not_invent_currency_budget(self):

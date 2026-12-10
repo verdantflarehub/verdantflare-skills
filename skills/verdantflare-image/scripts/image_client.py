@@ -795,7 +795,7 @@ def cmd_generate(args: argparse.Namespace) -> int:
         or getattr(args, "source_artifact_id", None)
         or (engine == "apimart" and (getattr(args, "ref_images", None) or getattr(args, "ref_artifact_ids", None)))
     )
-    mj_default_model = "midjourney-v8.2" if has_mj_edit_refs else "midjourney-v9"
+    mj_default_model = "midjourney-v8.2" if (engine == "apimart" or has_mj_edit_refs) else "midjourney-v9"
     resolved_model = args.model or ("gpt-image-2.6-sunburst" if engine == "codex" else "nano2" if engine == "google-flow" else mj_default_model if engine in ("apimart", "midjourney") else "gemini-nano-banana-2.1")
     if engine in ("apimart", "midjourney") and has_mj_edit_refs and resolved_model == "midjourney-v9":
         raise ImageClientError(

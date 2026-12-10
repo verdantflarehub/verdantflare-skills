@@ -475,6 +475,155 @@ class AppUpdateTests(unittest.TestCase):
         self.assertIsNone(res_off['world_analysis_available'])
         self.assertTrue(res_off['consumers_unchanged'])
 
+    def test_system_navigation_projection_and_missing_menu_failure(self):
+        nav_payload = {
+            'mode': 'preinstalled',
+            'preferenceRevision': '1525',
+            'projection': {
+                'entries': [
+                    {
+                        'appId': 'resources',
+                        'appVersion': '0.1.11',
+                        'entryId': 'main',
+                        'title': '资源管理',
+                        'group': 'station',
+                        'availability': 'ready',
+                        'pinned': True,
+                        'children': [
+                            {'entryId': 'monitor', 'title': '资源监控', 'route': '/', 'order': 10},
+                            {'entryId': 'storage', 'title': '存储管理', 'route': '/storage', 'order': 20},
+                            {'entryId': 'tasks', 'title': '任务监控', 'route': '/tasks', 'order': 30},
+                        ],
+                    }
+                ]
+            },
+            'diagnostics': [{'appId': 'broken-sys', 'code': 'NAVIGATION_DECLARATION_UNAVAILABLE'}],
+        }
+        summary_ok = A.navigation_app_summary(nav_payload, 'resources')
+        self.assertTrue(summary_ok['present'])
+        self.assertEqual(summary_ok['childrenCount'], 3)
+        self.assertEqual([c['title'] for c in summary_ok['children']], ['资源监控', '存储管理', '任务监控'])
+        self.assertIsNone(summary_ok['diagnostic'])
+
+        summary_missing = A.navigation_app_summary(nav_payload, 'broken-sys')
+        self.assertFalse(summary_missing['present'])
+        self.assertEqual(summary_missing['diagnostic'], 'NAVIGATION_DECLARATION_UNAVAILABLE')
+
+        formatted = A.format_studio_nav(nav_payload, ['resources', 'broken-sys'])
+        self.assertEqual(formatted['missing'], ['broken-sys'])
+
+        # Broken system app (no chart studio/ and missing from /studio/navigation) MUST fail compare
+        broken_snap = {
+            'schemaVersion': 1, 'app': 'resources', 'category': 'system', 'replicas': 1,
+            'deployment': {'name': 'app-resources', 'replicas': 1, 'readyReplicas': 1, 'image': 'resources-v0.1.10'},
+            'hub': {'matchesHelm': True},
+            'helm': {'appVersion': '0.1.10', 'activityDeclared': False, 'studio': None},
+            'pods': [{'name': 'p1', 'image': 'resources-v0.1.10', 'ready': True, 'restarts': 0}],
+            'activity': {'status': 'not_applicable', 'reason': 'activity_not_declared'},
+            'registry': {'kind': 'system', 'status': 'not_applicable', 'reason': 'no_mcp_service_registration'},
+            'studio': {'installed': '0.1.10', 'service': 'ready'},
+            'navigation': {'mode': 'preinstalled', 'present': False, 'appVersion': None, 'childrenCount': 0, 'children': [], 'diagnostic': None},
+        }
+        res_broken = A.compare(broken_snap, broken_snap)
+        self.assertFalse(res_broken['navigation_declared'])
+        self.assertFalse(res_broken['dashboard_declared'])
+        self.assertFalse(res_broken['navigation_present'])
+        self.assertFalse(all(v is not False for k, v in res_broken.items() if k not in A.COMPARE_INFORMATIONAL))
+
+        # Repaired system app (0.1.10 broken -> 0.1.11 full studio/ + 3 child menus) MUST pass compare
+        repaired_snap = json.loads(json.dumps(broken_snap))
+        repaired_snap['deployment']['image'] = 'resources-v0.1.11'
+        repaired_snap['helm'] = {'appVersion': '0.1.11', 'activityDeclared': False, 'studio': {'dashboard': True, 'navigation': True}}
+        repaired_snap['pods'][0]['image'] = 'resources-v0.1.11'
+        repaired_snap['studio']['installed'] = '0.1.11'
+        repaired_snap['navigation'] = summary_ok
+        res_repaired = A.compare(broken_snap, repaired_snap)
+        self.assertTrue(res_repaired['navigation_declared'])
+        self.assertTrue(res_repaired['dashboard_declared'])
+        self.assertTrue(res_repaired['navigation_present'])
+        self.assertTrue(res_repaired['navigation_version_aligned'])
+        self.assertTrue(res_repaired['navigation_healthy'])
+        self.assertEqual(res_repaired['navigation_children_count'], [0, 3])
+        self.assertTrue(all(v is not False for k, v in res_repaired.items() if k not in A.COMPARE_INFORMATIONAL))
+
+        # Regression from 3 child menus down to 0 child menus MUST fail navigation_children_kept
+        regressed_snap = json.loads(json.dumps(repaired_snap))
+        regressed_snap['navigation'] = dict(summary_ok, childrenCount=0, children=[])
+        res_regressed = A.compare(repaired_snap, regressed_snap)
+        self.assertFalse(res_regressed['navigation_children_kept'])
+
+    def test_hub_studio_policy_validation_and_commands(self):
+        self.assertEqual(A.hub_origin({'HUB_MCP_URL': 'https://hub.verdantflare.ai/mcp'}), 'https://hub.verdantflare.ai')
+        self.assertEqual(A.login_origin({'HUB_MCP_URL': 'https://hub.verdantflare.ai/mcp'}), 'https://login.verdantflare.ai')
+        valid = {
+            'allowedGrants': ['app.request', 'navigation.request'],
+            'allowedServices': ['app-resources'],
+            'allowedMcpTools': [],
+            'allowNavigation': True,
+        }
+        self.assertEqual(A.validate_studio_policy_payload(valid)['allowNavigation'], True)
+        with self.assertRaises(ValueError):
+            A.validate_studio_policy_payload({'allowedGrants': [], 'allowedServices': []})
+        with self.assertRaises(ValueError):
+            A.validate_studio_policy_payload(valid | {'extraField': 1})
+
+        env = {'HUB_MCP_URL': 'https://hub.verdantflare.ai/mcp', 'HUB_ADMIN_USER': 'a@b.c', 'HUB_ADMIN_PASSWORD': 'pw'}
+        with tempfile.TemporaryDirectory() as d:
+            policy_path = os.path.join(d, 'resources.policy.json')
+            with open(policy_path, 'w', encoding='utf-8') as f:
+                json.dump(valid, f)
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc_dry = A.hub_studio_policy_command(env, 'resources', put_file=policy_path, apply=False)
+            self.assertEqual(rc_dry, 0)
+            self.assertTrue(json.loads(buf.getvalue())['dry_run'])
+
+            with mock.patch.object(A, 'HubAdmin') as admin_cls:
+                adm = admin_cls.return_value
+                adm.put_studio_policy.return_value = valid | {'appId': 'resources', 'revision': 1}
+                adm.get_studio_policy.return_value = (200, {'exists': True, 'appId': 'resources', 'revision': 1} | valid)
+                buf_apply = io.StringIO()
+                with contextlib.redirect_stdout(buf_apply):
+                    rc_apply = A.hub_studio_policy_command(env, 'resources', put_file=policy_path, apply=True)
+                self.assertEqual(rc_apply, 0)
+                self.assertTrue(json.loads(buf_apply.getvalue())['verified'])
+
+    def test_cli_network_error_structured_and_redacted(self):
+        home = os.path.expanduser('~')
+        err = A.urllib.error.URLError(PermissionError(13, f'blocked from {home}/secret/path'))
+        buf = io.StringIO()
+        with mock.patch.object(A, 'hub_get', side_effect=err), contextlib.redirect_stdout(buf):
+            rc = A.main(['hub-get', 'resources'])
+        self.assertEqual(rc, 1)
+        out = json.loads(buf.getvalue())
+        self.assertEqual(out['code'], 'NETWORK_UNAVAILABLE')
+        self.assertEqual(out['cause'], 'PermissionError')
+        self.assertNotIn(home, out['detail'])
+        self.assertIn('%USERPROFILE%', out['detail'])
+
+    def test_studio_upgrade_recovers_502_submission_unknown(self):
+        env = {'STUDIO_URL': 'https://studio.example', 'STUDIO_USERNAME': 'u', 'STUDIO_PASSWORD': 'p'}
+        before_card = {
+            'appId': 'resources', 'cardKey': 'installation:r', 'bindingRevision': 'sha256:' + 'f' * 64,
+            'installedVersion': '0.1.10', 'candidateVersion': '0.1.12', 'service': {'state': 'ready'},
+            'actions': [{'id': 'upgrade', 'enabled': True}],
+            'operation': {'operationId': 'op-old', 'status': 'succeeded'},
+        }
+        after_card = before_card | {'operation': {'operationId': 'op-recovered', 'status': 'running'}}
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(A, 'Studio') as studio_cls, mock.patch.object(A.time, 'sleep'):
+            st = studio_cls.return_value
+            st.view.side_effect = [{'items': [before_card]}, {'items': [after_card]}]
+            st.request.side_effect = [
+                (200, {'command': {'app_version': '0.1.12'}}),
+                (502, {'code': 'APPCENTER_SUBMISSION_UNKNOWN'}),
+                (200, {'status': 'succeeded', 'phase': 'completed'}),
+            ]
+            rc = A.studio_upgrade(env, 'resources', d, apply=True, poll_seconds=30)
+            self.assertEqual(rc, 0)
+            with open(os.path.join(d, 'resources.operation.json'), encoding='utf-8') as f:
+                saved = json.load(f)
+            self.assertEqual(saved['operationId'], 'op-recovered')
+
 
 if __name__ == '__main__':
     unittest.main()
