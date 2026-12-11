@@ -114,7 +114,16 @@ class ShotPromptTests(unittest.TestCase):
         self.shot["first_frame_sha256"] = "f" * 64
         self.quote["reference_mapping"] = [dict(artifact_id=slot["artifact_id"], tag=f"<Picture {i}>")
                                            for i, slot in enumerate(self.request["references"]["images"], 1)]
-        self.assertIn("第零帧", self.compile()["prompt"])
+        compiled = self.compile()
+        self.assertIn("第零帧", compiled["prompt"])
+        self.assertEqual(compiled["image_guidance"], "first_frame")
+        self.assertEqual(compiled["references"]["images"][0],
+                         {"artifact_id": ident, "purpose": "写实起幅参考"})
+        from channel_contract import validate_capability
+        compiled["mode"] = "reference_to_video"
+        compiled["references"].setdefault("videos", [])
+        compiled["references"].setdefault("audios", [])
+        validate_capability(compiled, {"modes": ["reference_to_video"]})
         self.fal()
         with self.assertRaisesRegex(ValueError, "parameters"):
             self.compile()

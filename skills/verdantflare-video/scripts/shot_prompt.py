@@ -54,7 +54,8 @@ def director_notes(entry):
 def reference_purpose(label, character, visible, offscreen, note, opening):
     """Derive the channel slot text and prompt label from this shot's direction."""
     if opening:
-        return "first_frame", "写实开场帧"
+        # Local H3 anchors images[0] through image_guidance, not a reserved I2V purpose.
+        return "写实起幅参考", "写实开场帧"
     if character in visible:
         label += "（本镜画内）"
     elif character in offscreen:

@@ -175,6 +175,6 @@ python3 scripts/video_client.py compile-shot --shot shot.json --scene-index shot
 
 换镜前把仍适用的取景、局部衣层、持物和对白要求写入本镜已签收的 `reference_notes`。编译器用该说明及本镜索引重写实际参考用途。H3 先用模板预检取得标签，随后对编译输出再预检，将后一次回执随输入包交接。
 
-请求模板取当次明确选择的 Studio 渠道、模型、授权预算、原幂等键及已导入的有序引用。H3 用同一组输入先做 Studio 预检取得真实媒体编号，再把编译后的完整请求交单镜岗位冻结、重新预检并投送。需要首帧引导时在逐镜文件填写已核准写实首帧的 `first_frame_sha256`，按实际尺寸检查后置于图片首槽，请求使用 `image_guidance=first_frame`。普通构图白模和光照预览始终提供空间与摄影参考。
+请求模板取当次明确选择的 Studio 渠道、模型、授权预算、原幂等键及已导入的有序引用。H3 用同一组输入先做 Studio 预检取得真实媒体编号，再把编译后的完整请求交单镜岗位冻结、重新预检并投送。需要首帧引导时在逐镜文件填写已核准写实首帧的 `first_frame_sha256`，按实际尺寸检查后置于图片首槽，请求使用 `image_guidance=first_frame`。本地 H3 的 `reference_to_video` 首槽用途写为描述性的“写实起幅参考”；不要使用留给 I2V/首尾帧模式的 `purpose=first_frame`。首帧控制由 `image_guidance` 与首槽真实图片决定，编译、预检和提交必须保持同一用途与顺序。普通构图白模和光照预览始终提供空间与摄影参考。
 
 明确选择 fal Seedance 2.0 reference-to-video 时省去 `--preflight` 编译参数，保留实际预算和有序引用；输出采用 `@Image1`、`@Video1`、`@Audio1`。该模式只承载软参考。若镜头必须用首帧引导，编译会指出模式冲突。正式提交仍对编译后的准确请求执行渠道能力、限额和报价预检。旧任务沿原 journal 恢复。

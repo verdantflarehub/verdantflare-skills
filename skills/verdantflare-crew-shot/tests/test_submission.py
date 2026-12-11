@@ -85,6 +85,27 @@ class SubmissionTests(unittest.TestCase):
                 self.adapter.create.assert_called_once()
                 self.journal.unlink()
 
+    def test_recovery_cannot_hide_lost_first_frame_guidance(self):
+        slot = {'artifact_id': 'opening', 'purpose': 'opening'}
+        self.request.update(image_guidance='first_frame', references={'images': [slot]})
+        mapping = [dict(slot, role='images', tag='<Picture 1>')]
+        quote = {'reference_mapping': mapping, 'image_guidance': 'first_frame'}
+        self.checked.update(request_sha256=gate.refs.request_digest(self.request),
+                            prompt_mapping=gate.prompt_mapping(quote, self.request))
+        self.adapter.preflight.return_value = quote
+        self.adapter.create.return_value = {'task_id': 'accepted', 'reference_mapping': mapping}
+        with patch.object(gate, 'check', return_value=self.checked):
+            self.assertEqual(self.submit()['state'], 'reconciliation_required')
+            self.adapter.recover.side_effect = None
+            for value in (None, 'reference', 'first_frame'):
+                receipt = {'reference_mapping': mapping}
+                if value is not None:
+                    receipt['image_guidance'] = value
+                self.adapter.recover.return_value = {'state': 'recovered', 'task_id': 'accepted', 'recovery': receipt}
+                self.assertEqual(self.submit()['state'], 'recovered' if value == 'first_frame'
+                                 else 'reconciliation_required')
+            self.adapter.create.assert_called_once()
+
     def test_fast_h3_ready_flag_requires_the_current_prompt(self):
         adapter = gate.MCPAdapter.__new__(gate.MCPAdapter)
         adapter.client = Mock()

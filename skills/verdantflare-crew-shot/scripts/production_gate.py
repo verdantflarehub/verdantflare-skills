@@ -426,6 +426,9 @@ def reference_receipt_error(record, response):
     """Check the accepted task against the preflight for this exact submission."""
     try:
         request = record['request'].get('arguments', record['request'])
+        if 'image_guidance' in request:
+            require(response.get('image_guidance') == request['image_guidance'],
+                    'accepted_image_guidance_changed_or_missing')
         rows = prompt_mapping(response, request)
         require(refs.request_digest(rows) == record['reference_mapping_sha256'],
                 'accepted_reference_mapping_changed')
