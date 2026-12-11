@@ -29,6 +29,65 @@ TINY_PNG = (
 )
 
 
+class RepositoryFigureTests(unittest.TestCase):
+    def test_existing_relative_svg_is_sufficient_in_repository_mode(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            plan = plan_lint.parse_doc_text("# Plan\n\n配图存储：仓库\n", root / "plan.md")
+            design = root / "DESIGN.md"
+            design.write_text("# Design\n\n```text\nA\n --> B\n --> C\n```\n\n![diagram](drawings/cut.svg)\n", encoding="utf-8")
+            figure = root / "drawings/cut.svg"
+            figure.parent.mkdir()
+            figure.write_text('<svg xmlns="http://www.w3.org/2000/svg"><path d="M1 1h8"/></svg>')
+            self.assertEqual(plan_lint.validate_design_and_images(root, design, plan), ([], 0))
+            for invalid in ("<html/>", "<svg>"):
+                with self.subTest(invalid=invalid):
+                    figure.write_text(invalid)
+                    issues, result = plan_lint.validate_design_and_images(root, design, plan)
+                    self.assertEqual(result, 1)
+                    self.assertEqual([i.code for i in issues], ["PL-CP0-IMG"])
+
+    def test_linked_full_size_image_must_open(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            design = root / "DESIGN.md"
+            plan = plan_lint.parse_doc_text("# Plan\n\n配图存储：仓库\n", root / "plan.md")
+            (root / "preview.png").write_bytes(TINY_PNG)
+            for markup in ("[![diagram](preview.png)](original.svg)",
+                           "<a href='original.svg'><img src='preview.png'></a>",
+                           "<table><tr><td><a href='original.svg'><img src='preview.png'></a></td></tr></table>"):
+                with self.subTest(markup=markup):
+                    design.write_text("# Design\n\n```text\nA\n -> B\n -> C\n```\n\n" + markup)
+                    original = root / "original.svg"
+                    original.unlink(missing_ok=True)
+                    issues, code = plan_lint.validate_design_and_images(root, design, plan)
+                    self.assertEqual(code, 1)
+                    self.assertEqual(len(issues), 1)
+                    self.assertIn("original.svg", issues[0].message)
+                    original.write_text("<svg xmlns='http://www.w3.org/2000/svg'/>")
+                    self.assertEqual(plan_lint.validate_design_and_images(root, design, plan), ([], 0))
+
+    def test_valid_repository_figure_does_not_hide_missing_html_image(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            assets = root / "docs/assets/design"
+            assets.mkdir(parents=True)
+            (assets / "present.png").write_bytes(TINY_PNG)
+            plan = plan_lint.parse_doc_text("# Plan\n\n配图存储：仓库\n", root / "plan.md")
+            design = root / "docs/design.md"
+            design.write_text("# Design\n\n```text\nA\n -> B\n -> C\n```\n\n"
+                              "![flow](assets/design/present.png)\n\n"
+                              "<table><tr><td><img src='examples/missing.png'></td></tr></table>\n\n"
+                              "```html\n<img src='example-only.png'>\n```\n", encoding="utf-8")
+            issues, code = plan_lint.validate_design_and_images(root, design, plan)
+            self.assertEqual(code, 1)
+            self.assertEqual([issue.code for issue in issues], ["PL-CP0-IMG"])
+            self.assertIn("examples/missing.png", issues[0].message)
+            (design.parent / "examples").mkdir()
+            (design.parent / "examples/missing.png").write_bytes(TINY_PNG)
+            self.assertEqual(plan_lint.validate_design_and_images(root, design, plan), ([], 0))
+
+
 def run_cli(*args: str) -> tuple[int, str, str]:
     out_buf, err_buf = io.StringIO(), io.StringIO()
     with mock.patch("sys.stdout", out_buf), mock.patch("sys.stderr", err_buf):

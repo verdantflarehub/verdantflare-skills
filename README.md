@@ -45,12 +45,18 @@ Blender 0.1.5 的首次工程恢复已通过干净工作副本、真实内容服
 
 对白入口：[`verdantflare-speech`](skills/verdantflare-speech/SKILL.md) 0.3.0，通过 Studio 生成对白／旁白，复用固定参考声线，恢复原任务并归档。Speech 0.1.1、IndexTTS2 0.1.3 和原生 Artifact／Project 交接已完成真实旁白验证；执行时仍发现实际工具和 Schema。源码更新不代表客户端已安装。
 
-短剧相关能力统一为一个研发 Skill：
+影视制作 1.0.0 开发版提供四个协作入口。
+
+- [编剧](skills/x-verdantflare-screenwriting/SKILL.md)交付逐场事件、对白和反应。
+- [导演](skills/x-verdantflare-directing/SKILL.md)交付画框、机位、连续性和目标渠道提示。
+- [剪辑](skills/x-verdantflare-video-edit/SKILL.md)可独立处理既有素材与采用区间。
+
+原项目及完整创作由统筹接续。
 
 - [`x-verdantflare-short-drama`](skills/x-verdantflare-short-drama/SKILL.md)：编剧、审核、导演、制作，按需进入表演、本机拆解与广告适配模块。
 - 完整剧本交付六类独立文档，见[规范](skills/x-verdantflare-short-drama/references/writing/script-package-standard.md)与[模板](skills/x-verdantflare-short-drama/references/writing/delivery-templates.md)。
 - 本轮发布新增[多版本媒体执行方案](skills/x-verdantflare-short-drama/references/production/execution-planning.md)与[编写模板](skills/x-verdantflare-short-drama/references/production/execution-plan-template.md)，用于宣传片的要求收敛、分批生成、素材盘点与粗剪交接。
-- 旧目录与命令迁移见[迁移说明](skills/x-verdantflare-short-drama/references/migration.md)。仅保留一个可发现入口，媒体调用继续由 Image / Video / Music Skill 执行。
+- 旧目录与命令迁移见[迁移说明](skills/x-verdantflare-short-drama/references/migration.md)。原短剧入口保留兼容路径，媒体调用由专业技能执行。
 
 已发布 GitHub 版本 `x-verdantflare-short-drama-v0.2.0`，包含独立安装包与 SHA-256 校验文件；未发布到 Center Catalog，已安装客户端不会自动更新。
 

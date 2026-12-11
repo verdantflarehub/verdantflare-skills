@@ -15,6 +15,8 @@ import sys
 import zipfile
 import platform
 import unicodedata
+import posixpath
+from urllib.parse import unquote, urlsplit
 
 from recipes import VIDEO, VIDEO_FILES, source_key, transform, transform_name
 from media_recipes import FILES as MEDIA_FILES
@@ -23,7 +25,7 @@ from speech_recipes import SPEECH, FILES as SPEECH_FILES
 from drama_recipes import DRAMA, FILES as DRAMA_FILES
 from blender_recipes import BLENDER, FILES as BLENDER_FILES
 
-VERSION = '0.2.8'
+VERSION = '0.2.9'
 SCHEMA = 'vf.skills.handoff/v2'
 TOOL_FILES = ('delivery.py', 'recipes.py', 'media_recipes.py', 'music_recipes.py', 'speech_recipes.py', 'drama_recipes.py', 'blender_recipes.py',
               'video_projection.py', 'handoff.schema.json', 'README.md',
@@ -65,8 +67,11 @@ ALLOW = {
              'references/display-associations.md', 'references/workspace.md',
              'references/mcp-authority.md', 'scripts/check_video_display.py'),
     IDS[7]: ('SKILL.md', 'agents/openai.yaml', 'references/evidence.md',
-             'references/delivery.md', 'references/prompts.md', 'scripts/audit_images.py'),
+             'references/delivery.md', 'references/prompts.md', 'references/character-sheet.md',
+             'scripts/audit_images.py'),
     IDS[8]: ('SKILL.md', 'agents/openai.yaml', 'references/video-evidence.md',
+             'references/01.base-category.md', 'references/01.base-workflow.md',
+             'references/01.base-rules.md', 'references/01.base-acceptance.md',
              'references/learning-contracts.generated.json', 'references/model-prompts.md',
              'references/analysis-service.md', 'references/analysis.md',
              'references/mcp-results.md', 'references/world-save.md', 'scripts/check_learning.py'),
@@ -296,6 +301,7 @@ def build(root, lock, output):
     sources = locked_sources(root, lock)
     need(output_records(sources, lock['release_id']) == lock['outputs'], 'DERIVED_OUTPUT_MISMATCH')
     derived = derive(sources, lock['release_id'])
+    verify_public_references(derived)
     need(source_state(root) == lock['source_repository'], 'SOURCE_REPO_STATE_CHANGED')
     files = {'source-lock.json': encoded(lock)}
     entries = []
@@ -345,6 +351,37 @@ def build(root, lock, output):
     return result
 
 
+def verify_public_references(payload):
+    """Check static inline navigation against this release, never fetch URLs.
+
+    This is a file/dependency check, not runtime or remote-source verification.
+    Fenced and inline code examples are not navigation. Dynamic paths and
+    reference-style Markdown remain outside this deliberately bounded check.
+    """
+    for name, raw in payload.items():
+        if not name.endswith('.md'):
+            continue
+        text = re.sub(r'^(`{3,}|~{3,}).*?^\1[^\n]*$', '', raw.decode('utf-8'),
+                      flags=re.MULTILINE | re.DOTALL)
+        text = re.sub(r'`[^`\n]*`', '', text)
+        owner = name.split('/')[0]
+        allowed, pending = {owner}, [owner]
+        while pending:
+            for dep in REQUIRES[pending.pop()]:
+                if dep not in allowed:
+                    allowed.add(dep)
+                    pending.append(dep)
+        for link in re.findall(r'\]\(([^)\s]+)\)', text):
+            url = urlsplit(link)
+            if url.scheme or url.netloc:
+                need(url.scheme in ('https', 'http', 'mailto'), 'PUBLIC_LINK_SCHEME')
+                continue
+            relative = unquote(url.path)
+            target = posixpath.normpath(posixpath.join(posixpath.dirname(name), relative)) if relative else name
+            need(target in payload, 'PUBLIC_REFERENCE_MISSING')
+            need(target.split('/')[0] in allowed, 'PUBLIC_DEPENDENCY_UNDECLARED')
+
+
 def verify_archive(data, leaf, lock, pkg):
     exact(leaf, ('skill_id', 'files'))
     need(leaf['skill_id'] == pkg and type(leaf['files']) is list, 'INVALID_FILE_MANIFEST')
@@ -372,6 +409,7 @@ def verify_archive(data, leaf, lock, pkg):
         descriptor = z.read(f'{pkg}/skill.json')
         need(descriptor == transform(pkg, 'skill.json', b'', release_id=lock['release_id']),
              'SKILL_DESCRIPTOR_MISMATCH')
+        return {info.filename: z.read(info) for info in infos}
 
 
 def verify(root):
@@ -395,6 +433,7 @@ def verify(root):
     need(type(m['packages']) is list and [e.get('id') for e in m['packages']] == list(IDS), 'PACKAGE_SET_MISMATCH')
     expected = {'release-manifest.json': raw, 'source-lock.json': lock_bytes}
     count = 0
+    payload = {}
     for entry in m['packages']:
         exact(entry, ('id', 'version', 'requires', 'status', 'blockers', 'artifact'))
         pkg = entry['id']
@@ -411,9 +450,10 @@ def verify(root):
         need(type(a['size']) is int and len(archive) == a['size'] and digest(archive) == a['sha256'], 'ARTIFACT_HASH_MISMATCH')
         leaf_raw = read_file(root, a['file_manifest'], MAX_JSON)
         need(digest(leaf_raw) == a['file_manifest_sha256'], 'FILE_MANIFEST_HASH_MISMATCH')
-        verify_archive(archive, decode(leaf_raw), lock, pkg)
+        payload.update(verify_archive(archive, decode(leaf_raw), lock, pkg))
         expected[a['path']], expected[a['file_manifest']] = archive, leaf_raw
         count += 1
+    verify_public_references(payload)
     sums = ''.join(f'{digest(b)}  {n}\n' for n, b in sorted(expected.items())).encode()
     need(read_file(root, 'SHA256SUMS', MAX_JSON) == sums, 'CHECKSUM_FILE_MISMATCH')
     actual = set()

@@ -23,7 +23,9 @@ class ProjectionTests(unittest.TestCase):
     def test_projection_has_no_admin_import_and_keeps_public_commands(self):
         output, record = p.project(self.raw, self.digest)
         self.assertFalse({'config', 'task_store'} & set(record['imports']))
-        self.assertNotIn(b'du-0', output)
+        self.assertIn(b'du-0', output)
+        self.assertEqual(record['h3_public_profiles'],
+                         {'h3-fasth3': 'fasth3-nvfp4', 'h3-singularity': 'du-0'})
         self.assertIn(b'fasth3-nvfp4', output)
         self.assertIn(b"STUDIO_VIDEO_CLIENT_CONTRACT = 'channel-capabilities-v1'", output)
         self.assertEqual(output, p.project(self.raw, self.digest)[0])
@@ -39,7 +41,7 @@ class ProjectionTests(unittest.TestCase):
                 result = subprocess.run([sys.executable, str(target), command], capture_output=True, text=True)
                 self.assertEqual(result.returncode, 2)
             denied = subprocess.run([sys.executable, str(target), 'generate', '--prompt', 'test',
-                                     '--quality-profile', 'du-0'], capture_output=True, text=True)
+                                     '--quality-profile', 'unknown'], capture_output=True, text=True)
             self.assertEqual(denied.returncode, 2)
 
     def test_changed_source_and_unknown_admin_dependency_fail_closed(self):
@@ -50,6 +52,13 @@ class ProjectionTests(unittest.TestCase):
             p.project(changed, hashlib.sha256(changed).hexdigest())
         changed = self.raw.replace(b'    values = load_env()', b'    values = __import__("config").load_config()')
         with self.assertRaisesRegex(ValueError, 'DYNAMIC_SOURCE'):
+            p.project(changed, hashlib.sha256(changed).hexdigest())
+
+    def test_current_route_mapping_cannot_drift_with_a_new_source_hash(self):
+        changed = self.raw.replace(b'"h3-fasth3": "fasth3-nvfp4"',
+                                   b'"h3-fasth3": "du-0"', 1)
+        self.assertNotEqual(changed, self.raw)
+        with self.assertRaisesRegex(ValueError, 'H3_SOURCE_SHAPE_CHANGED'):
             p.project(changed, hashlib.sha256(changed).hexdigest())
 
     def test_existing_mcp_regressions_use_generated_module(self):

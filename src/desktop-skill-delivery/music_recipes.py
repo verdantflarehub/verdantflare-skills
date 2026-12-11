@@ -97,7 +97,7 @@ def transform(name, raw):
     if name == 'SKILL.md':
         text = once(text, '，也用于已有音乐项目续作与技能研发优化。', '，也用于已有音乐项目续作。')
         text = once(text, PROJECT_URL, 'references/common-project-world.md')
-        text = once(text, ENV_URL, 'references/common-connection.md')
+        text = once(text, '[环境说明](../ENVIRONMENT.md)', '[环境说明](references/common-connection.md)')
         text = once(text, VOICE_BASE + 'world/music/voice-model.md', 'references/voice-model.md')
         paragraph = '用户要求研发或优化本技能时，处理通用工作流与能力契约，不以某首歌作为默认交付，也不自动运行音乐生成、转换或远端部署。先核对技能说明、本地服务实现、实际部署工具三者的差异；只把真实可用的能力写成可执行步骤。按 [技能研发检查](references/skill-development.md) 维护配置、文档与验证边界。\n\n'
         text = once(text, paragraph, '')

@@ -146,6 +146,16 @@ class ReviewHistoryTest(unittest.TestCase):
         self.assertEqual(found["prior_records"][1]["superseded_by"], ["actor"])
         document = document.rsplit("\n", 1)[0]
         partial = history(call, project, current, revision)
+        self.assertEqual(partial["legacy_implementation_notes"], [])
+        old_implementation = event("old-note", revision, current, kind="implementation")
+        header, body = render_event(old_implementation)
+        document = header + "\n" + body
+        notes = history(call, project, current, revision)
+        self.assertEqual(notes["records"], [])
+        self.assertEqual([note["record"] for note in notes["legacy_implementation_notes"]], [body])
+        self.assertEqual(history(call, project, original, revision)["legacy_implementation_notes"], [])
+        document = document.replace("play the take", "changed note")
+        self.assertEqual(history(call, project, current, revision)["legacy_implementation_notes"], [])
         self.assertEqual(partial["incomplete_events"], ["actor"])
         self.assertEqual(partial["records"], [])
         self.assertEqual(partial["prior_records"], [])

@@ -9,6 +9,8 @@ from pathlib import Path
 import sys
 import tempfile
 
+from check_edit import check_edit
+from project_review import prior_decision, recorded_events, render_event
 import validate_reference_reuse as refs
 import validate_visual_review as visual
 
@@ -127,6 +129,108 @@ def check_camera(camera, unit, base):
         verified(camera['preview'], base)
 
 
+def reviewed_shot(unit, basis_root):
+    """The source of requirements is the pinned scene index, outside the request packet."""
+    require('scene_index' in unit, 'scene_index_required_for_new_shot')
+    index = strict_load(verified(unit['scene_index'], basis_root))
+    require(index.get('version') == 2, 'scene_index_requires_current_views')
+    shot = index['shots'][unit['shot_id']]
+    require(index['book_sha256'] == unit['book_sha256'], 'scene_book_revision_changed')
+    require(shot['space_sha256'] == unit['camera']['blend_sha256']
+            and shot['camera'] == unit['camera'].get('id'), 'shot_camera_or_space_changed')
+    actors = unit['review_requirements']['actors']
+    require(set(shot['actors']) == set(actors), 'shot_roster_changed')
+    expected = shot['references']
+
+    def asset(key, role, **binding):
+        item = expected.get(key, {})
+        require(item.get('role') == role and all(item.get(k) == v for k, v in binding.items()),
+                'shot_asset_binding:' + key)
+        return item['sha256']
+
+    for name, actor in shot['actors'].items():
+        require(asset(actor['face'], 'identity', character_id=name) == actors[name]['original_identity']
+                and asset(actor['look'], 'wardrobe', character_id=name) == actors[name]['approved_look'],
+                'shot_actor_baseline:' + name)
+        views = actor.get('views', {})
+        require(set(views) == {'front', 'side', 'back'}, 'body_views_missing:' + name)
+        binding = {'character_id': name, 'look_id': actor['look']}
+        if 'board' in actor:
+            asset(actor['board'], 'body_board', **binding)
+            hashes = expected[actor['board']]['source_views']
+            require(set(hashes) == set(views), 'board_source_views_missing:' + name)
+        else:
+            hashes = {angle: asset(key, 'body_view', angle=angle, **binding) for angle, key in views.items()}
+        require(len(set(hashes.values())) == 3, 'body_views_repeated:' + name)
+    frame_hashes = {asset(key, 'camera_frame', camera_id=shot['camera'], space_sha256=shot['space_sha256'])
+                    for key in shot['camera_frames']}
+    require(len(frame_hashes) >= (2 if unit['camera'].get('moving') else 1), 'shot_camera_frames_missing')
+    for key in shot['props']:
+        asset(key, 'prop')
+    return shot
+
+
+def check_shot_inputs(shot, request, imports, base):
+    slots, _ = refs.input_slots(request)
+    used_images = {slot['artifact_id'] for slot in slots if slot['slot'].startswith(
+        ('references.images.', 'reference_artifact_ids.')) or slot['slot'] == 'source_artifact_id'}
+    images = {r['key']: r for r in imports if r['artifact_id'] in used_images}
+    for key, asset in shot['references'].items():
+        record = images.get(key, {})
+        require(record.get('sha256') == asset['sha256'], 'shot_image_missing_or_changed:' + key)
+        receipt = strict_load(verified(record.get('receipt'), base))
+        artifact = receipt.get('artifact', receipt)
+        require(artifact.get('project_id') == request['project_id'] and
+                artifact.get('artifact_id', artifact.get('video_artifact_id')) == record['artifact_id'] and
+                artifact.get('sha256') == record['sha256'], 'shot_import_receipt_mismatch:' + key)
+
+
+def check_preparation_evidence(request, unit, data, base, fingerprints):
+    """Check scope and binding of observations; never infer visual truth from files."""
+    checks = data['semantics']['checks']
+
+    def observation(name):
+        item = checks.get(name, {})
+        require(item.get('fingerprint') == fingerprints['visual'], 'preparation_stale:' + name)
+        require(item.get('outcome') == 'pass', 'preparation_not_passed:' + name)
+        require(item.get('reviewer') and item.get('observation'), 'preparation_observation_missing:' + name)
+        require(item.get('remaining_defects') == [], 'preparation_defects:' + name)
+        require(bool(item.get('evidence')), 'preparation_evidence_missing:' + name)
+        for evidence in item['evidence']:
+            verified(evidence, base)
+        return item
+
+    if request.get('image_guidance') == 'first_frame':
+        quality = observation('input_quality')
+        images = request.get('references', {}).get('images', [])
+        require(bool(images), 'quality_first_frame_missing')
+        imported = [x for x in data['imports'] if x.get('artifact_id') == images[0]['artifact_id']]
+        require(len(imported) == 1, 'quality_first_frame_ambiguous')
+        require(quality.get('subject_sha256') == imported[0]['sha256'], 'quality_wrong_input')
+        require(quality.get('inspection_scale') == 'native_pixels', 'quality_native_review_missing')
+        require(bool(quality.get('source_lineage')), 'quality_lineage_missing')
+        for source in quality['source_lineage']:
+            verified(source, base)
+
+    required_parts = unit.get('preparation_requirements', {}).get('contact_parts', [])
+    contact = (bool(required_parts) or unit.get('review_requirements', {}).get('contact_shot')
+               or 'action_readability' in unit.get('semantic_checks', {}))
+    if contact:
+        require(bool(required_parts) and len(set(required_parts)) == len(required_parts),
+                'contact_requirements_missing')
+        visibility = observation('contact_visibility')
+        parts = visibility.get('parts', {})
+        for name in required_parts:
+            part = parts.get(name, {})
+            require(part.get('outcome') == 'pass', 'contact_part_unverified:' + name)
+            require(part.get('evidence_kind') in {'photographic_contact', 'static_contact_projection'},
+                    'contact_evidence_kind:' + name)
+            require(part.get('observation') and part.get('region'), 'contact_region_missing:' + name)
+            require(bool(part.get('evidence')), 'contact_part_evidence_missing:' + name)
+            for evidence in part['evidence']:
+                verified(evidence, base)
+
+
 def check(packet_path, basis_path, basis_sha256):
     packet, basis, unit, d, fingerprints = load_inputs(packet_path, basis_path, basis_sha256)
     base = Path(packet_path).parent
@@ -140,6 +244,7 @@ def check(packet_path, basis_path, basis_sha256):
     locks['required_references'] = unit['required_references']
     errors, target = refs.validate_request(d['imports'], d['request'], locks, require_bindings=True)
     require(not errors, 'request_reference_check:' + '|'.join(errors))
+    check_shot_inputs(reviewed_shot(unit, Path(basis_path).parent), request, d['imports'], base)
     audit = refs.validate(d['imports'], d['audit'], base, target)
     require(not audit['errors'], 'reference_provenance_check:' + '|'.join(audit['errors']))
     provenance = {r['key']: r for r in d['audit']['references']}
@@ -150,6 +255,7 @@ def check(packet_path, basis_path, basis_sha256):
             require(item.get('role') in {'space', 'camera'}, 'proxy_not_performance:' + key)
     check_events(d['action'], unit)
     check_camera(d['camera'], unit, base)
+    check_preparation_evidence(request, unit, d, base, fingerprints)
     required = dict(unit['semantic_checks'])
     if unit.get('repeat_defect'):
         core = {k: v for k, v in request.items() if k not in {'seed', 'idempotency_key', 'title'}}
@@ -197,6 +303,7 @@ def submit(packet, basis, basis_sha256, journal, adapter):
     require(again['fingerprints'] == checked['fingerprints'] and
             again['request_sha256'] == frozen_hash, 'input_changed_during_preflight')
     record = {'state': 'submission_unknown', 'request': frozen, 'request_sha256': frozen_hash,
+              'shot_inputs_checked': True,
               'basis_sha256': basis_sha256, 'fingerprints': checked['fingerprints']}
     # Persist before any side effect; O_EXCL arbitrates concurrent submitters.
     try:
@@ -216,6 +323,53 @@ def submit(packet, basis, basis_sha256, journal, adapter):
         record['state'] = 'submission_unknown'
     atomic_write(journal, record)
     return record
+
+
+class ImageMCPAdapter:
+    """Submit the already imported inputs of a reviewed shot through Studio Image."""
+    def __init__(self, image_client_path):
+        spec = importlib.util.spec_from_file_location('_film_image_client', image_client_path)
+        self.client = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.client)
+        self.url, self.token = self.client.load_config()
+        require(self.client.is_mcp_endpoint(self.url), 'studio_image_mcp_required')
+        self.admitted_digest = None
+
+    def call(self, tool, args):
+        return self.client.call_mcp_tool(self.url, self.token, tool, args)
+
+    def preflight(self, saved):
+        self.admitted_digest = None
+        args = saved['arguments']
+        require(saved.get('name') in {'image.create', 'image.edit'} and 'references' not in args,
+                'image_tool_required')
+        if saved['name'] == 'image.edit':
+            require(bool(args.get('source_artifact_id')), 'image_edit_source_required')
+        engines = self.call('image.capabilities', {})['engines']
+        choices = [e for e in engines if e['engine'] == args['engine'] and e.get('enabled') is True
+                   and args['model'] in [e.get('model'), *e.get('supported_models', [])]]
+        require(len(choices) == 1, 'image_engine_or_model_unavailable')
+        caps = choices[0]
+        limits = caps.get('limits', {})
+        maximum = limits.get('max_reference_images', caps.get('max_reference_images'))
+        if maximum is None:
+            maximum = {'google-flow': 3, 'gemini': 6}.get(args['engine'])
+        count = len(args.get('reference_artifact_ids', [])) + int(bool(args.get('source_artifact_id')))
+        if maximum is not None:
+            require(count <= maximum, 'image_reference_capacity_exceeded')
+        if caps.get('budget_limit_required'):
+            require(args.get('budget_limit') is not None, 'image_budget_required')
+        self.admitted_digest = refs.request_digest(saved)
+
+    def create(self, saved):
+        require(self.admitted_digest == refs.request_digest(saved), 'preflight_required')
+        self.admitted_digest = None
+        return self.call(saved['name'], saved['arguments'])
+
+    def recover(self, record):
+        if record.get('task_id'):
+            return self.call('image.status', {'task_id': record['task_id']})
+        return {'state': 'reconciliation_required', 'request_sha256': record.get('request_sha256')}
 
 
 class MCPAdapter:
@@ -280,7 +434,55 @@ class MCPAdapter:
         return {'state': 'reconciliation_required', 'request_sha256': record.get('request_sha256')}
 
 
-def adopt(report_path, selection_path, expected_selection_sha256):
+def adopted_interval(report, unit, observed, candidate_sha):
+    """Check each observed event against the frames consumed by the edit."""
+    decision = report['cut_decision']
+    require(decision['source'] == candidate_sha, 'edit_candidate_mismatch')
+    events = {}
+    for key in unit['required_events']:
+        item = observed[key]
+        events[key] = [item['frame'], item.get('end_frame_exclusive', item['frame'] + 1)]
+    cut = {**decision, 'events': events}
+    try:
+        mapping = check_edit({'timeline_fps': decision['timeline_fps'],
+            'required_events': [], 'min_visible_frames': unit.get('min_visible_frames', {}), 'cuts': [cut]})
+    except (ValueError, TypeError, KeyError, ZeroDivisionError) as exc:
+        raise GateError('invalid_adopted_interval:' + str(exc)) from exc
+    for before, after in unit.get('event_order', []):
+        require(mapping['events'][before][0] < mapping['events'][after][0], 'edit_event_order_conflict')
+    return {'decision': decision, 'mapping': mapping}
+
+
+def approved_cut_events(report, unit, current, base):
+    """Bind the explicit human decisions to this version, cut and required dimensions."""
+    approval = current.get('cut_approval')
+    require(isinstance(approval, dict), 'cut_approval_record_required')
+    book = verified(approval['review_document'], base).read_bytes().decode('utf-8')
+    entries, _ = recorded_events(book)
+    superseded = {prior_decision(eid, body) for eid, body in entries.items()}
+    decision = report['cut_decision']
+    binding = {'unit': report['unit'], 'basis_sha256': report['basis']['sha256'],
+               'decision_sha256': refs.request_digest(decision)}
+    required = {'video', 'audio', 'cut'} | set(unit.get('approval_dimensions', []))
+    accepted = set()
+    ids = []
+    for ref in approval['events']:
+        event = strict_load(verified(ref, base))
+        _, body = render_event(event)
+        require(entries.get(event['id']) == body and event['kind'] == 'human_decision'
+                and event['purpose'] == 'approved_video' and event.get('decision') == 'approved',
+                'human_cut_decision_required')
+        require(event['id'] not in superseded, 'human_cut_decision_superseded')
+        require(event.get('adoption') == binding, 'approved_cut_or_basis_changed')
+        require(any(item['sha256'] == decision['source'] for item in event['materials']),
+                'approved_cut_source_changed')
+        accepted.add(event['dimension'])
+        ids.append(event['id'])
+    require(required <= accepted, 'approved_cut_dimension_missing')
+    return ids
+
+
+def adopt(report_path, selection_path, expected_selection_sha256, *, purpose='approved_video'):
     """Atomically replace local edit selection, not an encoded film or approval."""
     report_path, selection_path = Path(report_path), Path(selection_path)
     base, report = report_path.parent, strict_load(report_path)
@@ -295,12 +497,17 @@ def adopt(report_path, selection_path, expected_selection_sha256):
     for actor, expected in review_requirements['actors'].items():
         for key in ('original_identity', 'approved_look'):
             require(v['actors'][actor][key]['sha256'] == expected[key], 'output_actor_baseline_changed')
-    outcome = visual.validate(v, base)
+    outcome = visual.validate(v, base, empty_cast_confirmed=unit['review_requirements']['actors'] == {})
     require(outcome['evidence_complete'], 'output_review_incomplete:' + '|'.join(outcome['errors']))
     require(v['media_kind'] == 'video', 'video_required')
     current = strict_load(verified(v['current_review'], base))
     # A candidate can be reviewed locally, but cannot become a selected take silently.
-    require(current.get('status') == 'approved_video', 'video_selection_not_approved')
+    require(purpose in ('approved_video', 'workprint'), 'unsupported_edit_purpose')
+    if purpose == 'workprint':
+        require(current.get('status') in ('candidate', 'in_review', 'pending_user_review', 'approved_video'),
+                'candidate_unavailable_for_workprint')
+    else:
+        require(current.get('status') == 'approved_video', 'video_selection_not_approved')
     request_hash = refs.digest(verified(v['request'], base))
     require(report['request_sha256'] == request_hash, 'output_request_mismatch')
     origin = strict_load(verified(report['origin_journal'], base))
@@ -308,6 +515,28 @@ def adopt(report_path, selection_path, expected_selection_sha256):
     require(origin['request_sha256'] == refs.request_digest(strict_load(verified(v['request'], base))),
             'origin_request_mismatch')
     require(current.get('task_id') == origin['task_id'], 'candidate_task_mismatch')
+    if 'scene_index' in unit:
+        shot = reviewed_shot(unit, basis_path.parent)
+        require(origin.get('shot_inputs_checked') is True, 'candidate_shot_inputs_unverified')
+        checks = v['checks']
+        for name, actor in shot['actors'].items():
+            expected = shot['references']
+            hashes = (expected[actor['board']]['source_views'] if 'board' in actor else
+                      {angle: expected[key]['sha256'] for angle, key in actor['views'].items()})
+            require(checks[name + '/wardrobe'].get('reference_views') == hashes,
+                    'candidate_wardrobe_comparison_missing:' + name)
+        require(checks['space'].get('camera_frames') ==
+                [shot['references'][k]['sha256'] for k in shot['camera_frames']],
+                'candidate_camera_comparison_missing')
+    quality = report.get('image_quality', {})
+    require(quality.get('candidate_sha256') == v['candidate']['sha256'], 'output_quality_wrong_candidate')
+    require(quality.get('outcome') == 'pass' and quality.get('remaining_defects') == [],
+            'output_quality_not_passed')
+    require(quality.get('inspection_scale') == 'native_and_delivery' and
+            quality.get('reviewer') and quality.get('observation') and quality.get('evidence'),
+            'output_quality_evidence_missing')
+    for evidence in quality['evidence']:
+        verified(evidence, base)
     for kind in ('video', 'audio'):
         review = report['playback'][kind]
         require(review['kind'] == 'observed_' + kind and review['coverage'] == 'complete_original_speed',
@@ -324,6 +553,12 @@ def adopt(report_path, selection_path, expected_selection_sha256):
         event = observed[key]
         require(type(event['frame']) is int and event['frame'] >= 0 and event['observation'], 'event_observation_missing')
         verified(event['evidence'], base)
+    interval = None
+    if purpose == 'workprint' or unit.get('require_cut_decision') or 'cut_decision' in report:
+        require('cut_decision' in report, 'edit_decision_required')
+        interval = adopted_interval(report, unit, observed, v['candidate']['sha256'])
+        if purpose == 'approved_video':
+            interval['approval_events'] = approved_cut_events(report, unit, current, base)
     lock_path = selection_path.with_suffix(selection_path.suffix + '.lock')
     try:
         lock = os.open(lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
@@ -336,10 +571,13 @@ def adopt(report_path, selection_path, expected_selection_sha256):
         require(old.get('basis_sha256') == report['basis']['sha256'] == origin['basis_sha256'],
                 'selection_basis_mismatch')
         new = copy.deepcopy(old)
-        new.setdefault('takes', {})[report['unit']] = {
+        track = 'working_takes' if purpose == 'workprint' else 'takes'
+        new.setdefault(track, {})[report['unit']] = {
             'candidate': {**v['candidate'], 'path': os.path.relpath(verified(v['candidate'], base), selection_path.parent)},
             'origin_report': os.path.relpath(report_path, selection_path.parent),
-            'report_sha256': refs.digest(report_path), 'status': 'approved_video'}
+            'report_sha256': refs.digest(report_path), 'status': purpose}
+        if interval is not None:
+            new[track][report['unit']]['cut'] = interval
         backup = selection_path.with_name(selection_path.name + '.' + expected_selection_sha256 + '.bak')
         if not backup.exists():
             with backup.open('xb') as stream:
@@ -354,14 +592,23 @@ def adopt(report_path, selection_path, expected_selection_sha256):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=['check'])
+    parser.add_argument('command', choices=['check', 'submit-image', 'submit-video'])
     parser.add_argument('--packet', type=Path, required=True)
     parser.add_argument('--basis', type=Path, required=True)
     parser.add_argument('--basis-sha256', required=True)
+    parser.add_argument('--client', type=Path, help='Installed Image or Video client script')
+    parser.add_argument('--journal', type=Path)
     args = parser.parse_args()
     try:
-        result = check(args.packet, args.basis, args.basis_sha256)
-        result.pop('request')  # Do not dump prompts or local paths to logs.
+        if args.command == 'check':
+            result = check(args.packet, args.basis, args.basis_sha256)
+            result.pop('request')
+        else:
+            if not args.client or not args.journal:
+                parser.error('submission requires --client and --journal')
+            adapter = ImageMCPAdapter(args.client) if args.command == 'submit-image' else MCPAdapter(args.client)
+            result = submit(args.packet, args.basis, args.basis_sha256, args.journal, adapter)
+            result = {k: result[k] for k in ('state', 'task_id', 'request_sha256', 'recovery', 'status') if k in result}
     except (KeyError, TypeError, ValueError, OSError) as exc:
         result = {'record_check_passed': False, 'error': str(exc) if isinstance(exc, GateError) else type(exc).__name__}
     print(json.dumps(result, ensure_ascii=False, indent=2))

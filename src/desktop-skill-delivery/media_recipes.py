@@ -7,7 +7,7 @@ COMMON = ('references/common-connection.md', 'references/common-project-world.md
 FILES = {
     IMAGE: ('SKILL.md', 'agents/openai.yaml', 'scripts/image_client.py', 'scripts/load_env.py',
             'references/cli.md', 'references/contracts.md', 'references/workflow.md',
-            'references/visual-specs.md', 'references/google.md', 'references/grok.md',
+            'references/visual-specs.md', 'references/surface-quality.md', 'references/google.md', 'references/grok.md',
             'references/moss-image.md', 'references/content-rating-step.md',
             'references/content-rating-rubric.md', *COMMON),
     MV: ('SKILL.md', 'agents/openai.yaml', 'scripts/load_env.py',

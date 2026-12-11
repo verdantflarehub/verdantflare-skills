@@ -25,8 +25,8 @@ class BootstrapSourceClosureTests(unittest.TestCase):
                     path.write_bytes(raw)
             script = ('import sys; from pathlib import Path; root=Path(sys.argv[1]).resolve(); '
                 'sys.path.insert(0,str(root)); import offline_operation, native_install_operation, tool_name_diagnostic, host_discovery, host_workbuddy; '
-                'from runtime_tools import runtime_lifecycle, native_lifecycle; '
-                'mods=[offline_operation,native_install_operation,runtime_lifecycle,native_lifecycle,tool_name_diagnostic,host_discovery,host_workbuddy]; '
+                'from runtime_tools import runtime_lifecycle, native_lifecycle, local_evidence; '
+                'mods=[offline_operation,native_install_operation,runtime_lifecycle,native_lifecycle,local_evidence,tool_name_diagnostic,host_discovery,host_workbuddy]; '
                 'assert all(Path(m.__file__).resolve().is_relative_to(root) for m in mods); '
                 'print("EXPORTED_SOURCE_IMPORTS_VERIFIED")')
             def run():

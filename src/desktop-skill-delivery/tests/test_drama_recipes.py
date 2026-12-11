@@ -34,7 +34,7 @@ class DramaRecipeTests(unittest.TestCase):
 
     def test_public_links_anchors_and_explicit_blender_dependency(self):
         payload = self.payload()
-        self.assertEqual(len(payload), 41)
+        self.assertEqual(len(payload), 58)
         self.assertFalse(any(n.startswith('tests/') for n in payload))
         for name, data in payload.items():
             if not name.endswith('.md'):
@@ -67,7 +67,11 @@ class DramaRecipeTests(unittest.TestCase):
         payload = self.payload()
         scripts = {Path(n).stem for n in payload if n.endswith('.py')}
         seen = set()
-        self.assertEqual(len(scripts), 6)
+        self.assertEqual(len(scripts), 11)
+        self.assertTrue({'check_edit', 'project_review', 'scene_book', 'sync_review'} <= scripts)
+        self.assertEqual(payload['scripts/check_edit.py'],
+                         (TOOL.parents[1] / 'skills' / d.DRAMA / 'scripts/check_edit.py').read_bytes())
+        self.assertIn('production_gate', scripts)
         self.assertIn('references/production/generation-preparation.schema.json', payload)
         for name in payload:
             if not name.endswith(('.py', '.json')):

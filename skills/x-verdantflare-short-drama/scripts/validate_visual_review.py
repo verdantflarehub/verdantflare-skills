@@ -10,7 +10,7 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def validate(report, base):
+def validate(report, base, *, empty_cast_confirmed=False):
     errors = []
 
     def require(condition, message):
@@ -58,7 +58,7 @@ def validate(report, base):
         except (OSError, ValueError, AttributeError, TypeError):
             errors.append('Current review is not a valid object')
     actors = report.get('actors')
-    require(isinstance(actors, dict) and bool(actors), 'Actor baseline mapping required')
+    require(isinstance(actors, dict) and (actors or empty_cast_confirmed), 'Actor baseline mapping required')
     if not isinstance(actors, dict):
         actors = {}
     required = {'space', 'props'}

@@ -784,6 +784,24 @@ def hub_baseline(env, app, helm):
             'packageDigest': digest, 'matchesHelm': bool(helm) and digest == helm.get('packageDigest')}
 
 
+def navigation_baseline(studio):
+    """Record user-visible routes, including other apps sharing the same sidebar."""
+    status, value = studio.request('GET', '/studio/navigation')
+    if status != 200 or not isinstance(value, dict):
+        raise RuntimeError(f'Studio navigation read failed: HTTP {status}')
+    projection = value['projection']
+    scope = projection['scope']
+    identity = [scope[key] for key in ('userId', 'organizationId', 'stationId')]
+    routes = {}
+    for entry in projection['entries']:
+        parent = entry['appId'] + '/' + entry['entryId']
+        routes[parent] = [entry['title'], entry['route'], entry['pinned']]
+        for child in entry.get('children') or []:
+            routes[parent + '/' + child['entryId']] = [child['title'], child['route']]
+    return {'scope': hashlib.sha256(json.dumps(identity).encode()).hexdigest(),
+            'mode': value['mode'], 'routes': routes}
+
+
 def snapshot(env, app):
     studio = Studio(env)
     studio.login()
@@ -824,6 +842,7 @@ def snapshot(env, app):
         'app': cluster.get('app', app),
         'installationId': cluster.get('installationId'),
         'category': resolved_category,
+        **({'navigationBaseline': navigation_baseline(studio)} if resolved_category == 'system' else {}),
         'namespace': cluster.get('namespace'),
         'workload': cluster.get('workload'),
         'replicas': cluster.get('replicas'),
@@ -1014,6 +1033,19 @@ def compare(before, after):
         result |= {
             'studio_service_state': (after.get('studio') or {}).get('service'),
         }
+    if category == 'system':
+        old, new = before.get('navigationBaseline'), after.get('navigationBaseline')
+        if not old or not new:
+            result['navigation_preserved'] = None
+            result['navigation_evidence'] = 'baseline_unavailable'
+        elif (old['scope'], old['mode']) != (new['scope'], new['mode']):
+            result['navigation_preserved'] = False
+            result['navigation_evidence'] = 'scope_or_mode_changed'
+        else:
+            changes = {key: {'before': value, 'after': new['routes'].get(key)}
+                       for key, value in old['routes'].items() if new['routes'].get(key) != value}
+            result['navigation_preserved'] = not changes
+            result['navigation_differences'] = changes
     return result
 
 

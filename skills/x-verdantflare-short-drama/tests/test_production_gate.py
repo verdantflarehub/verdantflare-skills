@@ -41,9 +41,11 @@ class GateTests(unittest.TestCase):
         self.evidence = self.write('evidence.txt', b'synthetic test evidence; not actual viewing')
         approved = self.write('approved.json', {'decision': 'approved'})
         self.imports, self.audit = [], {'references': []}
-        for key in ('face', 'look_back', 'camera'):
+        for key in ('face', 'look_back', 'camera', 'front', 'side', 'back', 'camera_mid', 'camera_end'):
             image = self.write(key + '.bin', key.encode())
-            self.imports.append({'key': key, 'artifact_id': 'art_' + key, 'sha256': image['sha256']})
+            receipt = self.write(key + '-receipt.json', {'artifact': {'project_id': 'fixture-project',
+                                 'artifact_id': 'art_' + key, 'sha256': image['sha256']}})
+            self.imports.append({'key': key, 'artifact_id': 'art_' + key, 'sha256': image['sha256'], 'receipt': receipt})
             self.audit['references'].append({'key': key, 'role': 'camera' if key == 'camera' else key,
                 'source_kind': 'blender_camera' if key == 'camera' else 'approved_image',
                 'input': image, 'source': image, 'source_review': approved})
@@ -64,6 +66,22 @@ class GateTests(unittest.TestCase):
         self.basis = {'project_id': 'fixture-project', 'units': {'u1': self.unit}}
         self.unit['review_requirements'] = {'contact_shot': False, 'join_required': False,
             'actors': {'A': {'original_identity': self.imports[0]['sha256'], 'approved_look': self.imports[1]['sha256']}}}
+        camera_id = 'C1'
+        self.unit['camera']['id'] = camera_id
+        expected = {row['key']: {'sha256': row['sha256']} for row in self.imports}
+        expected['face'].update(role='identity', character_id='A')
+        expected['look_back'].update(role='wardrobe', character_id='A')
+        self.views = {a: a for a in ('front', 'side', 'back')}
+        for angle in self.views:
+            expected[angle].update(role='body_view', character_id='A', look_id='look_back', angle=angle)
+        frames = ['camera', 'camera_mid', 'camera_end']
+        for key in frames:
+            expected[key].update(role='camera_frame', camera_id=camera_id, space_sha256='a'*64)
+        self.shot = {'actors': {'A': {'face': 'face', 'look': 'look_back', 'views': self.views}},
+                     'camera': camera_id, 'space_sha256': 'a'*64, 'camera_frames': frames,
+                     'props': [], 'references': expected}
+        self.index = {'version': 2, 'book_sha256': 'b'*64, 'shots': {'S1': self.shot}}
+        self.unit.update(shot_id='S1', book_sha256='b'*64, scene_index=self.write('index.json', self.index))
         self.camera = {'blend_sha256': 'a' * 64, 'parameters': {'lens': 35}, 'purpose': 'space_and_camera',
             'path_reviewed': True, 'preview': self.evidence,
             'checkpoints': {k: {'outcome': 'pass', 'observation': 'Synthetic unobstructed projection.',
@@ -115,10 +133,137 @@ class GateTests(unittest.TestCase):
         self.assertEqual(self.adapter.sent, [])
         self.assertFalse((self.base/'journal.json').exists())
 
+    def test_missing_view_in_both_request_and_local_requirements(self):
+        self.unit['required_references'] = [r for r in self.imports if r['key'] != 'back']
+        self.unit['required_references'] = [{**r, 'basis': 'fixture'} for r in self.unit['required_references']]
+        self.imports = [r for r in self.imports if r['key'] != 'back']
+        self.request['references']['images'] = [r for r in self.request['references']['images'] if r['purpose'] != 'back']
+        self.freeze()
+        self.rejects('shot_image_missing_or_changed:back')
+
+    def test_wrong_actor_camera_and_missing_index(self):
+        for key, field, value in [('side', 'character_id', 'B'), ('camera', 'camera_id', 'C2')]:
+            with self.subTest(key=key):
+                index = copy.deepcopy(self.index)
+                index['shots']['S1']['references'][key][field] = value
+                self.unit['scene_index'] = self.write('index.json', index)
+                self.freeze()
+                self.rejects('shot_asset_binding')
+        self.unit.pop('scene_index')
+        self.freeze()
+        self.rejects('scene_index_required')
+
+    def test_image_fields_enforce_same_inputs_and_refuse_mask_as_body_view(self):
+        ids = [x['artifact_id'] for x in self.imports]
+        self.request.pop('references')
+        self.request.update(source_artifact_id=ids[0], reference_artifact_ids=ids[1:])
+        self.freeze()
+        gate.check(self.base/'packet.json', self.base/'basis.json', self.basis_sha)
+        self.request['reference_artifact_ids'].remove('art_back')
+        self.request['mask_artifact_id'] = 'art_back'
+        self.freeze()
+        self.rejects('shot_image_missing_or_changed:back')
+
+    def test_wrong_project_in_actual_import_receipt(self):
+        self.imports[0]['receipt'] = self.write('other-project.json', {'artifact': {
+            'project_id': 'other', 'artifact_id': 'art_face', 'sha256': self.imports[0]['sha256']}})
+        self.freeze()
+        self.rejects('shot_import_receipt_mismatch:face')
+
+    def test_image_adapter_capacity_and_exact_create(self):
+        adapter = gate.ImageMCPAdapter.__new__(gate.ImageMCPAdapter)
+        calls = []
+        caps = {'engine': 'studio-fixture', 'model': 'm', 'enabled': True, 'limits': {'max_reference_images': 1}}
+        def call(tool, args):
+            calls.append((tool, args))
+            return {'engines': [caps]} if tool == 'image.capabilities' else {'task_id': 'fixture'}
+        adapter.call = call
+        saved = {'name': 'image.edit', 'arguments': {'engine': 'studio-fixture', 'model': 'm',
+                 'source_artifact_id': 'base', 'reference_artifact_ids': ['back']}}
+        with self.assertRaisesRegex(gate.GateError, 'capacity'):
+            adapter.preflight(saved)
+        self.assertEqual(len(calls), 1)
+        caps['limits']['max_reference_images'] = 2
+        adapter.preflight(saved)
+        self.assertEqual(adapter.create(saved)['task_id'], 'fixture')
+        self.assertEqual(calls[-1], ('image.edit', saved['arguments']))
+
+    def test_candidate_wardrobe_requires_same_three_view_comparison(self):
+        report = self.output_review()
+        del report['visual_review']['checks']['A/wardrobe']['reference_views']['back']
+        self.write('output.json', report)
+        with self.assertRaisesRegex(gate.GateError, 'candidate_wardrobe_comparison_missing'):
+            gate.adopt(self.base/'output.json', self.base/'selection.json', self.selection['sha256'])
+
     def test_positive_exact_request_submitted_once_and_recovered(self):
         self.submit()
         self.submit()
         self.assertEqual(self.adapter.sent, [self.request])
+        self.assertEqual(len(self.adapter.recovered), 1)
+
+    def prepare_quality_contact(self):
+        self.request['image_guidance'] = 'first_frame'
+        self.unit['preparation_requirements'] = {'contact_parts': ['near_palm', 'far_palm']}
+        fp = self.freeze()['visual']
+        common = {'fingerprint': fp, 'outcome': 'pass', 'reviewer': 'test-fixture',
+                  'observation': 'Synthetic explicit judgment, not image perception.',
+                  'remaining_defects': [], 'evidence': [self.evidence]}
+        self.semantics['checks']['input_quality'] = {**common,
+            'subject_sha256': self.imports[0]['sha256'], 'inspection_scale': 'native_pixels',
+            'source_lineage': [self.audit['references'][0]['input']]}
+        self.semantics['checks']['contact_visibility'] = {**common,
+            'parts': {name: {'outcome': 'pass', 'evidence_kind': 'photographic_contact',
+                'observation': 'Synthetic arm-to-palm chain visible.', 'region': [1, 2, 3, 4],
+                'evidence': [self.evidence]} for name in ('near_palm', 'far_palm')}}
+        self.save_semantics()
+
+    def save_semantics(self):
+        self.packet['semantics'] = self.write('semantics.json', self.semantics)
+        self.write('packet.json', self.packet)
+
+    def test_quality_missing_blocks_create_and_preflight(self):
+        self.request['image_guidance'] = 'first_frame'
+        self.freeze()
+        self.adapter.on_preflight = lambda: self.fail('Must fail before remote preflight')
+        self.rejects('preparation_stale:input_quality')
+
+    def test_quality_known_defects_cannot_be_overridden_by_pass(self):
+        self.prepare_quality_contact()
+        self.semantics['checks']['input_quality']['remaining_defects'] = ['Muddy source fabric']
+        self.save_semantics()
+        self.rejects('preparation_defects:input_quality')
+
+    def test_quality_observation_cannot_refer_to_another_input(self):
+        self.prepare_quality_contact()
+        self.semantics['checks']['input_quality']['subject_sha256'] = self.imports[1]['sha256']
+        self.save_semantics()
+        self.rejects('quality_wrong_input')
+
+    def test_cylinder_cannot_prove_far_palm_even_with_pass(self):
+        self.prepare_quality_contact()
+        self.semantics['checks']['contact_visibility']['parts']['far_palm']['evidence_kind'] = 'cylinder_occupancy'
+        self.save_semantics()
+        self.rejects('contact_evidence_kind:far_palm')
+
+    def test_occluded_required_palm_blocks_submission(self):
+        self.prepare_quality_contact()
+        self.semantics['checks']['contact_visibility']['parts']['far_palm']['outcome'] = 'unknown'
+        self.save_semantics()
+        self.rejects('contact_part_unverified:far_palm')
+
+    def test_required_contact_scope_cannot_be_deleted_from_packet(self):
+        self.prepare_quality_contact()
+        del self.semantics['checks']['contact_visibility']['parts']['far_palm']
+        self.save_semantics()
+        self.rejects('contact_part_unverified:far_palm')
+
+    def test_quality_contact_pass_and_existing_job_recovery(self):
+        self.prepare_quality_contact()
+        self.submit()
+        self.semantics['checks'].clear()
+        self.save_semantics()
+        self.submit()  # A submitted job remains recoverable despite newer preparation failure.
+        self.assertEqual(len(self.adapter.sent), 1)
         self.assertEqual(len(self.adapter.recovered), 1)
 
     def test_negative_01_remove_back_and_local_requirement(self):
@@ -245,9 +390,14 @@ class GateTests(unittest.TestCase):
         checks['A/identity']['comparison'] = {**actor, 'candidate': candidate}
         v = {'candidate': candidate, 'request': request, 'current_review': current, 'actors': {'A': actor},
              'contact_shot': False, 'join_required': False, 'media_kind': 'video', 'playback_reviewed': True, 'checks': checks}
-        origin = self.write('origin.json', {'state': 'submitted', 'task_id': 'mock-one', 'basis_sha256': self.basis_sha,
+        checks['A/wardrobe']['reference_views'] = {k: self.shot['references'][k]['sha256'] for k in self.views}
+        checks['space']['camera_frames'] = [self.shot['references'][k]['sha256'] for k in self.shot['camera_frames']]
+        origin = self.write('origin.json', {'state': 'submitted', 'shot_inputs_checked': True, 'task_id': 'mock-one', 'basis_sha256': self.basis_sha,
                                            'request_sha256': gate.refs.request_digest(self.request)})
         report = {'visual_review': v, 'request_sha256': request['sha256'], 'basis': self.basis_spec, 'origin_journal': origin,
+            'image_quality': {'candidate_sha256': candidate['sha256'], 'outcome': 'pass', 'remaining_defects': [],
+                'inspection_scale': 'native_and_delivery', 'reviewer': 'test-fixture',
+                'observation': 'Synthetic fixture; no real quality claim.', 'evidence': [self.evidence]},
             'unit': 'u1', 'playback': {kind: {'kind': 'observed_' + kind, 'coverage': 'complete_original_speed',
                 'candidate_sha256': candidate['sha256'], 'outcome': 'pass', 'reviewer': 'test-fixture',
                 'observation': 'Synthetic fixture only', 'evidence': self.evidence} for kind in ('audio', 'video')},
@@ -277,6 +427,102 @@ class GateTests(unittest.TestCase):
         self.write('output.json', report)
         with self.assertRaisesRegex(gate.GateError, 'playback_modality'):
             self.adopt()
+
+    def test_output_motion_approval_does_not_clear_dirty_image(self):
+        report = self.output_review()
+        report['image_quality']['remaining_defects'] = ['Texture blotches remain']
+        self.write('output.json', report)
+        with self.assertRaisesRegex(gate.GateError, 'output_quality_not_passed'):
+            self.adopt()
+        self.assertEqual(gate.refs.digest(self.base/'selection.json'), self.selection['sha256'])
+
+    def test_output_quality_requires_current_candidate(self):
+        report = self.output_review()
+        report['image_quality']['candidate_sha256'] = '0' * 64
+        self.write('output.json', report)
+        with self.assertRaisesRegex(gate.GateError, 'output_quality_wrong_candidate'):
+            self.adopt()
+        self.assertEqual(gate.refs.digest(self.base/'selection.json'), self.selection['sha256'])
+
+    def test_workprint_cannot_overwrite_approved_take_and_must_keep_release(self):
+        report = self.output_review()
+        candidate = report['visual_review']['candidate']['sha256']
+        report['cut_decision'] = {'source': candidate, 'source_frames': 25, 'source_fps': 24,
+                                  'timeline_fps': 24, 'in': 0, 'out': 24, 'speed': 1}
+        current = gate.strict_load(self.base/'current.json')
+        current['status'] = 'candidate'
+        report['visual_review']['current_review'] = self.write('current.json', current)
+        self.selection = self.write('selection.json', {'takes': {'u1': 'previous'},
+                                                       'basis_sha256': self.basis_sha})
+        self.write('output.json', report)
+        gate.adopt(self.base/'output.json', self.base/'selection.json', self.selection['sha256'],
+                   purpose='workprint')
+        selected = gate.strict_load(self.base/'selection.json')
+        self.assertEqual(selected['takes']['u1'], 'previous')
+        self.assertEqual(selected['working_takes']['u1']['status'], 'workprint')
+        report['cut_decision']['out'] = report['observed_events']['release']['frame']
+        self.write('output.json', report)
+        baseline = gate.refs.digest(self.base/'selection.json')
+        with self.assertRaisesRegex(gate.GateError, 'invalid_adopted_interval'):
+            gate.adopt(self.base/'output.json', self.base/'selection.json', baseline,
+                       purpose='workprint')
+        self.assertEqual(gate.refs.digest(self.base/'selection.json'), baseline)
+
+    def test_formal_cut_uses_versioned_human_decisions(self):
+        report = self.output_review()
+        source = report['visual_review']['candidate']['sha256']
+        cut = {'source': source, 'source_frames': 25, 'source_fps': 24,
+               'timeline_fps': 24, 'in': 0, 'out': 24, 'speed': 1}
+        report['cut_decision'] = cut
+        current = gate.strict_load(self.base/'current.json')
+        uid = '10000000-0000-7000-8000-000000000001'
+        event_refs, records = [], []
+        for dim in ('wardrobe', 'video', 'audio', 'cut'):
+            event = {'id': dim, 'dimension': dim, 'kind': 'human_decision', 'note': 'test only',
+                     'decision': 'approved', 'quote': '同意这个维度', 'purpose': 'approved_video', 'scope': 'u1', 'source': 'fixture',
+                     'adoption': {'unit': 'u1', 'basis_sha256': self.basis_sha,
+                                  'decision_sha256': gate.refs.request_digest(cut)},
+                     'materials': [{'file_id': uid, 'revision_id': uid, 'sha256': source}]}
+            event_refs.append(self.write(dim + '.json', event))
+            marker, body = gate.render_event(event)
+            records.append(marker + '\n' + body + '\n<!-- vf-review-end:' + dim + ' -->')
+        approval = {'review_document': self.write('book.md', '\n'.join(records).encode()),
+                    'events': event_refs[:1]}
+        current['cut_approval'] = approval
+        report['visual_review']['current_review'] = self.write('current.json', current)
+        self.write('output.json', report)
+        with self.assertRaisesRegex(gate.GateError, 'dimension_missing'):
+            self.adopt()
+        approval['events'] = event_refs
+        report['visual_review']['current_review'] = self.write('current.json', current)
+        cut['out'] = 23
+        self.write('output.json', report)
+        with self.assertRaisesRegex(gate.GateError, 'cut_or_basis_changed'):
+            self.adopt()
+        cut['out'] = 24
+        self.write('output.json', report)
+        # A correction on another fixed take still withdraws the old cut decision.
+        correction = dict(event, id='use-b', supersedes='cut', quote='剪点改用B',
+                          materials=[dict(event['materials'][0], sha256='b' * 64)])
+        marker, body = gate.render_event(correction)
+        updated_book = records + [marker + '\n' + body + '\n<!-- vf-review-end:use-b -->']
+        approval['review_document'] = self.write('book.md', '\n'.join(updated_book).encode())
+        report['visual_review']['current_review'] = self.write('current.json', current)
+        self.write('output.json', report)
+        with self.assertRaisesRegex(gate.GateError, 'superseded'):
+            self.adopt()
+        self.assertEqual(gate.refs.digest(self.base/'selection.json'), self.selection['sha256'])
+
+        # The correction changes only the cut. Keep the other three approvals
+        # when the reviewer explicitly selects the original take again.
+        restored = dict(event, id='use-a-again', supersedes='use-b', quote='剪点改回A')
+        marker, body = gate.render_event(restored)
+        updated_book.append(marker + '\n' + body + '\n<!-- vf-review-end:use-a-again -->')
+        approval['review_document'] = self.write('book.md', '\n'.join(updated_book).encode())
+        approval['events'] = event_refs[:-1] + [self.write('restored.json', restored)]
+        report['visual_review']['current_review'] = self.write('current.json', current)
+        self.write('output.json', report)
+        self.assertTrue(self.adopt()['selection_updated'])
 
     def test_positive_adopt_retains_previous_manifest_and_no_render_claim(self):
         self.output_review()

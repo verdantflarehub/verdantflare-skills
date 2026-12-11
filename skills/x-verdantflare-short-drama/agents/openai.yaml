@@ -1,4 +1,4 @@
 interface:
-  display_name: "VerdantFlare 短剧"
-  short_description: "统一完成短剧编剧、审核、导演、制作与六类设计基础文档交接"
-  default_prompt: "使用 $x-verdantflare-short-drama 按当前阶段完成这部短剧；完整剧本任务须交付六类文档、版本索引与返修记录。"
+  display_name: "VerdantFlare 影视制作统筹"
+  short_description: "从一句话或专业方案组织逐场编剧、导演、参考、生成、剪辑与项目审核"
+  default_prompt: "使用 $x-verdantflare-short-drama 按本项目模式制作作品，沿用固定人物、造型与空间，更新同一份项目审核文档。"

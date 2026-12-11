@@ -425,6 +425,18 @@
         "scripts/app_update.py",
         "scripts/test_app_update.py"
       ]
+    },
+    {
+      "id": "verdantflare-crew-story",
+      "requires": [],
+      "files": [
+        "SKILL.md",
+        "references/01.design-story.entrypoint.md",
+        "references/02.character-biography.entrypoint.md",
+        "references/03.develop-revise.entrypoint.md",
+        "references/common-crew-task.md",
+        "references/common-project-world.md"
+      ]
     }
   ]
 }

@@ -6,6 +6,10 @@ import hashlib
 DRAMA = 'x-verdantflare-short-drama'
 FILES = ('SKILL.md',
  'agents/openai.yaml',
+ 'references/01.base-category.md',
+ 'references/01.base-workflow.md',
+ 'references/01.base-rules.md',
+ 'references/01.base-acceptance.md',
  'references/commercial/guide.md',
  'references/commercial/workflow.md',
  'references/content-rating-rubric.md',
@@ -14,14 +18,20 @@ FILES = ('SKILL.md',
  'references/directing/guide.md',
  'references/directing/plan-contract.md',
  'references/directing/storyboard.md',
+ 'references/directing/shot-language.md',
+ 'references/directing/shot-language-sources.md',
  'references/local-breakdown/guide.md',
  'references/local-breakdown/handoff.md',
  'references/migration.md',
  'references/performance/dialogue.md',
+ 'references/performance/action-analysis.md',
+ 'references/performance/request-evidence.md',
  'references/performance/guide.md',
  'references/performance/microexpressions.md',
  'references/performance/performance.md',
  'references/performance/rework-evidence.md',
+ 'references/performance/canonical-restart.md',
+ 'references/performance/output-evidence.md',
  'references/production/asset-bible-template.md',
  'references/production/blender-whitebox.md',
  'references/production/character-consistency-package.md',
@@ -30,6 +40,8 @@ FILES = ('SKILL.md',
  'references/production/generation-preparation.schema.json',
  'references/production/generation-review.md',
  'references/production/guide.md',
+ 'references/production/project-review.md',
+ 'references/production/execution-gate.md',
  'references/production/scene-keyframe-video.md',
  'references/production/series-workflow-template.md',
  'references/production/workflow.md',
@@ -41,16 +53,17 @@ FILES = ('SKILL.md',
  'references/writing/script-package-standard.md',
  'scripts/breakdown.py',
  'scripts/build_identity_comparison.py',
+ 'scripts/production_gate.py',
+ 'scripts/check_edit.py',
+ 'scripts/project_review.py',
+ 'scripts/scene_book.py',
+ 'scripts/sync_review.py',
  'scripts/validate_plan.py',
  'scripts/validate_preparation.py',
  'scripts/validate_reference_reuse.py',
  'scripts/validate_visual_review.py')
-REPLACEMENTS = {'SKILL.md': [('编剧、审核和文字设计可独立使用本包。运行校验器需要 Python 3.10 或更高版本；本机拆解另外需要 Ollama 及已安装的 '
-               '`gemma3:12b`，不自动拉取。图像、视频、音乐和对白执行按实际任务使用对应已安装 Skill 与宿主能力；模块中的外部链接固定到可追溯源码版本，作为依赖说明，不是自动安装或调用授权。',
-               '编剧、审核和文字设计可独立使用本包。脚本使用发行集合提供的受管 Python 3.10+；准备校验需要 jsonschema，身份对照图需要 '
-               'Pillow，缺运行时的工程候选不能声称这些脚本可用。本机拆解另依赖已运行的本机 Ollama 和已安装的 '
-               '`gemma3:12b`，不自动下载权重或改变远端端点。媒体、项目及白模流程使用同一发行集合锁定的 Image、Video、Music、Speech、Music-MV、Project、Artifact 与 '
-               '[Blender](../verdantflare-blender/SKILL.md) 技能；依赖缺失时对应步骤保持未完成，不从私有仓库临时补齐，也不由文件装配推断可调用。')],
+REPLACEMENTS = {'SKILL.md': [('文字设计可独立完成。脚本需Python 3.10+，相对于本技能目录运行：',
+    '文字设计可独立完成。脚本使用同发行集合的受管 Python 3.10+；准备校验需要 jsonschema，身份对照图需要 Pillow，缺运行时不得声称脚本可用。相对于本技能目录运行：')],
  'references/commercial/guide.md': [('https://github.com/verdantflarehub/verdantflare-skills/blob/3c5a282fc4e8c30bda3bbfeef173f43d543bf93d/skills/verdantflare-image/SKILL.md',
                                      '../../../verdantflare-image/SKILL.md'),
                                     ('https://github.com/verdantflarehub/verdantflare-skills/blob/9320ed7f1af6dfe6dc3ad5d43cff4e68685df586/skills/verdantflare-video/SKILL.md',
@@ -87,6 +100,8 @@ REPLACEMENTS = {'SKILL.md': [('编剧、审核和文字设计可独立使用本�
 def source_key(name):
     if name not in FILES:
         raise ValueError('PUBLIC_FILE_NOT_ALLOWED')
+    if name == 'scripts/check_edit.py':
+        return f'skills/x-verdantflare-video-edit/{name}'
     return f'skills/{DRAMA}/{name}'
 
 

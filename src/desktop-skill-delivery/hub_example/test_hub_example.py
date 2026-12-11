@@ -76,6 +76,30 @@ class HubExampleTests(unittest.TestCase):
         self.assertIsNone(fixture['publishedReleaseId']);self.assertTrue(fixture['sample'])
         self.assertEqual(fixture['distribution'],'unavailable')
 
+    def test_documented_relative_sibling_download(self):
+        result=self.run_cli('download','--root','.','--skill','verdantflare-project',
+                            '--output','../documented-download',cwd=self.recipient,
+                            tool=self.recipient/'hub_example.py')
+        receipt=json.loads(result.stdout)
+        self.assertEqual(receipt['status'],'engineering_bytes_copied')
+        self.assertFalse(receipt['installationPerformed'])
+        for name,record in receipt['files'].items():
+            raw=(self.base/'documented-download'/name).read_bytes()
+            self.assertEqual(hashlib.sha256(raw).hexdigest(),record['sha256'])
+
+    def test_normalized_internal_and_link_outputs_still_rejected(self):
+        internal='../recipient/blocked-download'
+        result=self.run_cli('download','--root','.','--skill','verdantflare-project',
+                            '--output',internal,cwd=self.recipient,
+                            tool=self.recipient/'hub_example.py',expected=2)
+        self.assertEqual(json.loads(result.stderr)['error'],'OUTPUT_INSIDE_EXAMPLE')
+        self.assertFalse((self.recipient/'blocked-download').exists())
+        link=self.base/'output-link';link.symlink_to(self.base,target_is_directory=True)
+        result=self.run_cli('download','--root',str(self.recipient),'--skill','verdantflare-project',
+                            '--output',str(link/'../link-download'),cwd=self.base,expected=2)
+        self.assertEqual(json.loads(result.stderr)['error'],'LINK_REJECTED')
+        self.assertFalse((self.base/'link-download').exists())
+
     def test_scenarios_unknown_ids_and_no_output_on_rejection(self):
         root=self.recipient
         for scenario,reason in [('withdrawn','SIMULATED_RELEASE_WITHDRAWN'),('checksum-mismatch','SIMULATED_CHECKSUM_MISMATCH')]:

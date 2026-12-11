@@ -50,7 +50,9 @@ Go 测试使用受管 SDK，须关闭网络和自动工具链，并将模块／�
 
 ## 6. 原生离线安装事务
 
-`offline-operation --request <file>` 接收有限工程请求，支持 `apply`、`uninstall`、`recover`、只读 `status` 及 `inventory`、`collect`、`recover-gc`、`migrate-binding`，复用同一三资源核心与运行时维护器。首次只能新建隔离作用域，接续必须匹配作用域 ID、格式和资源版本；不能接管已有用户目录。`apply` 接收外部摘要指定的完整 11 包工程候选，运行时来自已核实随包树，地址使用 `.invalid`，不读取凭据。`interrupt_after` 只供工程测试真实进程退出，公开流程不提供。
+`offline-operation --request <file>` 接收有限工程请求，支持 `apply`、`uninstall`、`recover`、只读 `status`、受管资源 `verify` 及 `inventory`、`collect`、`recover-gc`、`migrate-binding`，复用同一三资源核心与运行时维护器。首次只能新建隔离作用域，接续必须匹配作用域 ID、格式和资源版本；不能接管已有用户目录。`apply` 接收外部摘要指定的完整 11 包工程候选，运行时来自已核实随包树，地址使用 `.invalid`，不读取凭据。`interrupt_after` 只供工程测试真实进程退出，公开流程不提供。
+
+`verify` 只接收公共字段，核对已有安装记录与受管技能、VF 配置节点及激活运行时，允许无关配置编辑，不恢复或覆盖改动。完整返回 `offline_resources_verified`，卸载后无本工具所有权返回 `offline_resources_absent`，冲突或混合缺失返回 `offline_resources_degraded` 并退出 1；缺失登记、活动租约及未恢复事务直接拒绝，退出 2。此动作与 `vf-bootstrap verify` 的随包资源核验不同，后者不检查已安装内容；两者均不能证明发行签名、宿主加载或 MCP 可用。
 
 [offline_operation.py](offline_operation.py) 负责请求、包与作用域校验和事务接入；原始运行时清单、版本存储及生命周期维护器均随新资源纳管。在首次暂存前登记封闭工程作用域，后续暂存、安装、恢复和维护均遵守同一活动锁；`status` 保持只读。盘点返回版本、保护原因和快照摘要，回收必须指定版本及刚读取的快照，未完成回收沿原记录恢复。
 

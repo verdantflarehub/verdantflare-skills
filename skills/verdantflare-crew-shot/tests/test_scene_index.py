@@ -61,6 +61,49 @@ class SceneIndexTests(unittest.TestCase):
         request['route'] = 'independent-channel'
         gate.check_compiled_prompt(request, self.unit, self.root, self.shot, imports, None)
 
+    def test_reaction_requires_its_own_signed_cue(self):
+        action = {
+            'initial': {'call': 'heard', 'partner': 'stopped'},
+            'events': [{'id': 'look', 'description': 'glances at partner',
+                        'requires': {'call': 'heard'}, 'sets': {}}],
+        }
+        unit = {'required_events': ['look']}
+        gate.check_events(action, unit)
+        unit['reaction_cues'] = {'look': {'partner': 'stopped'}}
+        with self.assertRaisesRegex(gate.GateError, 'reaction_cue_mismatch:look:partner'):
+            gate.check_events(action, unit)
+        action['events'][0]['requires']['partner'] = 'stopped'
+        gate.check_events(action, unit)
+        action['initial']['partner'] = 'walking'
+        with self.assertRaisesRegex(gate.GateError, 'event_precondition_conflict:look'):
+            gate.check_events(action, unit)
+        unit['reaction_cues'] = {'missing': {'partner': 'stopped'}}
+        with self.assertRaisesRegex(gate.GateError, 'reaction_event_missing'):
+            gate.check_events(action, unit)
+
+    def test_action_sheet_covers_signed_reactions_in_order(self):
+        signed = [dict(id='scene/father', description='父亲停手'), dict(id='scene/girl', description='女儿抬眼')]
+        father = dict(id='father', description='父亲停手')
+        girl = dict(id='eyes', description='看向门口', scene_event='scene/girl')
+        extra = dict(id='pause', description='短暂停顿')
+        gate.check_director_events([father, extra, girl], signed)
+        with self.assertRaisesRegex(gate.GateError, 'missing_director_event:scene/girl'):
+            gate.check_director_events([father, extra], signed)
+        with self.assertRaisesRegex(gate.GateError, 'director_event_out_of_order:scene/girl'):
+            gate.check_director_events([girl, father], signed)
+        with self.assertRaisesRegex(gate.GateError, 'unknown_director_event'):
+            gate.check_director_events([father, dict(girl, scene_event='other')], signed)
+        with self.assertRaisesRegex(gate.GateError, 'ambiguous_director_event:father'):
+            gate.check_director_events([father], [*signed, dict(id='again', description='父亲停手')])
+
+    def test_fingerprint_report_lists_each_binding_problem_without_approving_content(self):
+        unit = {'semantic_checks': {'face': 'visual', 'look': 'visual', 'line': 'sound'}, 'repeat_defect': True}
+        checks = {'face': {'fingerprint': 'old'}, 'look': {'fingerprint': 'v', 'outcome': 'reject'}}
+        result = gate.fingerprint_report(unit, checks, {'visual': 'v'})
+        self.assertEqual(result['fingerprints'], {'visual': 'v'})
+        self.assertEqual(result['observation_binding_issues'], {
+            'face': 'stale_observation', 'line': 'missing_input_domain', 'method_change': 'missing_observation'})
+
     def test_v2_new_shot_requires_upgrade(self):
         self.index['version'] = 2
         with self.assertRaisesRegex(gate.GateError, 'v2_upgrade_required'):

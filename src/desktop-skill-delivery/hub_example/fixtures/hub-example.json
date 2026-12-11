@@ -2,7 +2,7 @@
   "candidateManifestSha256": "915df319189f12ef3b494c43c92eb27673bc5fdcddbb7830d3e6f307e6b48468",
   "candidateReleaseId": "0.2.0-integration.6",
   "distribution": "unavailable",
-  "example_version": "0.1.0",
+  "example_version": "0.1.1",
   "installable": false,
   "installer": {
     "path": null,

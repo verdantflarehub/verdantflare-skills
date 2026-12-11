@@ -4,6 +4,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import lint_skill as tool
 
@@ -400,6 +401,24 @@ class SkillToolTests(unittest.TestCase):
         agent_claude = self.base / 'verdantflare-agent-claude'
         tool.initialize(agent_claude)
         self.assertEqual([], tool.lint(agent_claude, style='numbered', allow_placeholders=True)[0])
+
+    def test_installed_vf_catalog_references(self):
+        catalog = self.base / ".agents/skills"
+        self.root = catalog / "sample-skill"
+        self.root.mkdir(parents=True)
+        shared = catalog / "_shared"
+        shared.mkdir()
+        (shared / "crew-task.md").write_text("# Tasks")
+        external = self.base / ".codex/skills/peer"
+        external.mkdir(parents=True)
+        (external / "SKILL.md").write_text("# Peer")
+        (catalog / "peer").symlink_to(external)
+        with patch.object(Path, "home", return_value=self.base):
+            self.entry(body="# Entry\n\n[peer](../peer/SKILL.md) [rules](../_shared/crew-task.md)\n")
+            self.assertEqual(([], []), tool.lint(self.root, structure=False))
+            (shared / "unknown.md").write_text("# Unknown")
+            self.entry(body="# Entry\n\n[unknown](../_shared/unknown.md)\n")
+            self.assertTrue(tool.lint(self.root, structure=False)[0])
 
     def test_sibling_skill_links_allowed_other_external_rejected(self):
         peer = self.base / 'peer-skill'
