@@ -7,6 +7,8 @@ description: 本集执行导演，按短剧总导演的本集委托组织各场�
 
 ## 1. 范围与边界
 
+本集受托使用本地制作库时，按[本地制作 MCP](../verdantflare-director-drama/references/local-production.md)读取全剧已选物料，在本集组织场次委托和接戏，交付可播放成片及下一集入口。
+
 首次委托分镜时，先依[导演的首轮镜头设计](../_shared/director-project-workflow.md#11-首轮镜头设计)定观看视点、关键反应与切点，再交分镜专员画格试接。
 
 接单、续作与返修时须执行[岗位分工与执行](../_shared/crew-task.md#11-岗位分工与执行)，再按本岗方法处理本次委托。
