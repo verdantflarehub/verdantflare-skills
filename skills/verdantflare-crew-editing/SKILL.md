@@ -13,6 +13,8 @@ description: 剪辑与后期专员，负责段落剪辑与换镜。在项目导�
 
 从[场记交接](../verdantflare-crew-continuity/references/02.script-supervision.entrypoint.md)取固定条次和源区间，原速试接前后镜。将实际采用区间、接点或欠缺的覆盖回交执行导演。
 
+同显示条件对照原生场景图、源 Take 和剪点两侧。查跨镜肤色、黑位、亮部跳变；颗粒若在运动生成中衰减，按目标尺寸试补并连看。 [跨镜画面风格方法](../verdantflare-crew-style/references/production-look.md)
+
 ## 2. 能力清单与按任务读取
 
 [段落剪辑与换镜](references/01.edit.entrypoint.md) 接收原委托、形成首件、执行专业质检并回传。新委托与返修沿同一入口恢复。
