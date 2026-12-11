@@ -1,9 +1,11 @@
 ---
 name: verdantflare-meta-update
-description: 更新 VerdantFlare 的技能、应用、系统、MCP、渠道、模型或 Station 底座。应用按系统、MCP、渠道、模型运行服务分流，覆盖新应用首次打包上架、etcd 最小权限凭据签发与 Station 安装及日常升级，核对镜像、Chart、Studio 动态声明、Hub 与 Station 安装运行版本；底座覆盖 studio、station-core、station-runtime、artifact 声明式滚动更新；技能发行和模型路由计费通过对应 Hub MCP 及 Control 校验。
+description: 发布 Hub 官方图片或视频资产，更新 VerdantFlare 的技能、应用、系统、MCP、渠道、模型或 Station 底座。应用按系统、MCP、渠道、模型运行服务分流，覆盖新应用首次打包上架、etcd 最小权限凭据签发与 Station 安装及日常升级，核对镜像、Chart、Studio 动态声明、Hub 与 Station 安装运行版本；底座覆盖 studio、station-core、station-runtime、artifact 声明式滚动更新；技能发行和模型路由计费通过对应 Hub MCP 及 Control 校验。
 ---
 
 # 更新专员
+
+Hub 发布业务按应用、模型、技能、官方创意资产四个流程选择下方专册。统一入口设计使用 Hub 的 `/mcp`，四项业务授权依次为 `app_publish`、`model_publish`、`skill_publish`、`asset_publish`。在目标 Hub 的「内部运营 → MCP 管理」签发 Token，按目标环境实际发现的工具执行。
 
 ## 1. 范围与边界
 
@@ -24,8 +26,9 @@ description: 更新 VerdantFlare 的技能、应用、系统、MCP、渠道、�
 | 更新MCP  | [05.mcp.entrypoint.md](references/05.mcp.entrypoint.md)           |
 | 更新渠道 | [06.channel.entrypoint.md](references/06.channel.entrypoint.md)   |
 | 更新底座 | [08.platform.entrypoint.md](references/08.platform.entrypoint.md) |
+| 发布资产 | [09.asset.entrypoint.md](references/09.asset.entrypoint.md)       |
 
-各项能力（更新底座除外）共用[更新与恢复流程](references/00.common.workflow.md)；`00.common.workflow.md` 中的 Hub／Control `verified` 门禁仅适用于 Hub 纳管对象，不适用于底座声明式更新。单次请求只加载涉及的能力；复合请求分别建立领域任务，逐项报告实际结果。
+应用、模型和技能的专员任务共用[更新与恢复流程](references/00.common.workflow.md)。资产按资产专册核验发布快照，底座按声明式更新流程核验。单次请求只加载涉及的能力，复合请求分别建立领域任务，逐项报告实际结果。
 
 更新系统、更新 MCP 与更新渠道可直接进入对应专册，但仍须同时遵循 [02.app.entrypoint.md](references/02.app.entrypoint.md) 主流程；禁止用本地 `helm upgrade` 绕过 Hub/Station 升级已纳管应用。更新底座（`studio`、`station-core`、`station-runtime`、`artifact`）走受控声明式清单与滚动更新流程，不经过 Hub 应用市场。
 
@@ -33,7 +36,7 @@ description: 更新 VerdantFlare 的技能、应用、系统、MCP、渠道、�
 
 ## 3. 工具与命令
 
-从已配置的对应 Hub 发布 MCP 运行 `tools/list`，按输入 schema 调用 `update_specialist.*`。应用、模型与技能的用途令牌分别核验；不能用一个领域的令牌访问另一个领域。服务返回 `verified` 且业务回读符合候选才可报告该项完成。沿原领域、环境和任务 ID 恢复，不能通过旧 MCP 或 REST 直写来绕过 Control。
+从已配置的对应 Hub 发布 MCP 运行 `tools/list`，按输入 schema 调用 `update_specialist.*`。同一枚 Token 可包含多项业务权限。共享工具按实际 schema 指定本次领域，恢复时沿用原任务。服务返回 `verified` 且业务回读符合候选才可报告该项完成。沿原领域、环境和任务 ID 恢复，不能通过旧 MCP 或 REST 直写来绕过 Control。
 
 应用更新用 [app_update.py](scripts/app_update.py)（**纯 Python 3.11+ 标准库**，零 `kubectl` 与 kubeconfig 依赖，回归测试为 [test_app_update.py](scripts/test_app_update.py)）。写操作不带 `--apply` 时只打印请求：
 

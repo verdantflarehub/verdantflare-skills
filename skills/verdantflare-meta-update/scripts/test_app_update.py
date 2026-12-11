@@ -15,6 +15,34 @@ import app_update as A  # noqa: E402
 
 
 class AppUpdateTests(unittest.TestCase):
+    def test_specialist_uses_discovered_scope_and_surfaces_write_errors(self):
+        candidate = {'expectedRevision': 7}
+        args = ({}, 'app-a', 'app.release', candidate, 'request-a')
+        with mock.patch.object(A, 'hub') as hub, contextlib.redirect_stdout(io.StringIO()):
+            client = hub.return_value
+            properties = {}
+            client.call.return_value = {'result': {'tools': [
+                {'name': 'app_publish.get'},
+                {'name': 'update_specialist.run', 'inputSchema': {'properties': properties}},
+            ]}}
+            client.tool.return_value = ({'stage': 'verified'}, False)
+            A.run_specialist(*args, True)
+            self.assertNotIn('scope', client.tool.call_args.args[1])
+            properties['scope'] = {'enum': ['app_publish', 'model_publish']}
+            A.run_specialist(*args, True)
+            self.assertEqual(client.tool.call_args.args[1]['scope'], 'app_publish')
+            client.tool.reset_mock()
+            A.run_specialist(*args, False)
+            client.tool.assert_not_called()
+            properties['scope']['enum'] = ['model_publish']
+            with self.assertRaisesRegex(RuntimeError, 'app_publish'):
+                A.run_specialist(*args, True)
+            client.tool.assert_not_called()
+            properties['scope']['enum'] = ['app_publish', 'model_publish']
+            client.tool.return_value = ({'code': 'revision_changed'}, True)
+            with self.assertRaisesRegex(RuntimeError, 'revision_changed'):
+                A.run_specialist(*args, True)
+
     def test_pure_python_zero_kubectl_and_subprocess(self):
         source = inspect.getsource(A)
         tree = ast.parse(source)

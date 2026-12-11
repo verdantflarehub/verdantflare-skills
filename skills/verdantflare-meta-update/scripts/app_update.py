@@ -193,10 +193,23 @@ def release_candidate(revision, registered):
 
 def run_specialist(env, app, operation, candidate, request_id, apply):
     request = {'requestId': request_id, 'objectId': app, 'operation': operation, 'candidate': candidate}
+    client = hub(env)
+    tools = client.call('tools/list').get('result', {}).get('tools', [])
+    run = next((tool for tool in tools if tool['name'] == 'update_specialist.run'), None)
+    if run is None or not any(tool['name'] == 'app_publish.get' for tool in tools):
+        raise RuntimeError('Hub 未向此 Token 开放应用更新流程')
+    scope = run['inputSchema']['properties'].get('scope')
+    if scope is not None:
+        if 'app_publish' not in scope['enum']:
+            raise RuntimeError('此 Token 缺少 app_publish 权限')
+        request['scope'] = 'app_publish'
     if not apply:
         print(json.dumps({'dry_run': True, 'request': request}, ensure_ascii=False, indent=1))
         return None
-    value, error = hub(env).tool('update_specialist.run', request)
+    value, error = client.tool('update_specialist.run', request)
+    if error:
+        code = value.get('code', 'UNKNOWN') if isinstance(value, dict) else 'UNKNOWN'
+        raise RuntimeError(f'{operation} failed: {code} (requestId={request_id})')
     summary = value if not isinstance(value, dict) else {k: value.get(k) for k in ('taskId', 'requestId', 'stage', 'operation')}
     print(json.dumps({'isError': error, 'result': summary}, ensure_ascii=False))
     return value
