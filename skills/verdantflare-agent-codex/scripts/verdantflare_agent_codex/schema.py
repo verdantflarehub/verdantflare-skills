@@ -75,3 +75,19 @@ def validate(name, arguments):
         if key not in result and "default" in spec:
             result[key] = spec["default"]
     return result
+
+
+DISPATCH_RULE = (
+    "Dispatch rule (verdantflare-meta-agent): one visible session per plan per agent. Before calling, read the plan header '协作会话' for this agent's session; if registered, reuse it (queue and wait if busy); only when none exists create one panel-visible session and register it in the plan. Never open a new session per task, subtask or role; multiple sessions for one plan only when the plan explicitly requires concurrency."
+)
+TOOL_DESCRIPTIONS = {
+    "codex_session_create": (
+        "Create a Codex plugin session. Only when the plan has no registered Codex session. " + DISPATCH_RULE
+    ),
+    "codex_task_start": "Start a Codex task on the plan's registered session. " + DISPATCH_RULE,
+    "codex_task_continue": "Continue the same task on its original session. " + DISPATCH_RULE,
+}
+
+
+def tool_description(name: str) -> str:
+    return TOOL_DESCRIPTIONS.get(name, name.replace("_", " "))

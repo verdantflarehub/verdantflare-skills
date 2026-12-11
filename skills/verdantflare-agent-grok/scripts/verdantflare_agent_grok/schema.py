@@ -198,3 +198,16 @@ SCHEMAS = {
         },
     },
 }
+
+
+DISPATCH_RULE = (
+    "Dispatch rule (verdantflare-meta-agent): one visible session per plan per agent. Before calling, read the plan header '协作会话' for this agent's session; if registered, reuse it (queue and wait if busy); only when none exists create one panel-visible session and register it in the plan. Never open a new session per task, subtask or role; multiple sessions for one plan only when the plan explicitly requires concurrency."
+)
+TOOL_DESCRIPTIONS = {
+    "grok_task_start": "Start a Grok task on the plan's registered session. " + DISPATCH_RULE,
+    "grok_task_continue": "Continue the same task on its original session. " + DISPATCH_RULE,
+}
+
+
+def tool_description(name: str) -> str:
+    return TOOL_DESCRIPTIONS.get(name, f"Grok CLI + AFK Pilot task tool: {name}")

@@ -12,7 +12,7 @@ import mcp.types as types
 
 from .engine import Engine
 from .errors import BridgeError
-from .schema import SCHEMAS
+from .schema import SCHEMAS, tool_description
 from .store import TERMINAL
 
 
@@ -26,7 +26,7 @@ async def serve(config: dict) -> None:
         return [
             types.Tool(
                 name=name,
-                description=f"Grok CLI + AFK Pilot task tool: {name}",
+                description=tool_description(name),
                 inputSchema=schema,
             )
             for name, schema in SCHEMAS.items()

@@ -19,6 +19,8 @@ from .backend import (
     rename_session,
     locate_transcript_path,
     _extract_transcript_summary,
+    open_new_panel,
+    resolve_vscode_cli,
 )
 from .errors import BridgeError
 from .schema import validate
@@ -26,8 +28,15 @@ from .store import Store, TERMINAL, allowed_cwd
 from .recovery import read_finished_panel_turn
 
 
-def public_task(task: dict) -> dict:
+PANEL_CREATE_LOCK = "panel-create"
+
+
+def public_task(task: dict, plan: dict | None = None) -> dict:
+    extra = {}
+    if plan:
+        extra = {"plan_key": plan["plan_key"], "lane": plan["lane"], "panel_origin": plan["panel_origin"]}
     return {
+        **extra,
         "task_id": task["id"],
         "state": task["state"],
         "mode": task["mode"],
@@ -50,6 +59,7 @@ class Engine:
         self.worker: asyncio.Task | None = None
         self.heartbeat_worker: asyncio.Task | None = None
         self.stopping = False
+        self._last_promote = 0.0
 
     async def start(self) -> None:
         self.store.heartbeat(self.owner)
@@ -93,7 +103,9 @@ class Engine:
             args["cwd"] = allowed_cwd(args["cwd"], self.config["allowed_roots"])
             replay = self.store.replay("start", args)
             if replay:
-                return public_task(replay)
+                return self._public(replay)
+            if args["mode"] == "panel" and args.get("plan_key"):
+                return await self._start_planned(args)
             if args["mode"] == "panel":
                 live_map = find_live_panel_sessions(self.claude_dir)
                 live = live_map.get(args["session_id"])
@@ -113,7 +125,7 @@ class Engine:
                     if outcome:
                         task = self.store.recover_finished_panel(task, outcome)
             return {
-                **public_task(task),
+                **self._public(task),
                 **self.store.events(task["id"], args["after_event"], args["limit"]),
                 "pending": self.store.pending_list(task["id"]),
                 "last_event_at": task["updated"],
@@ -140,7 +152,68 @@ class Engine:
                     "Panel mode does not kill the user's VS Code Claude Code session; stop the turn in the panel UI",
                     task_id=task["id"],
                 )
-        return public_task(self.store.enqueue(operation, args, owner=self.owner))
+        return self._public(self.store.enqueue(operation, args, owner=self.owner))
+
+    def _public(self, task: dict) -> dict:
+        return public_task(task, self.store.task_plan(task["id"]))
+
+    def _usable_plan_session(self, session_id: str, cwd: str, live_map: dict) -> bool:
+        live = live_map.get(session_id)
+        # The user may also talk in the plan's session; that never makes it unusable. Only a closed panel is replaced.
+        if not live or not live["panel_reachable"]:
+            self.store.mark_plan_session(session_id, "closed")
+            return False
+        return True
+
+    def _find_plan_session(self, plan_key: str, lane: str, cwd: str) -> str | None:
+        live_map = find_live_panel_sessions(self.claude_dir)
+        for row in self.store.plan_sessions(plan_key, lane, cwd):
+            if self._usable_plan_session(row["session_id"], cwd, live_map):
+                return row["session_id"]
+        return None
+
+    async def _start_planned(self, args: dict) -> dict:
+        """One visible panel session per plan (and lane): reuse it, queue when busy, create only if none exists."""
+        digest_args = dict(args)
+        plan_key, lane, cwd = args.pop("plan_key"), args.pop("lane", "main"), args["cwd"]
+        designated = args.get("session_id")
+        if designated:
+            live = find_live_panel_sessions(self.claude_dir).get(designated)
+            if not live or not live["panel_reachable"]:
+                raise BridgeError("OWNER_UNAVAILABLE", "Target VS Code Claude Code panel session is not reachable")
+            self.store.register_plan_session(plan_key, lane, cwd, designated, "designated")
+            session_id, origin = designated, "designated"
+        else:
+            session_id, origin = self._find_plan_session(plan_key, lane, cwd), "auto_reused"
+            if session_id is None:
+                session_id, origin = await self._create_plan_session(plan_key, lane, cwd)
+        args["session_id"] = args["thread_id"] = session_id
+        live = find_live_panel_sessions(self.claude_dir).get(session_id) or {}
+        task = self.store.start(args, owner=self.owner, digest_payload=digest_args,
+                                plan=(plan_key, lane, origin), session_busy=live.get("status") != "idle")
+        return self._public(task)
+
+    async def _create_plan_session(self, plan_key: str, lane: str, cwd: str) -> tuple[str, str]:
+        deadline = time.time() + 120
+        while not self.store.acquire_lock(PANEL_CREATE_LOCK, self.owner, ttl=90):
+            if time.time() > deadline:
+                raise BridgeError("SESSION_BUSY", "Another Claude Code panel is being created", retryable=True)
+            await asyncio.sleep(0.5)
+        try:
+            # Another process may have created this plan's session while we waited for the lock.
+            existing = self._find_plan_session(plan_key, lane, cwd)
+            if existing:
+                return existing, "auto_reused"
+            live = await asyncio.to_thread(open_new_panel, claude_dir=self.claude_dir, cwd=cwd,
+                                           vscode_cli=resolve_vscode_cli(self.config.get("vscode_cli")))
+            self.store.register_plan_session(plan_key, lane, cwd, live["session_id"], "auto_created")
+            return live["session_id"], "auto_created"
+        finally:
+            self.store.release_lock(PANEL_CREATE_LOCK, self.owner)
+
+    def _session_idle(self, session_id: str) -> bool:
+        live = find_live_panel_sessions(self.claude_dir).get(session_id)
+        return bool(live and live["panel_reachable"] and live["status"] == "idle")
 
     async def capabilities(self, args: dict) -> dict:
         cwd = allowed_cwd(args["cwd"], self.config["allowed_roots"]) if args.get("cwd") else None
@@ -174,6 +247,8 @@ class Engine:
             "filtered_out_count": filtered_out_count,
             "next_cursor": next_cursor,
             "operations": ["capabilities", "session_rename", "start", "status", "result", "continue", "cancel", "respond"],
+            "panel_auto_create": "available" if resolve_vscode_cli(self.config.get("vscode_cli")) or os.name == "nt" else "unavailable",
+            "plan_sessions": self.store.all_plan_sessions(cwd),
             "permission_approval": "human_ui_required",
             "permission_modes": {
                 "panel": "human_ui_required",
@@ -198,6 +273,13 @@ class Engine:
                     self.store.command_done(command["id"], self.owner, error.as_dict())
                     self.store.append_event(task_id, "control_error", error.as_dict())
             else:
+                now = time.monotonic()
+                if now - self._last_promote >= 1.0:
+                    self._last_promote = now
+                    try:
+                        await asyncio.to_thread(self.store.promote_deferred, self._session_idle)
+                    except Exception:
+                        pass
                 await asyncio.sleep(0.1)
 
     async def _heartbeat(self) -> None:

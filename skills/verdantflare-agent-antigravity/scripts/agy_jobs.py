@@ -13,6 +13,8 @@ import sys
 import time
 import uuid
 
+AGY_DISPATCH_RULE = "Dispatch rule (verdantflare-meta-agent): one visible session per plan per agent. Before calling, read the plan header '协作会话' for this agent's session; if registered, reuse it (queue and wait if busy); only when none exists create one panel-visible session and register it in the plan. Never open a new session per task, subtask or role; multiple sessions for one plan only when the plan explicitly requires concurrency."
+
 TERMINAL = {'completed', 'failed', 'cancelled', 'timed_out'}
 UUID = r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
 
@@ -195,7 +197,9 @@ def tool_schemas():
         'agy_cli_task_status':({'task_id':identifier,'after_event':{'type':'integer','minimum':0},
                                'limit':{'type':'integer','minimum':1,'maximum':200}},['task_id']),
         'agy_cli_task_result':({'task_id':identifier,'turn_id':identifier,'cursor':{'type':'string','pattern':'^[0-9]+$'}},['task_id'])}
-    return [{'name':name,'description':name.replace('_',' '),'inputSchema':{'type':'object','properties':properties,
+    desc={'agy_cli_task_start':'Start a headless CLI turn on a registered conversation. CLI mode is not the default; use the panel '
+          'via agy_dispatch_task unless the user explicitly asks for CLI. '+AGY_DISPATCH_RULE}
+    return [{'name':name,'description':desc.get(name,name.replace('_',' ')),'inputSchema':{'type':'object','properties':properties,
              'required':required,'additionalProperties':False}} for name,(properties,required) in specs.items()]
 
 

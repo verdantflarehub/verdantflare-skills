@@ -1,6 +1,6 @@
 ---
 name: verdantflare-agent-codex
-description: 通过本机 MCP 服务向指定 Codex 插件会话派单、查询进度、续接任务、取消轮次及读取结果；支持可选的 Windows VS Code 当前工作区会话列表补丁。用于跨智能体调度和本地插件维护，不代替上游方案设计或人工审批。
+description: Codex（寇德X）宿主通信适配层：经本机 MCP 向 Codex 插件会话投递、查询、续接、取消及读取结果，另含可选的 Windows VS Code 工作区会话列表补丁维护。由 verdantflare-meta-agent 调用；派单给 Codex 请先用 verdantflare-meta-agent 按计划选定会话，不直接从本技能起步。
 ---
 
 # Codex 智能体调度（verdantflare-agent-codex）
@@ -10,6 +10,8 @@ description: 通过本机 MCP 服务向指定 Codex 插件会话派单、查询�
 文档编码 `AC`；章节编码为两位；图表编号采用 `[AC][章节两位][字母与数字两位]`。技能可全局安装，运行服务通过本机配置定位。
 
 ## 2. 范围与边界
+
+本技能是宿主通信适配层。派单、续接与会话选择先按 `verdantflare-meta-agent` 执行（一计划一会话、先查后建、有就排队），再由其调用本技能的工具；不直接据本技能自行选择或新建会话。
 
 其他智能体通过八项 MCP 工具命名会话、委托 Codex，跟踪持久任务并验收产物。不同插件会话按 `thread_id` 并行，同一会话仍互斥；恢复仅核对原提交，不重发未知任务。派单目标为用户指定的插件会话。运行时自动探测当前已安装的 Codex 扩展目录与 IPC 方法版本，不锁定扩展版本号。
 

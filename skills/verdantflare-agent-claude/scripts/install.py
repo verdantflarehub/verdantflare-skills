@@ -234,11 +234,14 @@ def main(argv: list[str] | None = None) -> int:
     allowed_roots = ["*"] if "*" in raw_roots else [str(Path(p).resolve(strict=True)) for p in raw_roots]
     config = {
         "database": str(target / "state/tasks.sqlite3"),
-        "claude": str(claude_bin),
         "claude_dir": str(claude_dir),
-        "extension": str(extension_dir),
         "allowed_roots": allowed_roots,
     }
+    # Only explicit --claude / --extension pin a version; otherwise the service discovers the newest extension at runtime.
+    if args.claude:
+        config["claude"] = str(claude_bin)
+    if args.extension:
+        config["extension"] = str(extension_dir)
     config_path = target / "config.json"
     if config_path.exists() and json.loads(config_path.read_text("utf-8")) != config and not args.replace:
         raise ValueError("Existing runtime configuration differs; re-run with --replace to apply updated config")

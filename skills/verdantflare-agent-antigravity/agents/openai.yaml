@@ -1,4 +1,4 @@
 interface:
   display_name: "VerdantFlare Agent Antigravity"
-  short_description: "Dispatch and monitor VS Code Antigravity panel and CLI tasks"
-  default_prompt: "Use $verdantflare-agent-antigravity to check Hub status, dispatch a task to the Antigravity panel, and inspect its output."
+  short_description: "Antigravity host adapter, called via verdantflare-meta-agent"
+  default_prompt: "Dispatch through $verdantflare-meta-agent first; use $verdantflare-agent-antigravity only for its host calls on the session that skill selected."

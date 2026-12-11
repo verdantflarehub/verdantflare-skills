@@ -37,6 +37,8 @@ SCHEMAS = {
             "prompt": TEXT,
             "session_id": ID,
             "thread_id": ID,
+            "plan_key": ID,
+            "lane": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"},
             "timeout_seconds": {"type": "integer", "minimum": 30, "maximum": 86400, "default": 3600},
         },
         ("request_id", "mode", "cwd", "prompt"),
@@ -82,7 +84,8 @@ SCHEMAS["claude_task_start"]["properties"]["request_id"]["description"] = (
     "Required for both panel and managed modes. Client-generated idempotency key unique within this service."
 )
 SCHEMAS["claude_task_start"]["properties"]["mode"]["description"] = (
-    "Execution mode: 'panel' (inject into an active idle VS Code Claude Code panel session_id) or 'managed' (spawn claude -p stream-json)."
+    "Execution mode: 'panel' (default; visible VS Code Claude Code panel session chosen by plan_key) or 'managed' "
+    "(spawn claude -p stream-json; hidden from the panel list, only on explicit user request)."
 )
 SCHEMAS["claude_task_start"]["properties"]["cwd"]["description"] = (
     "Required absolute workspace directory path."
@@ -90,8 +93,16 @@ SCHEMAS["claude_task_start"]["properties"]["cwd"]["description"] = (
 SCHEMAS["claude_task_start"]["properties"]["prompt"]["description"] = (
     "Required non-empty task instruction (max 64 KiB UTF-8)."
 )
+SCHEMAS["claude_task_start"]["properties"]["plan_key"]["description"] = (
+    "Plan ID. In panel mode the service reuses this plan's registered panel session, queues behind it when busy, "
+    "and opens one new visible panel only when the plan has none. Required in panel mode unless session_id is designated."
+)
+SCHEMAS["claude_task_start"]["properties"]["lane"]["description"] = (
+    "Concurrency slot within a plan, default 'main'. Use another lane only when the plan explicitly requires parallel sessions."
+)
 SCHEMAS["claude_task_start"]["properties"]["session_id"]["description"] = (
-    "Target conversation session_id: required when mode='panel'; optional when mode='managed' to resume an existing session (do not confuse with request_id)."
+    "Explicitly designated conversation session_id. In panel mode with plan_key it is registered as the plan's session; "
+    "optional when mode='managed' to resume an existing session (do not confuse with request_id)."
 )
 SCHEMAS["claude_task_start"]["properties"]["thread_id"]["description"] = (
     "Optional compatibility alias for session_id."
@@ -115,8 +126,12 @@ def validate(name, arguments):
         sid = result.get("session_id") or result.get("thread_id")
         if result.get("session_id") and result.get("thread_id") and result["session_id"] != result["thread_id"]:
             raise BridgeError("INVALID_ARGUMENT", "session_id and thread_id must match when both are provided")
-        if result["mode"] == "panel" and not sid:
-            raise BridgeError("INVALID_ARGUMENT", "session_id is required in panel mode")
+        if result["mode"] == "panel" and not sid and not result.get("plan_key"):
+            raise BridgeError("INVALID_ARGUMENT", "panel mode needs plan_key (one session per plan) or an explicitly designated session_id")
+        if result.get("lane") and not result.get("plan_key"):
+            raise BridgeError("INVALID_ARGUMENT", "lane requires plan_key")
+        if result["mode"] == "managed" and (result.get("plan_key") or result.get("lane")):
+            raise BridgeError("INVALID_ARGUMENT", "plan_key and lane apply to panel mode only")
         result.pop("thread_id", None)
         if sid:
             result["session_id"] = sid
@@ -125,3 +140,21 @@ def validate(name, arguments):
         if key not in result and "default" in spec:
             result[key] = spec["default"]
     return result
+
+
+DISPATCH_RULE = (
+    "Dispatch rule (verdantflare-meta-agent): one visible session per plan per agent. Before calling, read the plan header '协作会话' for this agent's session; if registered, reuse it (queue and wait if busy); only when none exists create one panel-visible session and register it in the plan. Never open a new session per task, subtask or role; multiple sessions for one plan only when the plan explicitly requires concurrency."
+)
+TOOL_DESCRIPTIONS = {
+    "claude_task_start": (
+        "Start a Claude Code task. Pass plan_key in panel mode and the service applies the rule itself: it reuses the plan's "
+        "registered panel session, queues the task while that session is busy, and opens one new visible panel only when the "
+        "plan has none. " + DISPATCH_RULE
+        + " Use mode='panel' by default; mode='managed' is hidden from the VS Code panel list and only for explicit user requests."
+    ),
+    "claude_task_continue": "Continue the same task on its original session. " + DISPATCH_RULE,
+}
+
+
+def tool_description(name: str) -> str:
+    return TOOL_DESCRIPTIONS.get(name, name.replace("_", " "))

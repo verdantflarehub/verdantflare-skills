@@ -248,9 +248,11 @@ def main(argv: list[str] | None = None) -> int:
         "database": str(target / "state/tasks.sqlite3"),
         "grok": str(grok_bin),
         "grok_home": str(grok_home),
-        "extension": str(extension_dir),
         "allowed_roots": allowed_roots,
     }
+    if args.extension:
+        # Only an explicit --extension pins a version; otherwise the service discovers the newest extension at runtime.
+        config["extension"] = str(extension_dir)
     config_path = target / "config.json"
     if config_path.exists() and json.loads(config_path.read_text("utf-8")) != config and not args.replace:
         raise ValueError("Existing runtime configuration differs; re-run with --replace to apply updated config")

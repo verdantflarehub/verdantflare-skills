@@ -1,4 +1,4 @@
 interface:
   display_name: "VerdantFlare Meta Agent"
-  short_description: "Coordinate plan-bound agents, sessions, handoffs and receipts"
-  default_prompt: "Use $verdantflare-meta-agent to bind delegated work to its plan, identify sessions, validate handoffs, and close the result and review loop."
+  short_description: "Single entry for dispatching work to Claude, Codex, Gemini or Grok"
+  default_prompt: "Use $verdantflare-meta-agent to dispatch work to another agent: look up the plan's registered session, reuse or queue on it, create a visible panel session only if none exists, then call the host adapter."

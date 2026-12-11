@@ -11,7 +11,7 @@ from mcp.types import Tool, TextContent, CallToolResult
 from .engine import Engine
 from .panel import validate_panel_config
 from .errors import BridgeError
-from .schema import SCHEMAS
+from .schema import SCHEMAS, tool_description
 
 
 def load_config(path):
@@ -35,7 +35,7 @@ async def serve(engine):
 
     @server.list_tools()
     async def list_tools():
-        return [Tool(name=name, description=name.replace('_', ' '), inputSchema=schema)
+        return [Tool(name=name, description=tool_description(name), inputSchema=schema)
                 for name, schema in SCHEMAS.items()]
 
     @server.call_tool(validate_input=False)

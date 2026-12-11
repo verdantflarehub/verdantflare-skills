@@ -87,9 +87,63 @@ def find_live_panel_sessions(claude_dir: Path) -> dict[str, dict]:
             "peer_token": token,
             "panel_reachable": pipe_ok,
             "updated_at": meta.get("updatedAt") or meta.get("startedAt") or 0,
+            "started_at": meta.get("startedAt") or 0,
             "meta_path": str(jf),
         }
     return live
+
+
+PANEL_OPEN_URI = "vscode://anthropic.claude-code/open"
+
+
+def _same_path(a: str, b: str) -> bool:
+    try:
+        return os.path.normcase(str(Path(a).resolve())) == os.path.normcase(str(Path(b).resolve()))
+    except OSError:
+        return os.path.normcase(a) == os.path.normcase(b)
+
+
+def resolve_vscode_cli(configured: str | None = None) -> str | None:
+    """VS Code CLI used to open a new Claude Code panel; None means fall back to the OS URL handler."""
+    if configured and Path(configured).is_file():
+        return configured
+    import shutil
+    return shutil.which("code")
+
+
+def _trigger_panel_uri(vscode_cli: str | None) -> None:
+    import subprocess
+    if vscode_cli:
+        subprocess.run([vscode_cli, "--open-url", PANEL_OPEN_URI], check=True, timeout=30,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    elif os.name == "nt":
+        os.startfile(PANEL_OPEN_URI)  # type: ignore[attr-defined]
+    else:
+        raise BridgeError("OWNER_UNAVAILABLE", "VS Code CLI is not available to open a Claude Code panel")
+
+
+def open_new_panel(*, claude_dir: Path, cwd: str, vscode_cli: str | None, timeout: float = 45.0) -> dict:
+    """Open one new VS Code Claude Code panel and return its live registration.
+
+    Callers must serialise invocations so the single new registration is attributable to this call.
+    """
+    before = set(find_live_panel_sessions(claude_dir))
+    triggered_ms = time.time() * 1000 - 1000
+    _trigger_panel_uri(vscode_cli)
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        fresh = [s for sid, s in find_live_panel_sessions(claude_dir).items()
+                 if sid not in before and s["entrypoint"] == "claude-vscode" and s["started_at"] >= triggered_ms]
+        matched = [s for s in fresh if _same_path(s["cwd"], cwd)]
+        if len(fresh) > 1 or (fresh and not matched):
+            raise BridgeError("PANEL_WINDOW_MISMATCH",
+                              "A new Claude Code panel opened outside the task workspace or could not be attributed; "
+                              "nothing was sent to it: " + ", ".join(s["session_id"] for s in fresh))
+        if matched and matched[0]["panel_reachable"] and matched[0]["status"] == "idle":
+            return matched[0]
+        time.sleep(0.5)
+    raise BridgeError("PANEL_CREATE_TIMEOUT", "No new Claude Code panel registered for the workspace in time; "
+                      "make sure a VS Code window has this workspace open", retryable=True)
 
 
 def _extract_transcript_summary(jsonl_path: Path) -> dict | None:

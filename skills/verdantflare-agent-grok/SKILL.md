@@ -1,6 +1,6 @@
 ---
 name: verdantflare-agent-grok
-description: 通过本机 MCP 服务向 Grok（古若科）派单、查询进度、续接任务、取消轮次及读取结果，并同步写入会话索引以在 VS Code AFK Pilot 面板展示。用于其他智能体委托古若科执行图片/界面素材高清化重置与工作区任务，不代替人工审美终审。
+description: Grok（古若科）宿主通信适配层：经本机 MCP 向 Grok 会话投递、查询、续接、取消及读取结果，并同步会话索引到 VS Code AFK Pilot 面板。由 verdantflare-meta-agent 调用；派单给古若科请先用 verdantflare-meta-agent 按计划选定会话，不直接从本技能起步。
 ---
 
 # Grok 与 AFK Pilot 智能体调度（verdantflare-agent-grok）
@@ -10,6 +10,8 @@ description: 通过本机 MCP 服务向 Grok（古若科）派单、查询进度
 文档编码 `GK`；章节编码为两位；图表编号采用 `[GK][章节两位][字母与数字两位]`。技能可全局安装，运行服务通过本机配置定位。
 
 ## 2. 范围与边界
+
+本技能是宿主通信适配层。派单、续接与会话选择先按 `verdantflare-meta-agent` 执行（一计划一会话、先查后建、有就排队），再由其调用本技能的工具；不直接据本技能自行选择或新建会话。
 
 其他智能体通过七项 MCP 工具委托 Grok（古若科），跟踪持久任务并回收生成的媒体与代码产物。由于 Grok 无官方第一方 VS Code 扩展，默认采用 `acp` 模式（`grok agent --no-leader stdio`）落盘标准会话并自动同步 `client-state/session-meta.json`，使任务在 VS Code **AFK Pilot**（`grok.chat` 与 `grok.projects` 视图）中直接展示与回放；运行时自动探测最新有效 AFK Pilot 扩展与 Grok CLI，不锁定扩展版本号。
 

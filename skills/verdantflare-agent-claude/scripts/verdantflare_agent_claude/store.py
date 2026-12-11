@@ -132,6 +132,13 @@ class Store:
                 CREATE TABLE IF NOT EXISTS pending(
                     id TEXT PRIMARY KEY, task_id TEXT NOT NULL, turn_id TEXT NOT NULL,
                     kind TEXT NOT NULL, payload TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'waiting');
+                CREATE TABLE IF NOT EXISTS plan_sessions(
+                    plan_key TEXT NOT NULL, lane TEXT NOT NULL, cwd TEXT NOT NULL, session_id TEXT NOT NULL,
+                    origin TEXT NOT NULL, state TEXT NOT NULL, created REAL NOT NULL, updated REAL NOT NULL,
+                    PRIMARY KEY(plan_key, lane, cwd, session_id));
+                CREATE TABLE IF NOT EXISTS task_plans(
+                    task_id TEXT PRIMARY KEY, plan_key TEXT NOT NULL, lane TEXT NOT NULL, panel_origin TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS locks(name TEXT PRIMARY KEY, owner TEXT NOT NULL, expires REAL NOT NULL);
             ''')
 
     def connect(self):
@@ -176,6 +183,23 @@ class Store:
         db.execute("INSERT OR REPLACE INTO leases VALUES(?,?,?)",
                    (task["id"], task["cwd"], task["thread_id"]))
 
+    def _try_lease(self, db, task):
+        try:
+            self._lease(db, task)
+            return True
+        except BridgeError as error:
+            if error.code != "SESSION_BUSY":
+                raise
+            return False
+
+    @staticmethod
+    def _session_queue_ahead(db, task):
+        """FIFO: a session that already has deferred work keeps new work behind it."""
+        if not task["thread_id"]:
+            return False
+        return db.execute("""SELECT 1 FROM commands c JOIN tasks t ON c.task_id=t.id
+            WHERE c.state='deferred' AND t.thread_id=? AND t.id<>?""", (task["thread_id"], task["id"])).fetchone() is not None
+
     @staticmethod
     def _digest(operation, payload):
         return hashlib.sha256(encode({"operation": operation, "payload": payload}).encode()).hexdigest()
@@ -194,8 +218,10 @@ class Store:
                    (command_id, task_id, operation, encode(payload), time.time()))
         db.execute("INSERT INTO requests VALUES(?,?,?,?)", (request_id, digest, task_id, command_id))
 
-    def start(self, payload, *, owner=None):
-        digest = self._digest("start", payload)
+    def start(self, payload, *, owner=None, digest_payload=None, plan=None, session_busy=False):
+        """Create a task. With ``plan`` (plan_key, lane, panel_origin) a busy session or workspace defers the
+        start in a FIFO queue instead of failing; ``digest_payload`` keeps idempotency on the caller's arguments."""
+        digest = self._digest("start", digest_payload if digest_payload is not None else payload)
         with self.transaction() as db:
             replay = self._replay(db, payload["request_id"], digest)
             if replay is not None:
@@ -207,9 +233,18 @@ class Store:
                        (task_id, payload["mode"], payload["cwd"], sid, None,
                         "queued", now, now + timeout, timeout, owner, now, None))
             task = self._task(db, task_id)
-            self._lease(db, task)
+            deferred = False
+            if plan is not None:
+                db.execute("INSERT INTO task_plans VALUES(?,?,?,?)", (task_id, plan[0], plan[1], plan[2]))
+                deferred = session_busy or self._session_queue_ahead(db, task) or not self._try_lease(db, task)
+            else:
+                self._lease(db, task)
             self._command(db, "start", payload, task_id, payload["request_id"], digest)
-            self._event(db, task, "queued", {})
+            if deferred:
+                db.execute("UPDATE commands SET state='deferred' WHERE task_id=? AND state='queued'", (task_id,))
+                self._event(db, task, "deferred", {"reason": "session_busy"})
+            else:
+                self._event(db, task, "queued", {})
             return task
 
     def enqueue(self, operation, payload, *, owner=None):
@@ -227,10 +262,14 @@ class Store:
                     "SELECT 1 FROM pending WHERE task_id=? AND state='waiting'", (task["id"],)
                 ).fetchone():
                     raise BridgeError("SESSION_BUSY", "Previous turn is not finished")
-                self._lease(db, task)
+                planned = db.execute("SELECT 1 FROM task_plans WHERE task_id=?", (task["id"],)).fetchone() is not None
+                deferred = planned and (self._session_queue_ahead(db, task) or not self._try_lease(db, task))
+                if not planned:
+                    self._lease(db, task)
                 db.execute("UPDATE tasks SET state='queued',owner=?,turn_id=NULL,error=NULL,deadline=?,updated=? WHERE id=?",
                            (owner, time.time() + task["timeout"], time.time(), task["id"]))
             elif operation == "cancel":
+                deferred = False
                 if task["state"] in TERMINAL or task["state"] == "cancelling":
                     return task
                 if task["state"] == "interrupted_unknown":
@@ -239,6 +278,7 @@ class Store:
                     raise BridgeError("STALE_TURN", "Current execution has no confirmed cancellable turn")
                 db.execute("UPDATE tasks SET state='cancelling',updated=? WHERE id=?", (time.time(), task["id"]))
             elif operation == "respond":
+                deferred = False
                 pending = db.execute("SELECT * FROM pending WHERE id=? AND task_id=? AND turn_id=? AND state='waiting'",
                                      (payload["pending_request_id"], task["id"], task["turn_id"])).fetchone()
                 if pending is None or task["deadline"] <= time.time():
@@ -251,7 +291,11 @@ class Store:
             request_id = payload.get("request_id") or ("cancel:" + str(uuid.uuid4()))
             self._command(db, operation, payload, task["id"], request_id, digest)
             task = self._task(db, task["id"])
-            self._event(db, task, operation + "_queued", {})
+            if operation == "continue" and deferred:
+                db.execute("UPDATE commands SET state='deferred' WHERE task_id=? AND operation='continue' AND state='queued'", (task["id"],))
+                self._event(db, task, "deferred", {"reason": "session_busy"})
+            else:
+                self._event(db, task, operation + "_queued", {})
             return task
 
     def heartbeat(self, owner):
@@ -319,7 +363,7 @@ class Store:
                 hb = task.get("owner_hb")
                 if hb is None or hb < stale_before or not _owner_pid_alive(task["owner"]):
                     lost_count += 1
-                    if task['state'] == 'queued' and db.execute("SELECT 1 FROM commands WHERE task_id=? AND state='queued' AND operation IN ('start','continue')", (task['id'],)).fetchone():
+                    if task['state'] == 'queued' and db.execute("SELECT 1 FROM commands WHERE task_id=? AND state IN ('queued','deferred') AND operation IN ('start','continue')", (task['id'],)).fetchone():
                         # The transaction proves no worker claimed or submitted it.
                         db.execute('UPDATE tasks SET owner=NULL,updated=? WHERE id=?', (time.time(), task['id']))
                         self._event(db, task, 'owner_lost_unsubmitted', {'retry_safe': True})
@@ -364,6 +408,69 @@ class Store:
             db.execute("UPDATE pending SET state='expired' WHERE task_id=? AND state IN ('waiting','responding')", (task['id'],))
             self._event(db, task, 'native_turn_recovered', proof)
             return self._task(db, task['id'])
+
+    def promote_deferred(self, session_idle):
+        """Release deferred commands in FIFO order once their lease is free and their panel session is idle."""
+        promoted = []
+        with self.transaction() as db:
+            rows = db.execute("""SELECT c.id, c.task_id FROM commands c WHERE c.state='deferred'
+                ORDER BY c.created, c.rowid""").fetchall()
+            blocked_sessions = set()
+            for row in rows:
+                task = self._task(db, row["task_id"])
+                sid = task["thread_id"]
+                if sid in blocked_sessions:
+                    continue
+                if (sid and not session_idle(sid)) or not self._try_lease(db, task):
+                    blocked_sessions.add(sid)
+                    continue
+                db.execute("UPDATE commands SET state='queued' WHERE id=?", (row["id"],))
+                self._event(db, task, "dequeued", {})
+                promoted.append(task["id"])
+        return promoted
+
+    def plan_sessions(self, plan_key, lane, cwd):
+        with closing(self.connect()) as db:
+            return [dict(r) for r in db.execute(
+                "SELECT * FROM plan_sessions WHERE plan_key=? AND lane=? AND cwd=? AND state='active' ORDER BY created DESC",
+                (plan_key, lane, cwd))]
+
+    def all_plan_sessions(self, cwd=None):
+        with closing(self.connect()) as db:
+            sql = "SELECT plan_key,lane,cwd,session_id,origin,state,created,updated FROM plan_sessions"
+            rows = db.execute(sql + (" WHERE cwd=?" if cwd else "") + " ORDER BY updated DESC", ((cwd,) if cwd else ()))
+            return [dict(r) for r in rows]
+
+    def register_plan_session(self, plan_key, lane, cwd, session_id, origin):
+        now = time.time()
+        with self.transaction() as db:
+            db.execute("""INSERT INTO plan_sessions VALUES(?,?,?,?,?,'active',?,?)
+                ON CONFLICT(plan_key,lane,cwd,session_id) DO UPDATE SET state='active',updated=excluded.updated""",
+                       (plan_key, lane, cwd, session_id, origin, now, now))
+
+    def mark_plan_session(self, session_id, state):
+        with self.transaction() as db:
+            db.execute("UPDATE plan_sessions SET state=?,updated=? WHERE session_id=? AND state='active'",
+                       (state, time.time(), session_id))
+
+    def task_plan(self, task_id):
+        with closing(self.connect()) as db:
+            row = db.execute("SELECT plan_key,lane,panel_origin FROM task_plans WHERE task_id=?", (task_id,)).fetchone()
+            return dict(row) if row else None
+
+    def acquire_lock(self, name, owner, ttl):
+        """Cross-process mutex; returns False while another live holder owns it."""
+        now = time.time()
+        with self.transaction() as db:
+            row = db.execute("SELECT owner,expires FROM locks WHERE name=?", (name,)).fetchone()
+            if row and row["owner"] != owner and row["expires"] > now:
+                return False
+            db.execute("INSERT OR REPLACE INTO locks VALUES(?,?,?)", (name, owner, now + ttl))
+            return True
+
+    def release_lock(self, name, owner):
+        with self.transaction() as db:
+            db.execute("DELETE FROM locks WHERE name=? AND owner=?", (name, owner))
 
     def task(self, task_id):
         db = self.connect()

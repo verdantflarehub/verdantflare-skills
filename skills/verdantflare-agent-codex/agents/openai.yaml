@@ -1,4 +1,4 @@
 interface:
   display_name: "VerdantFlare Agent Codex"
-  short_description: "Dispatch Codex tasks and maintain workspace session filtering"
-  default_prompt: "Use $verdantflare-agent-codex for Codex session dispatch or optional workspace-only session list maintenance, and verify the requested result."
+  short_description: "Codex host adapter, called via verdantflare-meta-agent"
+  default_prompt: "Dispatch through $verdantflare-meta-agent first; use $verdantflare-agent-codex only for its host calls on the session that skill selected."

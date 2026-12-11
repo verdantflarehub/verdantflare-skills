@@ -10,6 +10,7 @@ import time
 import uuid
 
 from .backend import (
+    resolve_afkpilot_extension,
     detect_grok_versions,
     list_grok_sessions,
     run_acp_turn,
@@ -121,7 +122,7 @@ class Engine:
         page = rows[offset : offset + limit]
         next_cursor = str(offset + limit) if offset + limit < len(rows) else None
         grok_exists = Path(self.config["grok"]).exists()
-        ext_exists = bool(self.config.get("extension") and Path(self.config["extension"]).exists())
+        ext_exists = resolve_afkpilot_extension(self.config.get("extension")) is not None
         ext_ver, cli_ver = detect_grok_versions(self.config["grok"], self.config.get("extension"))
         return {
             "version": "0.1.0",

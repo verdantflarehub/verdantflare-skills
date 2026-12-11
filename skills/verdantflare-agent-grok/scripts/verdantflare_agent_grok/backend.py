@@ -572,6 +572,32 @@ async def run_headless_turn(
 _GROK_VERSION_CACHE: dict[str, str] = {}
 
 
+def latest_afkpilot_extension() -> Path | None:
+    """Return the newest non-obsolete AFK Pilot extension directory, discovered on every call."""
+    vscode_ext = Path.home() / ".vscode" / "extensions"
+    if not vscode_ext.is_dir():
+        return None
+    obsolete: dict = {}
+    obs_file = vscode_ext / ".obsolete"
+    if obs_file.is_file():
+        try:
+            loaded = json.loads(obs_file.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                obsolete = loaded
+        except Exception:
+            obsolete = {}
+    dirs = [d for d in vscode_ext.glob("pawelhuryn.grok-vscode-phuryn-*") if d.is_dir() and (d / "package.json").is_file()]
+    active = [d for d in dirs if not obsolete.get(d.name)] or dirs
+    return max(active, key=lambda p: p.stat().st_mtime).resolve() if active else None
+
+
+def resolve_afkpilot_extension(configured: str | None = None) -> Path | None:
+    """Use an explicitly pinned extension directory if it still exists, otherwise the newest installed one."""
+    if configured and Path(configured).is_dir():
+        return Path(configured)
+    return latest_afkpilot_extension()
+
+
 def detect_grok_versions(grok_binary: str, extension_dir: str | None = None) -> tuple[str, str]:
     ext_ver = "unknown"
     candidates: list[Path] = []

@@ -1,4 +1,4 @@
 interface:
   display_name: "VerdantFlare Agent Claude"
-  short_description: "Dispatch and track Claude Code panel or managed CLI sessions"
-  default_prompt: "Use $verdantflare-agent-claude to inspect Claude Code capabilities, start or continue a session task, and retrieve results."
+  short_description: "Claude host adapter, called via verdantflare-meta-agent"
+  default_prompt: "Dispatch through $verdantflare-meta-agent first; use $verdantflare-agent-claude only for its host calls on the session that skill selected."

@@ -25,6 +25,8 @@ import urllib.request
 import uuid
 from agy_jobs import JobError, call_tool as call_cli_job, tool_schemas as cli_job_schemas
 
+AGY_DISPATCH_RULE = "Dispatch rule (verdantflare-meta-agent): one visible session per plan per agent. Before calling, read the plan header '协作会话' for this agent's session; if registered, reuse it (queue and wait if busy); only when none exists create one panel-visible session and register it in the plan. Never open a new session per task, subtask or role; multiple sessions for one plan only when the plan explicitly requires concurrency."
+
 SERVER_NAME = "verdantflare-agent-antigravity"
 SERVER_VERSION = "1.0.0"
 DEFAULT_MODEL = "MODEL_PLACEHOLDER_M418"
@@ -1509,7 +1511,9 @@ MCP_TOOLS: list[dict[str, Any]] = [
         "description": (
             "Dispatch a task or follow-up prompt to Antigravity (Gemini). "
             "Defaults to mode='panel' which injects the task directly into the live VS Code "
-            "Antigravity panel via LanguageServerService RPC."
+            "Antigravity panel via LanguageServerService RPC. "
+            + AGY_DISPATCH_RULE
+            + " Pass the plan's registered conversation_id; omit it only when the plan has none, then register the new one."
         ),
         "inputSchema": {
             "type": "object",
