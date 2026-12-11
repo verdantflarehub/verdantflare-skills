@@ -615,6 +615,28 @@ class PlanLintMutationTests(unittest.TestCase):
             self.assert_gate(ws["plan"], "cp1", 1, ["PL-CP1-TASKS"])
 
     # 15. F7 (& M3): Independent single-variable archive anomalies (active remnant, missing core doc, docs/ link, root/agents link)
+    def test_archive_t4_relative_evidence_and_mutations(self):
+        from archive_relocation import relocate_markdown
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            build_valid_complex_workspace(root)
+            active = next((root / "docs/acceptance").glob("accept_*.md"))
+            archived = root / "docs/archive/acceptance" / active.name
+            body = active.read_text(encoding="utf-8")
+            pos = body.index("## 4.")
+            active.write_text(body[:pos] + "[source](../design/alpha-gov.md)\n\n" + body[pos:], encoding="utf-8")
+            digest = plan_lint.compute_review_hash("t4", active)
+            raw = relocate_markdown(active.read_bytes(), root,
+                                    active.relative_to(root).as_posix(),
+                                    archived.relative_to(root).as_posix(), {})
+            for before, after, expected in [(b"source", b"source", True),
+                                            (b"[source]", b"[altered]", False),
+                                            (b"alpha-gov.md)", b"other.md)", False)]:
+                with self.subTest(after=after):
+                    altered = raw.replace(before, after)
+                    archived.write_bytes(altered)
+                    self.assertEqual(plan_lint.archived_t4_matches(digest, archived, root), expected)
+
     def test_f7_asymmetric_archive_remnant_or_broken_inbound_link_blocks_archive(self):
         with tempfile.TemporaryDirectory() as tmp:
             ws = build_valid_complex_workspace(Path(tmp))

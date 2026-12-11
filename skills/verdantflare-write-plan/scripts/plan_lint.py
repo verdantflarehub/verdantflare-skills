@@ -426,6 +426,25 @@ def compute_review_hash(stage: str, accept_path: Path, design_path: Path | None 
     raise ValueError(f"Unsupported review stage: {stage}")
 
 
+def archived_t4_matches(expected: str, archive: Path, root: Path) -> bool:
+    if compute_review_hash("t4", archive) == expected:
+        return True
+    # Reconstruct only the signed document's location. Require an exact
+    # forward round trip before comparing against the original signed digest.
+    from archive_relocation import relocate_markdown
+    root = root.resolve()
+    archived = archive.resolve().relative_to(root).as_posix()
+    if not archived.startswith("docs/archive/acceptance/"):
+        return False
+    active = archived.replace("docs/archive/", "docs/", 1)
+    raw = ev.read_bytes(archive)
+    restored = relocate_markdown(raw, root, archived, active, {})
+    if relocate_markdown(restored, root, active, archived, {}) != raw:
+        return False
+    with ev.validated_markdown({root / active: restored}):
+        return compute_review_hash("t4", root / active) == expected
+
+
 def strip_fences(text: str) -> str:
     out, in_fence = [], False
     for ln in text.splitlines():
@@ -2360,7 +2379,7 @@ def _check_plan_technical(
                 elif accepts and not final_delivery_verified:
                     t4_r = eff_arc_rev["t4"]
                     try:
-                        if t4_r.header_fields.get("评审对象哈希", "").strip() != compute_review_hash("t4", accepts[0].path):
+                        if not archived_t4_matches(t4_r.header_fields.get("评审对象哈希", "").strip(), accepts[0].path, repo_root):
                             issues.append(Issue("PL-REV-STALE", "归档后 t4 冻结证据哈希失配", t4_r.path.as_posix(), 1))
                     except ValueError as exc:
                         issues.append(Issue("PL-ARC-SYM", str(exc), accepts[0].path.as_posix(), 1))
