@@ -13,6 +13,8 @@ description: 为主镜、反打与插入镜安排轴线、机位、景别和焦�
 
 逐镜根据视点和距离定焦距与景深，在正反打检查肤色、曝光衔接与视线。光学规格写入本镜，给跨景别使用的共同风格保留空间。 [跨镜画面风格方法](../verdantflare-crew-style/references/production-look.md)
 
+先从分镜标出要保持的画面条件。滑动变焦固定主体占幅并指定背景参照物，荷兰角注明地平线倾向，固定主体拖影镜注明机位和清晰主体。与运镜专员按同一组起中落画格复核。 [分镜协作依据](../verdantflare-crew-movement/references/01.motion-path.entrypoint.md#31-四种拍法怎样画进分镜)
+
 ## 2. 能力清单与按任务读取
 
 | 能力     | 入口                                                              |
