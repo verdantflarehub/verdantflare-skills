@@ -62,7 +62,7 @@ UPLOAD_HARD_TTL_SECONDS = 7 * 24 * 60 * 60
 ALLOWED_RATIOS = {"16:9", "9:16", "1:1", "4:3", "3:4"}
 STUDIO_VIDEO_CLIENT_CONTRACT = "channel-capabilities-v1"
 PROJECT_ID_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
-MCP_TASK_ID_PATTERN = re.compile(r"video_task_[0-9a-f]{32}")
+MCP_TASK_ID_PATTERN = re.compile(r"(?:video_task_[0-9a-f]{32}|(?:vec|vls|hcs|hmt)-[0-9]{14}-[0-9]{4,})")
 SHA256_PATTERN = re.compile(r"[0-9a-f]{64}")
 EXTENSIONS = {
     "image": {".jpg", ".jpeg", ".png", ".webp"},
