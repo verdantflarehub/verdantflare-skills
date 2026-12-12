@@ -1,4 +1,5 @@
 import importlib.util
+import json
 from pathlib import Path
 import sys
 import unittest
@@ -8,6 +9,19 @@ import public_projection as p
 
 
 class PublicProjectionTests(unittest.TestCase):
+    def test_every_crew_agreement_ships_the_same_casebook(self):
+        root = Path(__file__).resolve().parents[1]
+        recipes = json.loads((root / "recipes/public.json").read_text(encoding="utf-8"))
+        agreement = 'references/common-crew-task.md'
+        course = 'references/common-crew-transfer.md'
+        roles = [s for s in recipes['skills'] if agreement in s['files']]
+        self.assertTrue(roles)
+        for role in roles:
+            self.assertIn(course, role['files'], role['id'])
+            source = root.parents[1] / p.source_path(role['id'], agreement)
+            self.assertIn(b'(common-crew-transfer.md)', p.document(role['id'], agreement, source.read_bytes()))
+            self.assertTrue((root.parents[1] / p.source_path(role['id'], course)).is_file())
+
     def test_shared_reference_is_local_and_preserves_anchor(self):
         data = b'[connect](../../ENVIRONMENT.md#auth)'
         out = p.document('verdantflare-image', 'references/use.md', data)

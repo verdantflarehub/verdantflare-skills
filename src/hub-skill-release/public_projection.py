@@ -12,12 +12,14 @@ RESOURCES = {
     'references/common-project-world.md': 'src/desktop-skill-delivery/public-docs/common-project-world.md',
     'references/common-workspace.md': 'src/hub-skill-release/guides/workspace.md',
     'references/common-crew-task.md': 'skills/_shared/crew-task.md',
+    'references/common-crew-transfer.md': 'skills/_shared/crew-transfer.md',
 }
 REBASE = {
     'skills/ENVIRONMENT.md': 'references/common-connection.md',
     'skills/_shared/project-world.md': 'references/common-project-world.md',
     'skills/_shared/project-world-client.md': 'references/common-workspace.md',
     'skills/_shared/crew-task.md': 'references/common-crew-task.md',
+    'skills/_shared/crew-transfer.md': 'references/common-crew-transfer.md',
     'src/desktop-skill-delivery/public-docs/common-connection.md': 'references/common-connection.md',
     'src/desktop-skill-delivery/public-docs/common-project-world.md': 'references/common-project-world.md',
 }
