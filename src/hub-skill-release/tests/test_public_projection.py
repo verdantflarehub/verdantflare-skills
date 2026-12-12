@@ -14,9 +14,17 @@ class PublicProjectionTests(unittest.TestCase):
         recipes = json.loads((root / "recipes/public.json").read_text(encoding="utf-8"))
         agreement = 'references/common-crew-task.md'
         course = 'references/common-crew-transfer.md'
+        learning = 'references/common-crew-learning.md'
         roles = [s for s in recipes['skills'] if agreement in s['files']]
         self.assertTrue(roles)
         for role in roles:
+            self.assertIn(learning, role['files'], role['id'])
+            self.assertTrue((root.parents[1] / p.source_path(role['id'], learning)).is_file())
+            for name in (agreement, course):
+                raw = (root.parents[1] / p.source_path(role['id'], name)).read_bytes()
+                projected = p.document(role['id'], name, raw)
+                self.assertIn(b'(common-crew-learning.md)', projected)
+                self.assertNotIn(b'(crew-learning.md', projected)
             self.assertIn(course, role['files'], role['id'])
             source = root.parents[1] / p.source_path(role['id'], agreement)
             self.assertIn(b'(common-crew-transfer.md)', p.document(role['id'], agreement, source.read_bytes()))
