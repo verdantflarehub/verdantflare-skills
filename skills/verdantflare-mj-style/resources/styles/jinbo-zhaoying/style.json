@@ -1,0 +1,273 @@
+{
+  "schema_version": 1,
+  "style_id": "jinbo-zhaoying",
+  "display_name": "金箔照影",
+  "recipe_version": "0.1.0",
+  "status": "用户选用",
+  "cover": {
+    "key": "output/video/shuning-gold/frames/s06/art-9c71177cd4967dcf/image.png",
+    "sha256": "fac71aa497c0d592f2ad298cb58aba2710300380492c1f00c8c588302ee898f6",
+    "shot": "06",
+    "task_id": "imgtask-fc2e1566797d4ca8",
+    "title": "回眸",
+    "artifact_id": "art-9c71177cd4967dcf"
+  },
+  "summary": "暖金侧逆光勾出发丝，深色头发衬着柔亮的脸。虚焦金影从左上切入，人物越过近肩回望镜头。",
+  "tags": [
+    "金色侧逆光",
+    "过肩回眸",
+    "浅景深",
+    "古风人像",
+    "金丝白纱"
+  ],
+  "visual_traits": {
+    "composition": "近肩压住左下角，深发在左，眼睛偏右，左上以暖色虚焦遮挡。前景不盖瞳孔。",
+    "lighting": "右后低角度暖阳擦过碎发和鼻尖，面颊保留柔和明暗。",
+    "palette": "深褐黑、象牙白和琥珀金，远处少量灰蓝，彩宝点色。",
+    "materials": "透明纱缘、细金丝、离散珠宝高光与细微皮纹。",
+    "atmosphere": "稀疏金屑，空气清透，背景浅焦，无明显烟柱。"
+  },
+  "applicability": [
+    "竖幅单人古装近景",
+    "同一造型的连续人物镜头"
+  ],
+  "preserve": [
+    "身份图的五官、年龄和脸型",
+    "项目指定服饰、道具和动作连续性",
+    "明确要求的机位与视线"
+  ],
+  "adjust": [
+    "发丝透光和碎发方向",
+    "前景遮挡与焦外光斑",
+    "暖金高光和冷灰暗部比例"
+  ],
+  "avoid": [
+    "复制来源人物的脸",
+    "强行正面居中覆盖回眸姿态",
+    "金粉铺脸、厚雾、过曝磨皮",
+    "给其他人物自动添加本案例的金箔道具"
+  ],
+  "prompt_template": "图一锁定目标人物身份，图二只取金色侧逆光与材质，若有图三则延续本场定妆。遵循{服饰与道具}和{动作与视线}。右后暖阳照亮碎发，面部柔和有皮纹，深发与灰蓝远景分离，左上金色前景虚化。{构图}。独立单幅，无字。",
+  "cover_pose": "身体侧转，近肩在左下，头回转、下巴微收，鼻尖向画面右侧，眼睛回望镜头，碎发轻掠唇边。只在封面或明确指定时使用。",
+  "execution": {
+    "tool": "image.create",
+    "engine": "codex",
+    "model": "gpt-image-2.6-sunburst",
+    "aspect_ratio": "9:16",
+    "resolution": "2k",
+    "allow_multi_image": false,
+    "requests": 6
+  },
+  "references": {
+    "image": {
+      "key": "output/video/shuning-gold/source/gold.png",
+      "sha256": "477852e683574e07425a01f15e8d9e215108638b7a6d5731332cd0456ba76c11"
+    },
+    "original_prompt": {
+      "key": "output/video/shuning-gold/source/original.txt",
+      "sha256": "9bc92f4a174d3a4386c5b0792f517aff9965d760d9bd88a535e52887d335abc6"
+    },
+    "job_url": null,
+    "index": null,
+    "source": "用户直接提供图和文字，未提供对应 Job 和索引。图为侧转，原词要求正面。"
+  },
+  "evidence": [
+    {
+      "shot": "01",
+      "title": "初见",
+      "task_id": "imgtask-5e9305be5edb45cb",
+      "base": {
+        "key": "output/video/shuning-misty-forest/frames/shuning-look-portrait/multi-angle-v1/12/portrait/image.png",
+        "sha256": "def68f9f297e17ca390abcd9f0c7807c5fa8aafc529ec286037a24785929ffb9"
+      },
+      "result": {
+        "key": "output/video/shuning-gold/frames/s01/art-3254e72d83e47440/image.png",
+        "sha256": "39f865858a67055da87b5c21f559572e4da59ec109f3f8efd457662376956f0a"
+      },
+      "dimensions": [
+        939,
+        1676
+      ],
+      "receipt": {
+        "key": "output/video/shuning-gold/frames/s01/art-3254e72d83e47440/style-receipt.json",
+        "sha256": "c29c0c306e0cab27ee013203570fda0292cc9074a76045304b8a2e22a887314d"
+      },
+      "submitted_prompt": {
+        "key": "output/video/shuning-gold/frames/s01/art-3254e72d83e47440/submitted.txt",
+        "sha256": "4e915b5ffee1303d8c983d89a1c983438f89c398d54269b76d4f0180d326dc07"
+      },
+      "reference_order": [
+        "art-7029e625e8c4f03a",
+        "art-bac634c125fd484f"
+      ],
+      "feedback": null,
+      "selection": "案例"
+    },
+    {
+      "shot": "02",
+      "title": "寻光",
+      "task_id": "imgtask-3ce2fde6040a4c9b",
+      "base": {
+        "key": "output/video/shuning-misty-forest/frames/shuning-look-portrait/multi-angle-v1/12/portrait/image.png",
+        "sha256": "def68f9f297e17ca390abcd9f0c7807c5fa8aafc529ec286037a24785929ffb9"
+      },
+      "result": {
+        "key": "output/video/shuning-gold/frames/s02/art-819a05422b096415/image.png",
+        "sha256": "1f59d79ec702d2847d54fab0885de41093060fc903c0b938d0f8fd3328eea8a6"
+      },
+      "dimensions": [
+        939,
+        1676
+      ],
+      "receipt": {
+        "key": "output/video/shuning-gold/frames/s02/art-819a05422b096415/style-receipt.json",
+        "sha256": "5565ebbd2e9f305f120fc0ae4b168e33abc5ba89ab773f4543078bc4cb72afbc"
+      },
+      "submitted_prompt": {
+        "key": "output/video/shuning-gold/frames/s02/art-819a05422b096415/submitted.txt",
+        "sha256": "cf17bacf8ae49bb7419d3e2940677e392ad037235750803601365f9fe263036e"
+      },
+      "reference_order": [
+        "art-7029e625e8c4f03a",
+        "art-bac634c125fd484f",
+        "art-3254e72d83e47440"
+      ],
+      "feedback": null,
+      "selection": "案例"
+    },
+    {
+      "shot": "03",
+      "title": "接光",
+      "task_id": "imgtask-4b889715de954c4c",
+      "base": {
+        "key": "output/video/shuning-misty-forest/frames/shuning-look-portrait/multi-angle-v1/12/portrait/image.png",
+        "sha256": "def68f9f297e17ca390abcd9f0c7807c5fa8aafc529ec286037a24785929ffb9"
+      },
+      "result": {
+        "key": "output/video/shuning-gold/frames/s03/art-721e5390fc67190c/image.png",
+        "sha256": "544d6f580698dc5f5ae981d9715a387e88087c1c782dc2bfe7135ac926f8dc41"
+      },
+      "dimensions": [
+        939,
+        1676
+      ],
+      "receipt": {
+        "key": "output/video/shuning-gold/frames/s03/art-721e5390fc67190c/style-receipt.json",
+        "sha256": "3d05f7c26454175fcea9c34ffcca78b6c1a927382d011ea68552970b47fa2f03"
+      },
+      "submitted_prompt": {
+        "key": "output/video/shuning-gold/frames/s03/art-721e5390fc67190c/submitted.txt",
+        "sha256": "33aedf0c12703f1076a8ae8ae6e9a3a3914e3db0329402285858adb58d5406c1"
+      },
+      "reference_order": [
+        "art-7029e625e8c4f03a",
+        "art-bac634c125fd484f",
+        "art-3254e72d83e47440"
+      ],
+      "feedback": null,
+      "selection": "案例"
+    },
+    {
+      "shot": "04",
+      "title": "掌心",
+      "task_id": "imgtask-e81b20ecf6ec4310",
+      "base": {
+        "key": "output/video/shuning-misty-forest/frames/shuning-look-portrait/multi-angle-v1/12/portrait/image.png",
+        "sha256": "def68f9f297e17ca390abcd9f0c7807c5fa8aafc529ec286037a24785929ffb9"
+      },
+      "result": {
+        "key": "output/video/shuning-gold/frames/s04/art-25711558ca1fdff6/image.png",
+        "sha256": "1e2e1ddeec9b7f793fd87084012c8dfcefb4689faba059b6fab289d6306dd8bf"
+      },
+      "dimensions": [
+        939,
+        1676
+      ],
+      "receipt": {
+        "key": "output/video/shuning-gold/frames/s04/art-25711558ca1fdff6/style-receipt.json",
+        "sha256": "3d07724a715fefd695a6d102d7a9b44905e6b90f49aad958a6c73be4150e7b1c"
+      },
+      "submitted_prompt": {
+        "key": "output/video/shuning-gold/frames/s04/art-25711558ca1fdff6/submitted.txt",
+        "sha256": "950ef6f566dada2902d26d2f7515774069cadeb01990a7d07f0d8d3f5322eb99"
+      },
+      "reference_order": [
+        "art-7029e625e8c4f03a",
+        "art-bac634c125fd484f",
+        "art-3254e72d83e47440"
+      ],
+      "feedback": null,
+      "selection": "案例"
+    },
+    {
+      "shot": "05",
+      "title": "吹金",
+      "task_id": "imgtask-e47d2ec410f94d68",
+      "base": {
+        "key": "output/video/shuning-misty-forest/frames/shuning-look-portrait/multi-angle-v1/12/portrait/image.png",
+        "sha256": "def68f9f297e17ca390abcd9f0c7807c5fa8aafc529ec286037a24785929ffb9"
+      },
+      "result": {
+        "key": "output/video/shuning-gold/frames/s05/art-f44b5267a10aa692/image.png",
+        "sha256": "5d2330481bfcec4dcc080ad665612ca82f9873d77dc93e64b9e839b153493b15"
+      },
+      "dimensions": [
+        939,
+        1676
+      ],
+      "receipt": {
+        "key": "output/video/shuning-gold/frames/s05/art-f44b5267a10aa692/style-receipt.json",
+        "sha256": "b4707dab04a7c1282fe2e455b2d10a69a2b8df9d613336aeceb42673a8680185"
+      },
+      "submitted_prompt": {
+        "key": "output/video/shuning-gold/frames/s05/art-f44b5267a10aa692/submitted.txt",
+        "sha256": "380aa3fa1ddc1e3576e4c7a116615fe0a16e77a3e4df8e34525095e8f2819b0d"
+      },
+      "reference_order": [
+        "art-7029e625e8c4f03a",
+        "art-bac634c125fd484f",
+        "art-3254e72d83e47440"
+      ],
+      "feedback": null,
+      "selection": "案例"
+    },
+    {
+      "shot": "06",
+      "title": "回眸",
+      "task_id": "imgtask-fc2e1566797d4ca8",
+      "base": {
+        "key": "output/video/shuning-misty-forest/frames/shuning-look-portrait/multi-angle-v1/12/portrait/image.png",
+        "sha256": "def68f9f297e17ca390abcd9f0c7807c5fa8aafc529ec286037a24785929ffb9"
+      },
+      "result": {
+        "key": "output/video/shuning-gold/frames/s06/art-9c71177cd4967dcf/image.png",
+        "sha256": "fac71aa497c0d592f2ad298cb58aba2710300380492c1f00c8c588302ee898f6"
+      },
+      "dimensions": [
+        939,
+        1676
+      ],
+      "receipt": {
+        "key": "output/video/shuning-gold/frames/s06/art-9c71177cd4967dcf/style-receipt.json",
+        "sha256": "2bfd1b2c5533d42badd6f531c8bf1982ff6b1e901bccf6a1fcbf57df196e01a7"
+      },
+      "submitted_prompt": {
+        "key": "output/video/shuning-gold/frames/s06/art-9c71177cd4967dcf/submitted.txt",
+        "sha256": "217c72f2a668c897bded0760709ab0abe36449d5c86f7d4ca40c712c13efeddb"
+      },
+      "reference_order": [
+        "art-7029e625e8c4f03a",
+        "art-bac634c125fd484f",
+        "art-3254e72d83e47440"
+      ],
+      "feedback": "Mengsk 指定封面",
+      "selection": "封面"
+    }
+  ],
+  "limitations": [
+    "仅 06 用作封面。实测为书宁单人，其他人物尚未验证。",
+    "请求 2K，返回均为 939 × 1676。03 视线略高于金箔。",
+    "六次独立单图生成，未验证单请求六图。"
+  ],
+  "research_ref": "docs/design/skills/details/K13-reverse-prompt.mj-style-library.md"
+}

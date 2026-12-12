@@ -47,6 +47,14 @@ def verify(recipe, assets, expected_version=None):
         raise ValueError("Unknown evidence status")
     if not recipe["evidence"] and recipe["status"] != "仅分析":
         raise ValueError("Measured styles require evidence")
+    cover = recipe.get("cover")
+    if cover is not None:
+        checked_asset(root, cover)
+        matches = [e for e in recipe["evidence"] if e["selection"] == "封面"]
+        if len(matches) != 1 or any(matches[0][k] != cover[k] for k in ("shot", "task_id")):
+            raise ValueError("Cover must match the selected shot")
+        if any(matches[0]["result"][k] != cover[k] for k in ("key", "sha256")):
+            raise ValueError("Cover must reference the selected result")
     for example in recipe["evidence"]:
         checked_asset(root, example["base"])
         checked_asset(root, example["submitted_prompt"])
@@ -55,6 +63,8 @@ def verify(recipe, assets, expected_version=None):
         if receipt["status"] != "completed" or receipt["task_id"] != example["task_id"]:
             raise ValueError(f"Task mismatch: {example['task_id']}")
         result = receipt["result"]
+        if cover and example["task_id"] == cover["task_id"] and result["artifact_id"] != cover["artifact_id"]:
+            raise ValueError("Cover artifact mismatch")
         if result["sha256"] != example["result"]["sha256"]:
             raise ValueError(f"Receipt digest mismatch: {example['task_id']}")
         dimensions = [result["metadata"][key] for key in ("width", "height")]

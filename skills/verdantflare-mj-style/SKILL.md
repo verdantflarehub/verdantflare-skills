@@ -1,6 +1,6 @@
 ---
 name: verdantflare-mj-style
-description: 将 MJ 来源图、原始提示词和已有编辑实验沉淀为具名、版本化的 Style 配方。用户要求从参考提炼可重复使用的风格，或以青雾流光为指定角色生成连续六镜、返修手型或处理镜头底图时使用。
+description: 将参考图和原词沉淀为版本化 Style，复用金箔照影的暖金回眸封面，或以青雾流光为指定角色生成连续六镜、返修手型或处理镜头底图。
 ---
 
 # MJ 风格化
@@ -15,6 +15,9 @@ description: 将 MJ 来源图、原始提示词和已有编辑实验沉淀为具
 | -------- | ------------------------------------------------------------------------------- |
 | 沉淀风格 | [01.distill.entrypoint.md](references/01.distill.entrypoint.md)                 |
 | 青雾流光 | [02.qingwu-liuguang.entrypoint.md](references/02.qingwu-liuguang.entrypoint.md) |
+| 金箔照影 | [风格与封面](resources/styles/jinbo-zhaoying/style.json) |
+
+使用金箔照影时按 `cover` 取 06 回眸，六镜按 `evidence` 顺序读取。封面复用 `cover_pose`，普通镜头保留指定动作。新人物替换身份与本场定妆参考，沿用图二光色。生成经 verdantflare-image 逐张执行。
 
 版本及证据处理见[公共规则](references/00.common.rules.md)。
 
