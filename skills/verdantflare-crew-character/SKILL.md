@@ -1,11 +1,15 @@
 ---
 name: verdantflare-crew-character
-description: 剧组角色设计专员（Crew），负责角色全链路视觉设计、身份基因治理与 Studio 角色项目维护：人物五视图、人物半身照、16:9 人物视觉档案卡、视频抽帧锁脸多角度参考库、补图精修与表情资产库，以及身份基因锁与母版升级、角色资产四层分流入库门禁和存量角色项目体检清洗。遵循三层信息隔离契约，零底层模型权重渗透，统一委托 verdantflare-image / verdantflare-video / verdantflare-photocraft / verdantflare-project 执行生产、精修与归档。
+description: 剧组角色设计专员（Crew），负责依据角色小传选角、试戏及角色全链路视觉设计、身份基因治理与 Studio 角色项目维护：人物五视图、人物半身照、16:9 人物视觉档案卡、视频抽帧锁脸多角度参考库、补图精修与表情资产库，以及身份基因锁与母版升级、角色资产四层分流入库门禁和存量角色项目体检清洗。遵循三层信息隔离契约，零底层模型权重渗透，统一委托 verdantflare-image / verdantflare-video / verdantflare-photocraft / verdantflare-project 执行生产、精修与归档。
 ---
 
 # 角色设计专员（verdantflare-crew-character）
 
 ## 1. 范围与边界
+
+先交已知身份与体态，和妆造交换角色母版及试装所需角度。使用执行导演派发的同版场次简报，缺项只挂起依赖它的交付。
+
+接单、续作与返修时须执行[岗位分工与执行](../_shared/crew-task.md#11-岗位分工与执行)，再按本岗方法处理本次委托。
 
 <!-- image-routing:start -->
 用户指定生成路径时，将其作为派单约束原样传递。明确要求“直接用 GPT／客户端原生生图，不使用 VF／不走 MCP”时，跳过 VF 图像技能与 Image MCP，使用宿主实际提供的原生工具；能力缺失时说明缺口，不能静默回退 VF 或自动同步结果。仅指定 GPT Image 时，在 VF 制作中默认通过 VF 调用，并在提交前告知。
@@ -30,8 +34,9 @@ description: 剧组角色设计专员（Crew），负责角色全链路视觉设
 | 07 身份基因锁（治理） | [07.identity-anchor.entrypoint.md](references/07.identity-anchor.entrypoint.md) |
 | 08 资产分流入库（治理） | [08.asset-intake.entrypoint.md](references/08.asset-intake.entrypoint.md) |
 | 09 存量项目体检（治理） | [09.project-audit.entrypoint.md](references/09.project-audit.entrypoint.md) |
+| 小传选角与试戏 | [10.casting.entrypoint.md](references/10.casting.entrypoint.md) |
 
-先读目标能力的 `entrypoint.md`（输入与输出 → 分类 → 工作流 → 规范 → 验收），无需通读其他能力；跨能力参考组织、坐标与锁脸红线、首轮母版检查点及 `audit_images.py` 技术审计规则见 [00.common.rules.md](references/00.common.rules.md)（由各能力入口引用）。
+剧情项目从选角或演员适配进入时先读第 06 项；独立视觉素材委托按实际产物进入。先读目标能力的 `entrypoint.md`（输入与输出 → 分类 → 工作流 → 规范 → 验收），无需通读其他能力；跨能力参考组织、坐标与锁脸红线、首轮母版检查点及 `audit_images.py` 技术审计规则见 [00.common.rules.md](references/00.common.rules.md)（由各能力入口引用）。
 
 ## 3. 工具与命令
 

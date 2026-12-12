@@ -20,7 +20,7 @@ class SubmissionTests(unittest.TestCase):
         self.packet = self.root / 'packet.json'
         self.journal = self.root / 'journal.json'
         self.request = {'project_id': 'project1', 'idempotency_key': 'take1'}
-        self.checked = {'unit': 'shot1', 'request': self.request, 'fingerprints': {'visual': 'a'},
+        self.checked = {'unit': 'shot1', 'request': self.request, 'crew_binding': None, 'fingerprints': {'visual': 'a'},
                         'request_sha256': gate.refs.request_digest(self.request),
                         'core_sha256': gate.refs.request_digest({'project_id': 'project1'})}
         gate.atomic_write(self.packet, {'unit': 'shot1'})

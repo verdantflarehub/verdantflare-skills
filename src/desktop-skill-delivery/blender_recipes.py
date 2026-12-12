@@ -43,6 +43,9 @@ def transform(name, raw):
         return raw
     text = raw.decode('utf-8')
     if name == 'SKILL.md':
+        text = replace_once(text,
+            '使用用户明确的 Studio 实例连接，例如 `/mcp/blenderA`，从已有连接或受控目录取得完整地址。\n它与中央 `/mcp` 分别发现工具；同一个有效 Studio Bearer 可复用，实例权限仍逐个校验。',
+            '当前连接提供 blender.instances、blender.tools 和 blender.call 时，先用 blender.instances 核对用户指定的 instance_alias，再用 blender.tools 读取该实例原工具。所有实例操作经 blender.call 传入同一 instance_alias、原 tool_name 和未改写的 arguments；下文的 session.open、project.save 等均指内层原工具，不发送到中央 Project 域。保留原会话、场景版本、幂等键和 operation_id；未知结果用原 operation.get 恢复。用户沿当前连接调用，无需另配实例地址。\n已有独立实例连接时仍使用用户明确的 Studio 连接，例如 `/mcp/blenderA`，从该连接发现原工具；不能从下游地址或其他实例替代授权。')
         start = '- 需要导出供 Studio 网页片场查看器（`viewer`）使用的'
         end = '\n\n## 3. 保存、跨项目归档与验证'
         if text.count(start) != 1 or text.count(end) != 1 or text.index(start) >= text.index(end):

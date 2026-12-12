@@ -218,6 +218,11 @@ class RuntimeLifecycle:
             self._idle()
             return self.scopes[scope_key].recover(*args, **kwargs)
 
+    def local_installation_material(self, scope_key, binding):
+        """Return local installed-file material; never a trusted host verdict."""
+        from .local_evidence import installed
+        return installed(self, scope_key, binding)
+
     def uninstall(self, scope_key, **kwargs):
         require(scope_key in self.scopes, 'UNKNOWN_LIFECYCLE_SCOPE')
         with self._gate():

@@ -135,7 +135,8 @@ def main():
             from offline_operation import run
             result = run(Path(__file__).resolve().parents[2], args.request)
     print(json.dumps(result, sort_keys=True))
-    return 1 if args.command == 'observe-hosts' and not result['scan_complete'] else 0
+    return 1 if ((args.command == 'observe-hosts' and not result['scan_complete'])
+                 or result.get('status') == 'offline_resources_degraded') else 0
 
 
 if __name__ == '__main__':

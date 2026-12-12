@@ -2,6 +2,8 @@
 
 ## 1. 现在可以做什么
 
+外层示例 `0.1.1` 修复按本文 `../hub-example-download` 写入相邻目录时的误拒绝；11 个技能候选 ZIP 与原 `0.1.0` 示例逐字节相同。Hub 可立即据此开发目录展示和工程下载，OAuth 与最终安装验收分别对接，无需等它们完成才开始下载开发。
+
 这份例子带有 11 个真实 Skill ZIP、完整依赖和摘要、原候选验证器，以及可直接读取的 Hub 测试 JSON。Hub 现在可以继续做候选包解析、技能与依赖展示、工程下载、摘要校验及异常提示。所有命令均离线，无需 VF 账号、Token 或源码仓库，开发环境使用 Python 3.10+。
 
 示例为 `sample=true`，固定候选 `0.2.0-integration.6`，`publishedReleaseId=null`、`distribution=unavailable`、`installable=false`。下载得到真实包字节；安装器和五端 profiles 仍在制作，当前命令不执行安装或 MCP。正式身份、签名、下载资格及 HTTP API 继续按双方设计确定。不要把本地样例字段当成正式 Center API。
@@ -11,10 +13,10 @@
 将 ZIP 解压至全新的工程目录。在解压目录运行以下命令；Windows 可把 `python3` 替换为 `py -3`：
 
 ```text
-python3 hub_example.py verify --root .
+python3 -B hub_example.py verify --root .
 python3 -B tooling/delivery.py verify candidate
-python3 hub_example.py plan --root . --skill verdantflare-project
-python3 hub_example.py download --root . --skill verdantflare-project --output ../hub-example-download
+python3 -B hub_example.py plan --root . --skill verdantflare-project
+python3 -B hub_example.py download --root . --skill verdantflare-project --output ../hub-example-download
 ```
 
 前两步分别返回 `example_integrity_verified` 与 `integrity_verified`，均含 11 包。Project 计划按依赖顺序返回 Artifact、Project，合计 37509 字节。下载目录必须不存在，所得两个 ZIP 保持原字节，`download-receipt.json` 记录每包摘要；没有对 Skill 目录或宿主配置的写入。命令不会请求网络，也不会启动桌面程序。
@@ -37,10 +39,10 @@ python3 hub_example.py download --root . --skill verdantflare-project --output .
 ## 4. 可立即跑的异常用例
 
 ```text
-python3 hub_example.py plan --root . --skill verdantflare-project --scenario missing-installer
-python3 hub_example.py plan --root . --skill verdantflare-project --scenario withdrawn
-python3 hub_example.py download --root . --skill verdantflare-project --scenario withdrawn --output ../must-not-exist
-python3 hub_example.py download --root . --skill verdantflare-project --scenario checksum-mismatch --output ../must-not-exist
+python3 -B hub_example.py plan --root . --skill verdantflare-project --scenario missing-installer
+python3 -B hub_example.py plan --root . --skill verdantflare-project --scenario withdrawn
+python3 -B hub_example.py download --root . --skill verdantflare-project --scenario withdrawn --output ../must-not-exist
+python3 -B hub_example.py download --root . --skill verdantflare-project --scenario checksum-mismatch --output ../must-not-exist
 ```
 
 计划结果分别含 `INSTALLER_NOT_DELIVERED` 与 `SIMULATED_RELEASE_WITHDRAWN`；两个拒绝下载命令退出码均为 2，且不创建输出目录。实际损坏检测可在另外复制的一份示例中修改包字节后运行 `verify`，返回 `EXAMPLE_FILE_HASH_MISMATCH`；勿改保存的原件。

@@ -24,7 +24,7 @@ class PublicRecipeTests(unittest.TestCase):
             text = b.decode()
             with self.subTest(file=n):
                 for marker in ('github.com/verdantflarehub', 'install_higgsfield.py',
-                               'scripts/higgsfield.py', 'du-0', 'config.py', 'task_store'):
+                               'scripts/higgsfield.py', 'replicas:', ':5056', 'config.py', 'task_store'):
                     self.assertNotIn(marker, text)
                 for url in re.findall(r'\]\(([^)]+)\)', text):
                     if url.startswith(('https:', 'http:', '#')):

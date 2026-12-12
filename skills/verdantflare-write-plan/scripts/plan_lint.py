@@ -7,6 +7,7 @@ import asyncio
 from dataclasses import dataclass, field
 from datetime import date
 import hashlib
+from html.parser import HTMLParser
 import json
 import os
 from pathlib import Path
@@ -16,6 +17,7 @@ import sys
 import tempfile
 import uuid
 from urllib.parse import unquote, urlsplit
+from xml.etree import ElementTree
 
 from markdown_it import MarkdownIt
 from native_receipts import NativeReceipt, ReceiptError, PLACEHOLDERS, relative_file, validate_receipt
@@ -127,6 +129,7 @@ class ParsedDoc:
     images: list[tuple[str, int]]
     tasks: list[TaskItem]
     code_lines: set[int] = field(default_factory=set)
+    linked_images: list[tuple[str, int]] = field(default_factory=list)
 
 
 @dataclass
@@ -160,6 +163,31 @@ def extract_md_links(line: str) -> list[str]:
     return results
 
 
+class EmbeddedImages(HTMLParser):
+    def __init__(self, start_line: int):
+        super().__init__()
+        self.start_line = start_line
+        self.images: list[tuple[str, int]] = []
+        self.originals: list[tuple[str, int]] = []
+        self.href = ""
+
+    def handle_starttag(self, tag, attrs):
+        fields = dict(attrs)
+        if tag == "a":
+            self.href = fields.get("href") or ""
+        if tag == "img" and fields.get("src"):
+            source = fields["src"]
+            line = self.start_line + self.getpos()[0] - 1
+            self.images.append((source, line))
+            suffix = Path(unquote(urlsplit(self.href).path)).suffix.lower()
+            if self.href != source and suffix in {".svg", ".png", ".webp", ".jpg", ".jpeg"}:
+                self.originals.append((self.href, line))
+
+    def handle_endtag(self, tag):
+        if tag == "a":
+            self.href = ""
+
+
 def parse_doc_text(raw: str, path: Path) -> ParsedDoc:
     norm = raw.lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
     lines = norm.split("\n")
@@ -169,6 +197,7 @@ def parse_doc_text(raw: str, path: Path) -> ParsedDoc:
     fences: list[tuple[str, str, int]] = []
     links: list[tuple[str, int]] = []
     images: list[tuple[str, int]] = []
+    linked_images: list[tuple[str, int]] = []
     raw_headings: list[tuple[int, str, int]] = []
     h1 = ""
 
@@ -185,17 +214,22 @@ def parse_doc_text(raw: str, path: Path) -> ParsedDoc:
             if lvl == 1 and not h1:
                 h1 = title
             raw_headings.append((lvl, title, ln))
-        elif tok.type == "inline":
+        elif tok.type in ("html_block", "inline"):
             ln = (tok.map[0] + 1) if tok.map else 1
-            for child in tok.children or []:
-                if child.type == "link_open":
-                    href = child.attrGet("href") or ""
-                    if href:
-                        links.append((href, ln))
-                elif child.type == "image":
-                    src = child.attrGet("src") or ""
-                    if src:
-                        images.append((src, ln))
+            markup = tok.content
+            if tok.type == "inline":
+                children = tok.children or []
+                for child in children:
+                    if child.type == "link_open" and child.attrGet("href"):
+                        links.append((child.attrGet("href"), ln))
+                if not any(child.type in ("image", "html_inline") for child in children):
+                    continue
+                markup = MD.renderer.renderInline(children, MD.options, {})
+            parser = EmbeddedImages(ln)
+            parser.feed(markup)
+            parser.close()
+            images.extend(parser.images)
+            linked_images.extend(parser.originals)
 
     headings: list[HeadingItem] = []
     for i, (lvl, title, start_ln) in enumerate(raw_headings):
@@ -273,6 +307,7 @@ def parse_doc_text(raw: str, path: Path) -> ParsedDoc:
         fences=fences,
         links=links,
         images=images,
+        linked_images=linked_images,
         tasks=tasks,
         code_lines=code_line_set,
     )
@@ -1394,6 +1429,14 @@ def verify_acceptance_t4_binding(acc_doc: ParsedDoc, t4_rev: ParsedDoc, issues: 
             return
 
 
+def valid_image_header(ext: str, data: bytes) -> bool:
+    return (
+        (ext == "png" and data.startswith(b"\x89PNG\r\n\x1a\n"))
+        or (ext in {"jpg", "jpeg"} and data.startswith(b"\xff\xd8\xff"))
+        or (ext == "webp" and len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP")
+    )
+
+
 def validate_design_and_images(repo_root: Path, design_path: Path | None, plan_doc: ParsedDoc) -> tuple[list[Issue], int]:
     issues: list[Issue] = []
     p_label = plan_doc.path.as_posix()
@@ -1416,6 +1459,35 @@ def validate_design_and_images(repo_root: Path, design_path: Path | None, plan_d
             break
     if not has_txt_diagram:
         issues.append(Issue("PL-CP0-TXT", f"{design_path.name}: 缺少非空 ```text 流程/拓扑/技术原理图代码块", d_label, 1))
+
+    if plan_doc.header_fields.get("配图存储") == "仓库":
+        root = repo_root.resolve()
+        managed = (root / ".gdrive/managed").resolve()
+        embedded = set(d_doc.images)
+        has_relative_preview = False
+        for src, ln in d_doc.images + d_doc.linked_images:
+            url = urlsplit(src)
+            relative = Path(unquote(url.path))
+            if url.scheme or url.netloc or relative.is_absolute() or not url.path:
+                continue
+            if (src, ln) in embedded:
+                has_relative_preview = True
+            image = (design_path.parent / relative).resolve()
+            if not (image.is_relative_to(root) or image.is_relative_to(managed)) or not image.is_file():
+                issues.append(Issue("PL-CP0-IMG", f"嵌入图片无法读取: {src}", d_label, ln))
+                continue
+            if image.suffix.lower() == ".svg":
+                try:
+                    valid = ElementTree.parse(image).getroot().tag in {"svg", "{http://www.w3.org/2000/svg}svg"}
+                except (ElementTree.ParseError, OSError):
+                    valid = False
+            else:
+                valid = valid_image_header(image.suffix.lower().lstrip("."), ev.read_bytes(image, 12))
+            if not valid:
+                issues.append(Issue("PL-CP0-IMG", f"配图格式与文件不符: {src}", d_label, ln))
+        if not has_relative_preview:
+            issues.append(Issue("PL-CP0-IMG", "正文缺少可定位的相对配图", d_label, 1))
+        return issues, (1 if issues else 0)
 
     gdrive_imgs = []
     for src, ln in d_doc.images:
@@ -1465,12 +1537,7 @@ def validate_design_and_images(repo_root: Path, design_path: Path | None, plan_d
             continue
 
         data = img_file.read_bytes()
-        valid_magic = (
-            (ext == "png" and data.startswith(b"\x89PNG\r\n\x1a\n"))
-            or (ext in {"jpg", "jpeg"} and data.startswith(b"\xff\xd8\xff"))
-            or (ext == "webp" and len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP")
-        )
-        if not valid_magic:
+        if not valid_image_header(ext, data):
             issues.append(Issue("PL-CP0-IMG", f"配图文件魔数头与扩展名 .{ext} 不匹配: {img_file.name}", d_label, ln))
             continue
         actual_hex = hashlib.sha256(data).hexdigest()

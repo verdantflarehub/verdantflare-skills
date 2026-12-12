@@ -473,8 +473,8 @@ def upgrade_blocker(card):
 def force_blocker(card):
     """Reason code when a force upgrade must not be submitted, else None.
 
-    Core only offers the force_upgrade action after an ordinary upgrade failed
-    with INSTALLATION_BUSY for the same target version.
+    Core offers the force_upgrade action to administrators for any installed
+    app with a released newer version once its latest operation has finished.
     """
     action = next((a for a in card.get('actions') or [] if a.get('id') == 'force_upgrade'), None)
     if (card.get('operation') or {}).get('status') in ACTIVE_STATES:
@@ -784,6 +784,24 @@ def hub_baseline(env, app, helm):
             'packageDigest': digest, 'matchesHelm': bool(helm) and digest == helm.get('packageDigest')}
 
 
+def navigation_baseline(studio):
+    """Record user-visible routes, including other apps sharing the same sidebar."""
+    status, value = studio.request('GET', '/studio/navigation')
+    if status != 200 or not isinstance(value, dict):
+        raise RuntimeError(f'Studio navigation read failed: HTTP {status}')
+    projection = value['projection']
+    scope = projection['scope']
+    identity = [scope[key] for key in ('userId', 'organizationId', 'stationId')]
+    routes = {}
+    for entry in projection['entries']:
+        parent = entry['appId'] + '/' + entry['entryId']
+        routes[parent] = [entry['title'], entry['route'], entry['pinned']]
+        for child in entry.get('children') or []:
+            routes[parent + '/' + child['entryId']] = [child['title'], child['route']]
+    return {'scope': hashlib.sha256(json.dumps(identity).encode()).hexdigest(),
+            'mode': value['mode'], 'routes': routes}
+
+
 def snapshot(env, app):
     studio = Studio(env)
     studio.login()
@@ -824,6 +842,7 @@ def snapshot(env, app):
         'app': cluster.get('app', app),
         'installationId': cluster.get('installationId'),
         'category': resolved_category,
+        **({'navigationBaseline': navigation_baseline(studio)} if resolved_category == 'system' else {}),
         'namespace': cluster.get('namespace'),
         'workload': cluster.get('workload'),
         'replicas': cluster.get('replicas'),
@@ -1014,6 +1033,19 @@ def compare(before, after):
         result |= {
             'studio_service_state': (after.get('studio') or {}).get('service'),
         }
+    if category == 'system':
+        old, new = before.get('navigationBaseline'), after.get('navigationBaseline')
+        if not old or not new:
+            result['navigation_preserved'] = None
+            result['navigation_evidence'] = 'baseline_unavailable'
+        elif (old['scope'], old['mode']) != (new['scope'], new['mode']):
+            result['navigation_preserved'] = False
+            result['navigation_evidence'] = 'scope_or_mode_changed'
+        else:
+            changes = {key: {'before': value, 'after': new['routes'].get(key)}
+                       for key, value in old['routes'].items() if new['routes'].get(key) != value}
+            result['navigation_preserved'] = not changes
+            result['navigation_differences'] = changes
     return result
 
 
@@ -1175,7 +1207,7 @@ def main(argv=None):
                    help='wait up to N seconds (0..300) when a newly released app card or install action is not yet visible')
     p = sub.add_parser('studio-upgrade'); p.add_argument('app'); p.add_argument('--state-dir', default='.tmp/app-update')
     p.add_argument('--poll-seconds', type=int, default=600); p.add_argument('--apply', action='store_true')
-    p.add_argument('--force', action='store_true', help='admin force upgrade; only after an ordinary upgrade failed with INSTALLATION_BUSY')
+    p.add_argument('--force', action='store_true', help='admin force upgrade: replace the app without waiting for in-flight work to drain')
     p.add_argument('--wait-candidate-seconds', type=int, default=0,
                    help='wait up to N seconds (0..300) when a fresh non-force upgrade sees NO_NEWER_CANDIDATE')
     p = sub.add_parser('snapshot'); p.add_argument('app'); p.add_argument('--out', required=True)

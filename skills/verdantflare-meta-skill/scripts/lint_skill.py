@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import sys
 from pathlib import Path
@@ -176,6 +177,30 @@ def sibling_skill(root, dest):
         return False
     parts = dest.relative_to(skills).parts
     return bool(parts) and (skills / parts[0] / 'SKILL.md').is_file()
+
+
+def installed_reference(root, path, relative, dest):
+    """Recognize the installed VF catalog and its declared shared Markdown inputs."""
+    catalog = root.parent
+    if catalog != (Path.home() / '.agents' / 'skills').resolve():
+        return False
+    local = Path(os.path.abspath(path.parent / relative))
+    if not local.is_relative_to(catalog):
+        return False
+    entry = local.relative_to(catalog)
+    if entry.as_posix() in {
+        'ENVIRONMENT.md', '_shared/project-world.md', '_shared/project-world-client.md',
+        '_shared/crew-task.md', '_shared/multi-ref-video-shooting.md',
+        '_shared/director-project-workflow.md',
+    }:
+        return dest == local
+    if len(entry.parts) < 2:
+        return False
+    peer = catalog / entry.parts[0]
+    # Some existing catalog entries point to that host's own installed skills.
+    approved_peer = (Path.home() / '.codex' / 'skills' / peer.name).resolve()
+    return (peer.is_symlink() and peer.resolve() == approved_peer
+            and (peer / 'SKILL.md').is_file() and dest.is_relative_to(approved_peer))
 
 
 def repo_root(root):
@@ -532,6 +557,7 @@ def lint(root, style='generic', allow_placeholders=False, structure=True, profil
                         continue
                     dest = (path.parent / relative).resolve() if relative else path.resolve()
                     if not (dest.is_relative_to(root) or sibling_skill(root, dest)
+                            or installed_reference(root, path, relative, dest)
                             or (repo is not None and dest.is_relative_to(repo))):
                         errors.append(f'{loc}: link escapes skill and repository: {target}')
                     elif not dest.exists():

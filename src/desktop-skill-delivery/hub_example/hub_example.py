@@ -10,7 +10,7 @@ import stat
 import sys
 import zipfile
 
-VERSION = '0.1.0'
+VERSION = '0.1.1'
 SOURCE_SHA256 = '529deb60b309edee7cb2c5b98c0b8a2fead15650a4811e1efa2a81dffca3102b'
 MAX_BYTES = 16 * 1024 * 1024
 SCENARIOS = ('preview', 'missing-installer', 'withdrawn', 'checksum-mismatch')
@@ -149,6 +149,9 @@ def download(root, requested, output, scenario):
     example=index(root);result=plan(example,requested,scenario)
     need(result['engineeringDownloadAllowed'], result['reason'])
     output=output.absolute();no_links(output)
+    # Normalize dot segments only after checking the caller's path for links.
+    # Otherwise a sibling expressed as ../download still contains root in parents.
+    output=output.resolve()
     need(not output.exists() and output.parent.is_dir(), 'NEW_OUTPUT_DIRECTORY_REQUIRED')
     need(root.resolve()!=output and root.resolve() not in output.parents, 'OUTPUT_INSIDE_EXAMPLE')
     # Capture/verify every byte before creating output. Never open payload ZIPs.

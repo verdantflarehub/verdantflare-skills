@@ -72,7 +72,7 @@ def request(path):
     tx.require(type(value) is dict and type(value.get('schema')) is str
                and value['schema'] in {SCHEMA, WORKBUDDY_SCHEMA}
                and type(value.get('action')) is str and value['action'] in
-               {'apply', 'uninstall', 'recover', 'status', 'inventory', 'collect', 'recover-gc', 'migrate-binding'},
+               {'apply', 'uninstall', 'recover', 'status', 'verify', 'inventory', 'collect', 'recover-gc', 'migrate-binding'},
                'OFFLINE_REQUEST_SCHEMA')
     fields = common_fields(value) | {'apply': APPLY, 'uninstall': {'interrupt_after'},
                        'collect': COLLECT, 'migrate-binding': MIGRATE}.get(value['action'], set())
@@ -355,6 +355,91 @@ def summary(value, status, **extra):
             'windows_execution': False, 'desktop_acceptance': False, 'mcp_acceptance': False, **extra, **host}
 
 
+def verification_registration(root, target, value):
+    """Refuse missing registration before constructors could recreate it."""
+    registered_scope(root, target, value)
+    state, skill_root, config_root = resource_roots(root, value)
+    skill_meta = state / '.vf-workbuddy-skill-files' if is_workbuddy(value) else skill_root / tx.META
+    config_meta = config_root / cfg.META / tx.sha(target.casefold().encode('utf-8'))
+    for path in (root / 'scope.lock', state / '.vf-install-operation/scope.lock',
+                 skill_meta / 'scope.lock', config_meta / 'scope.lock',
+                 root / 'runtime/scope.lock', root / 'runtime/activation' / tx.META / 'scope.lock',
+                 root / 'runtime/lifecycle/activity.lock'):
+        tx.require(path.is_file(), 'OFFLINE_VERIFICATION_REGISTRATION_REQUIRED')
+        checked_file(path, 4096)
+    if is_workbuddy(value):
+        path = skill_meta / 'binding.json'
+        tx.require(path.is_file(), 'OFFLINE_VERIFICATION_REGISTRATION_REQUIRED')
+        expected = {'schema': 'vf.skill-files.external-state/v1',
+                    'root_sha256': tx.sha(os.fsencode(skill_root.resolve())),
+                    'metadata_sha256': tx.sha(os.fsencode(skill_meta.resolve()))}
+        tx.require(tx.decode(checked_file(path, 4096, private=True)) == expected,
+                   'TRANSACTION_STATE_BINDING_CHANGED')
+
+
+def verify_resources(engine, lifecycle, value):
+    """Observe current ownership, not foreign config or publisher authenticity.
+
+    Hold the existing activity/resource locks throughout. No recovery, staging,
+    journal updates or inventory CAS: editing foreign config is permitted here.
+    """
+    with lifecycle._gate(), lifecycle._resources():
+        lifecycle._idle()
+        active = engine._active()
+        tx.require(active is not None and active['state'] in {'cleaned', 'cleaned_aborted'},
+                   'OFFLINE_VERIFICATION_RECOVERY_REQUIRED')
+        checks = {}
+        for kind in engine.kinds:
+            try:
+                resource = getattr(engine, kind)
+                pending = engine._child_active(kind)
+                terminal = cfg.TERMINAL if kind == 'config' else {'committed', 'recovered'}
+                tx.require(pending is None or pending['state'] in terminal,
+                           'OFFLINE_VERIFICATION_CHILD_RECOVERY_REQUIRED')
+                tx.require(pending is None or resource._compensation(pending).state() != 'requested',
+                           'OFFLINE_VERIFICATION_COMPENSATION_REQUIRED')
+                ledger, revision = resource.snapshot()
+                child = active[kind]
+                if active['state'] == 'cleaned_aborted':
+                    expected = tx.sha(tx.encode(child['before']))
+                else:
+                    result = child['result']
+                    tx.require(type(result) is dict and store.digest_ok(result.get('revision')),
+                               'CHILD_RESULT_MISSING')
+                    expected = result['revision']
+                tx.require(revision == expected, 'OFFLINE_VERIFICATION_LEDGER_CHANGED')
+                if kind == 'config':
+                    owned = ledger['owned_sha256']
+                    if owned is not None:
+                        raw = resource._file()[0]
+                        actual = resource._owned_bytes(raw)
+                        tx.require(actual is not None and tx.sha(actual) == owned,
+                                   'OFFLINE_VERIFICATION_CONFIG_CHANGED')
+                    present = owned is not None
+                else:
+                    resource._check_tree(ledger)
+                    present = bool(ledger['files'])
+                    if kind == 'runtime' and present:
+                        pointer = tx.decode(tx.read(resource.root / 'runtime.json'))
+                        tx.require(type(pointer) is dict and set(pointer) == {'schema', 'tree_sha256', 'release'}
+                                   and pointer['schema'] == store.POINTER, 'INVALID_RUNTIME_POINTER')
+                        manifest = engine.runtime_store._verify(pointer['tree_sha256'])
+                        tx.require(manifest['release'] == pointer['release'], 'RUNTIME_RELEASE_CHANGED')
+                checks[kind] = {'status': 'verified' if present else 'absent', 'ledger_revision': revision}
+            except (ValueError, OSError) as exc:
+                # Never disclose parser messages, config values or filesystem paths.
+                code = str(exc) if isinstance(exc, ValueError) else ''
+                if not re.fullmatch('[A-Z_]{1,96}', code):
+                    code = 'OFFLINE_VERIFICATION_FAILED'
+                checks[kind] = {'status': 'conflict', 'error': code}
+        states = {item['status'] for item in checks.values()}
+        status = ('offline_resources_verified' if states == {'verified'} else
+                  'offline_resources_absent' if states == {'absent'} else 'offline_resources_degraded')
+        return summary(value, status, checks=checks, operation_state=active['state'],
+                       managed_content_changed=False, repair_performed=False,
+                       host_activity_verified=False, observation_only=True)
+
+
 def run(bundle, request_path):
     value = request(request_path)
     bundle = Path(bundle).absolute().resolve()
@@ -387,16 +472,22 @@ def run(bundle, request_path):
                        'INVALID_OPERATION')
             state = record['state']
         return summary(value, 'offline_operation_observed', operation_state=state)
+    target = 'config.toml' if value['config_format'] == 'toml' else 'mcp.json'
+    if value['action'] == 'verify':
+        verification_registration(root, target, value)
     with locked(root):
         # Never rely on the descriptor read before acquiring the outer lock.
         observed_raw = checked_file(root / 'scope.json', 4096, private=True)
         tx.require(tx.decode(observed_raw) in ([binding, previous] if previous is not None else [binding]),
                    'OFFLINE_SCOPE_BINDING_MISMATCH')
-        target = 'config.toml' if value['config_format'] == 'toml' else 'mcp.json'
+        if value['action'] == 'verify':
+            verification_registration(root, target, value)
         if value['action'] in {'migrate-binding', 'uninstall'} or (is_workbuddy(value) and existing):
             registered_scope(root, target, value)
         engine = make_engine(root, value, target)
         lifecycle = RuntimeLifecycle(engine.runtime_store, [engine])
+        if value['action'] == 'verify':
+            return verify_resources(engine, lifecycle, value)
         if value['action'] == 'migrate-binding':
             return migrate_binding(root, value, lifecycle, binding, previous, observed_raw)
         lifecycle.initialize()

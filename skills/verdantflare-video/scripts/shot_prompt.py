@@ -32,6 +32,11 @@ def director_notes(entry):
     if not isinstance(direction, dict):
         raise ValueError("signed shot direction required")
     notes = []
+    if "dramatic_change" in direction:
+        change = direction["dramatic_change"]
+        if not isinstance(change, str) or not change.strip():
+            raise ValueError("invalid signed scene change")
+        notes.append("场次转折（本镜按下列节拍表演）　" + change)
     for label, key in (("镜头目的", "purpose"), ("机位／运镜", "camera"),
                        ("表演与对手反应", "performance"), ("声音与剪点", "edit")):
         value = direction.get(key)
@@ -41,6 +46,9 @@ def director_notes(entry):
     events = direction.get("events")
     if not isinstance(events, list):
         raise ValueError("signed ordered shot events required")
+    readings = entry.get("reading_reviews", {})
+    if not isinstance(readings, dict):
+        raise ValueError("invalid signed reading reviews")
     seen = set()
     for event in events:
         if not isinstance(event, dict) or not all(isinstance(event.get(k), str) and event[k].strip()
@@ -48,6 +56,13 @@ def director_notes(entry):
             raise ValueError("invalid or repeated signed shot event")
         seen.add(event["id"])
         notes.append("本镜节拍　" + event["description"])
+        if event["id"] in readings:
+            review = readings[event["id"]]
+            if not isinstance(review, dict) or not isinstance(review.get("observation"), str) or not review["observation"].strip():
+                raise ValueError("missing signed beat observation")
+            notes.append("本拍须看清　" + review["observation"])
+    if readings.keys() - seen:
+        raise ValueError("reading review outside signed events")
     return notes
 
 
@@ -64,6 +79,20 @@ def reference_purpose(label, character, visible, offscreen, note, opening):
     return purpose, label
 
 
+def seedance_dialogue(text):
+    """Translate only H3 speech markup and leave action, speaker and line order intact."""
+    def spoken(match):
+        language, line = match.groups()
+        if not language.strip() or not line.strip():
+            raise ValueError("empty language or line in dialogue beat")
+        return f"用{language.strip()}说“{line}”"
+
+    rendered = re.sub(r"<d>\[([^\]\n<>]+)\][ \t]*((?:(?!</?d>).)*?)</d>", spoken, text, flags=re.DOTALL)
+    if "<d>" in rendered or "</d>" in rendered:
+        raise ValueError("incomplete dialogue markup in shot intent")
+    return rendered
+
+
 def compile_request(shot, template, preflight, imports, scene_index):
     """Compile a new request from a reviewed scene and the channel's actual imported inputs."""
     envelope = copy.deepcopy(template)
@@ -74,10 +103,11 @@ def compile_request(shot, template, preflight, imports, scene_index):
         raise ValueError("no verified prompt dialect for selected route/model")
     if h3 and request.get("quality_profile") != "fasth3-nvfp4":
         raise ValueError("local production requires the FastH3 Omni NVFP4 profile")
-    if not h3 and ("image_guidance" in request or "quality_profile" in request
-                   or request.get("mode", "reference_to_video") != "reference_to_video"):
-        raise ValueError("Seedance reference-to-video requires its own request parameters")
     if not h3:
+        incompatible = request.keys() & {"audio_guidance", "image_guidance", "image_guides", "quality_profile"}
+        if incompatible or request.get("mode", "reference_to_video") != "reference_to_video":
+            raise ValueError("incompatible Seedance reference-to-video parameters: " +
+                             ", ".join(sorted(incompatible) or ["mode"]))
         try:
             budget = Decimal(str(request.get("budget_limit")))
         except InvalidOperation:
@@ -89,9 +119,30 @@ def compile_request(shot, template, preflight, imports, scene_index):
     if shot["id"] in scene_index.get("blocked_shots", {}):
         raise ValueError("shot inputs incomplete: " + ", ".join(scene_index["blocked_shots"][shot["id"]]))
     entry = scene_index["shots"][shot["id"]]
+    timed = shot.get("requires_audio_timeline", False)
+    if not isinstance(timed, bool):
+        raise ValueError("requires_audio_timeline must be a boolean")
+    sound = entry.get("sound", {})
+    timeline_key = sound.get("timeline_source")
+    if timed or timeline_key is not None:
+        refs = request["references"]
+        if not (h3 and request.get("audio_guidance") == "timeline"
+                and len(refs.get("audios", [])) == 1 and not refs.get("videos")):
+            raise ValueError("this shot requires the original audio timeline and a timing-capable route")
+    if timeline_key is not None:
+        source = sound["sources"][timeline_key]
+        audio_id = request["references"]["audios"][0]["artifact_id"]
+        if not any(row["artifact_id"] == audio_id and row["sha256"] == source["sha256"] for row in imports):
+            raise ValueError("audio input differs from director's signed timeline source")
     direction = director_notes(entry)
     expected = entry["references"]
     camera = entry["camera"]
+    prop_states = entry.get("prop_continuity")
+    if "prop_continuity" in entry:
+        prop_keys = {key for key, asset in expected.items() if asset["role"] == "prop"}
+        if (not isinstance(prop_states, dict) or set(prop_states) != prop_keys
+                or any(not isinstance(text, str) or not text.strip() for text in prop_states.values())):
+            raise ValueError("prop continuity must match the signed shot references")
     purpose_by_key = {}
     for key, item in expected.items():
         role = item["role"]
@@ -104,8 +155,10 @@ def compile_request(shot, template, preflight, imports, scene_index):
                 purpose_by_key[key] = f"机位 {camera} 的空间画框，参照方位、透视与遮挡"
         elif role == "prop":
             purpose_by_key[key] = f"当场道具 {key} 的形态与状态"
+            if prop_states is not None:
+                purpose_by_key[key] += "　本镜道具状态　" + prop_states[key]
         else:
-            roles = {"identity": "面部身份", "wardrobe": "当场服装与妆造",
+            roles = {"cast_sheet": "角色板，从左至右依次为本人面部、当场定妆全身、正面、侧面、背面。五格属于同一人", "identity": "面部身份", "wardrobe": "当场服装与妆造",
                      "body_board": "全身造型三视图（正面、侧面、背面）。各格展示同一角色的不同观察角度，按本镜画内名单安排人物，按本镜机位和分镜构图", "body_view": "当场造型的全身方位 " + item.get("angle", "")}
             purpose_by_key[key] = item["character_id"] + "的" + roles[role]
     if expected.get(entry.get("lighting_preview"), {}).get("role") != "lighting":
@@ -136,6 +189,9 @@ def compile_request(shot, template, preflight, imports, scene_index):
         raise ValueError("requested first frame and route guidance differ")
     if first and (request["references"].get("videos") or not request["references"].get("images")):
         raise ValueError("first-frame mode needs an opening image and no video input")
+    opening_light = entry.get("opening_lighting")
+    if opening_light is not None and (opening_light != entry["lighting_preview"] or not first):
+        raise ValueError("signed opening lighting needs its first-frame slot")
     notes = shot.get("reference_notes", {})
     if not isinstance(notes, dict) or any(not isinstance(v, str) for v in notes.values()):
         raise ValueError("reference_notes must map input keys to text")
@@ -151,9 +207,15 @@ def compile_request(shot, template, preflight, imports, scene_index):
                 if kind != "image" or expected[key]["sha256"] != row["sha256"]:
                     raise ValueError("reviewed asset or image slot changed: " + key)
                 retention = " ".join(filter(None, (purpose_by_key[key], retention)))
+            if key == entry["lighting_preview"] and "lighting" in entry["direction"]:
+                lighting = entry["direction"]["lighting"]
+                if not isinstance(lighting, str) or not lighting.strip():
+                    raise ValueError("invalid signed lighting direction")
+                retention += "　" + lighting
             is_opening = bool(first) and kind == "image" and i == 0
             if is_opening:
-                if row["sha256"] != first or key in expected:
+                if (row["sha256"] != first or (key in expected and key != opening_light)
+                        or (opening_light is not None and key != opening_light)):
                     raise ValueError("slot zero requires the reviewed photographic opening frame")
                 retention = "写实开场帧，第零帧以此构图与人物姿态起步。" + retention
             elif slot["purpose"] in {"first_frame", "last_frame"}:
@@ -191,5 +253,6 @@ def compile_request(shot, template, preflight, imports, scene_index):
     if h3:
         request["prompt"] = "\n".join(f"{key}:\n{value}" for key, value in sections)
     else:
-        request["prompt"] = "\n".join([shot["summary"], *definitions, *retentions, detail, shot["sound"], shot["music"]])
+        request["prompt"] = seedance_dialogue("\n".join(
+            [shot["summary"], *definitions, *retentions, detail, shot["sound"], shot["music"]]))
     return envelope

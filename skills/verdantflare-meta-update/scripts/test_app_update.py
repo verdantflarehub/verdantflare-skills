@@ -15,6 +15,25 @@ import app_update as A  # noqa: E402
 
 
 class AppUpdateTests(unittest.TestCase):
+    def test_navigation_continuity(self):
+        studio = mock.Mock()
+        scope = dict(userId='member', stationId='station', organizationId='org')
+        child = dict(entryId='storage', title='存储管理', route='/storage')
+        entry = dict(appId='resources', entryId='main', title='资源管理', route='/', pinned=True, children=[child])
+        studio.request.return_value = 200, dict(mode='preinstalled', projection=dict(scope=scope, entries=[entry]))
+        def snapshot():
+            return dict(category='system', navigationBaseline=A.navigation_baseline(studio))
+        before = snapshot()
+        entry['children'].append(dict(entryId='tasks', title='任务', route='/tasks'))
+        self.assertTrue(A.compare(before, snapshot())['navigation_preserved'])
+        child['route'] = '/wrong'
+        self.assertFalse(A.compare(before, snapshot())['navigation_preserved'])
+        entry['children'].clear()
+        self.assertIsNone(A.compare(before, snapshot())['navigation_differences']['resources/main/storage']['after'])
+        scope['userId'] = 'other'
+        self.assertEqual(A.compare(before, snapshot())['navigation_evidence'], 'scope_or_mode_changed')
+        self.assertIsNone(A.compare({'category': 'system'}, before)['navigation_preserved'])
+
     def test_specialist_uses_discovered_scope_and_surfaces_write_errors(self):
         candidate = {'expectedRevision': 7}
         args = ({}, 'app-a', 'app.release', candidate, 'request-a')

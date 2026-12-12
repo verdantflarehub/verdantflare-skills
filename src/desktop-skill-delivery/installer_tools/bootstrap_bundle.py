@@ -36,6 +36,7 @@ def source_resources(tree):
                 'resources/installer/core/tool_name_diagnostic.py': (Path(__file__).parent / 'tool_name_diagnostic.py').read_bytes(),
                 'resources/installer/core/runtime_tools/runtime_store.py': (TOOLS / 'runtime_tools/runtime_store.py').read_bytes(),
                 'resources/installer/core/runtime_tools/runtime_lifecycle.py': (TOOLS / 'runtime_tools/runtime_lifecycle.py').read_bytes(),
+                'resources/installer/core/runtime_tools/local_evidence.py': (TOOLS / 'runtime_tools/local_evidence.py').read_bytes(),
                 'resources/installer/core/runtime_tools/native_lifecycle.py': (TOOLS / 'runtime_tools/native_lifecycle.py').read_bytes(),
                 'resources/provenance/runtime-tree-manifest.json': tx.encode(tree)}
     authored.update({'resources/installer/core/' + name: (TOOLS / name).read_bytes() for name in CORE})

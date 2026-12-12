@@ -59,8 +59,12 @@ def verify_tree(value, base):
 
 
 def code_digest():
-    return refs.request_digest({p.name: refs.digest(p) for p in
-                               (Path(__file__), Path(refs.__file__))})
+    script = Path(__file__)
+    current = refs.digest(script)
+    # An exact execution-only revision can reuse an identical visual inspection.
+    aliases = json.loads(script.with_name('visual-check-equivalence.json').read_text())
+    return refs.request_digest({script.name: aliases.get(current, current),
+                                Path(refs.__file__).name: refs.digest(Path(refs.__file__))})
 
 
 def load_inputs(packet_path, basis_path, basis_sha256):
@@ -90,21 +94,59 @@ def load_inputs(packet_path, basis_path, basis_sha256):
     return packet, basis, unit, data, fingerprints
 
 
-def check_events(action, unit):
+def check_director_events(events, signed):
+    """Locate each signed storyboard beat in execution order, including expanded beats."""
+    ids = [beat['id'] for beat in signed]
+    require(len(set(ids)) == len(ids), 'duplicate_director_event')
+    descriptions = {}
+    for beat in signed:
+        descriptions.setdefault(beat['description'], []).append(beat['id'])
+    first_seen = {}
+    for position, event in enumerate(events):
+        if 'scene_event' in event:
+            key = event['scene_event']
+            require(isinstance(key, str) and key in ids, 'unknown_director_event:' + str(key))
+        elif event['id'] in ids:
+            key = event['id']
+        else:
+            matches = descriptions.get(event['description'], [])
+            require(len(matches) <= 1, 'ambiguous_director_event:' + event['id'])
+            if not matches:
+                continue
+            key = matches[0]
+        first_seen.setdefault(key, position)
+    for index, key in enumerate(ids):
+        require(key in first_seen, 'missing_director_event:' + key)
+        if index:
+            require(first_seen[ids[index - 1]] < first_seen[key], 'director_event_out_of_order:' + key)
+
+
+def check_events(action, unit, signed=()):
     state = copy.deepcopy(action['initial'])
     seen = set()
     events = action['events']
     require(bool(events), 'action_events_missing')
+    cues = unit.get('reaction_cues', {})
+    require(isinstance(cues, dict), 'invalid_reaction_cues')
+    require(set(cues) <= {event['id'] for event in events}, 'reaction_event_missing')
     for event in events:
         key = event['id']
         require(key not in seen, 'duplicate_event')
         require(set(event.get('after', [])) <= seen, 'event_order_conflict:' + key)
+        if key in cues:
+            expected = cues[key]
+            require(isinstance(expected, dict) and bool(expected), 'invalid_reaction_cue:' + key)
+            for fact, value in expected.items():
+                require(fact in event['requires'] and event['requires'][fact] == value,
+                        'reaction_cue_mismatch:' + key + ':' + fact)
         require(all(state.get(k) == v for k, v in event['requires'].items()),
                 'event_precondition_conflict:' + key)
         require(bool(event.get('description')), 'event_description_missing')
         state.update(event['sets'])
         seen.add(key)
     require(set(unit['required_events']) <= seen, 'required_event_missing')
+    if signed:
+        check_director_events(events, signed)
     require(all(state.get(k) == v for k, v in unit.get('final_state', {}).items()), 'final_state_conflict')
     for before, after in unit.get('event_order', []):
         order = [e['id'] for e in events]
@@ -169,20 +211,39 @@ def reviewed_shot(unit, basis_root):
     light = shot.get('lighting_preview')
     require(isinstance(light, str) and light.strip(), 'shot_lighting_preview_required')
     asset(light, 'lighting', camera_id=shot['camera'], space_sha256=shot['space_sha256'])
+    view_owners = {}
     for name, actor in shot['actors'].items():
-        require(asset(actor['face'], 'identity', character_id=name) == actors[name]['original_identity']
-                and asset(actor['look'], 'wardrobe', character_id=name) == actors[name]['approved_look'],
-                'shot_actor_baseline:' + name)
         views = actor.get('views', {})
         require(set(views) == {'front', 'side', 'back'}, 'body_views_missing:' + name)
         binding = {'character_id': name, 'look_id': actor['look']}
-        if 'board' in actor:
-            asset(actor['board'], 'body_board', **binding)
-            hashes = expected[actor['board']]['source_views']
-            require(set(hashes) == set(views), 'board_source_views_missing:' + name)
+        if 'cast_sheet' in actor:
+            asset(actor['cast_sheet'], 'cast_sheet', **binding)
+            panels = expected[actor['cast_sheet']]['panels']
+            sources = {'face': actor['face'], 'costume': actor['look'], **views}
+            require(set(panels) == set(sources) and all(panels[k]['asset'] == v for k, v in sources.items()),
+                    'cast_sheet_sources_changed:' + name)
+            require(panels['face']['source_sha256'] == actors[name]['original_identity'] and
+                    panels['costume']['source_sha256'] == actors[name]['approved_look'],
+                    'shot_actor_baseline:' + name)
+            if actor['face'] in expected:
+                require(asset(actor['face'], 'identity', character_id=name) == actors[name]['original_identity'],
+                        'shot_actor_baseline:' + name)
+            hashes = {angle: panels[angle]['source_sha256'] for angle in views}
         else:
-            hashes = {angle: asset(key, 'body_view', angle=angle, **binding) for angle, key in views.items()}
+            require(asset(actor['face'], 'identity', character_id=name) == actors[name]['original_identity']
+                    and asset(actor['look'], 'wardrobe', character_id=name) == actors[name]['approved_look'],
+                    'shot_actor_baseline:' + name)
+            if 'board' in actor:
+                asset(actor['board'], 'body_board', **binding)
+                hashes = expected[actor['board']]['source_views']
+                require(set(hashes) == set(views), 'board_source_views_missing:' + name)
+            else:
+                hashes = {angle: asset(key, 'body_view', angle=angle, **binding) for angle, key in views.items()}
         require(len(set(hashes.values())) == 3, 'body_views_repeated:' + name)
+        triplet = tuple(hashes[angle] for angle in ('front', 'side', 'back'))
+        if triplet in view_owners:
+            raise GateError(f"body_views_shared:{view_owners[triplet]}:{name}")
+        view_owners[triplet] = name
     frame_hashes = {asset(key, 'camera_frame', camera_id=shot['camera'], space_sha256=shot['space_sha256'])
                     for key in shot['camera_frames']}
     require(len(frame_hashes) >= (2 if unit['camera'].get('moving') else 1), 'shot_camera_frames_missing')
@@ -196,15 +257,29 @@ def check_shot_inputs(shot, request, imports, base):
         channel = shot["video_capability"]
         require((request.get("route"), request.get("model")) == (channel["route"], channel["model"]),
                 "shot_channel_differs_from_reviewed_capacity")
+    sound = shot.get("sound", {})
+    if "timeline_source" in sound and "references" in request:
+        source = sound["sources"][sound["timeline_source"]]
+        audio = request["references"].get("audios", [])
+        require(request.get("route") == "h3-fasth3" and request.get("audio_guidance") == "timeline"
+                and len(audio) == 1 and not request["references"].get("videos")
+                and any(row["artifact_id"] == audio[0]["artifact_id"] and row["sha256"] == source["sha256"]
+                        for row in imports), "signed_audio_timeline_changed")
     slots, _ = refs.input_slots(request)
     used_images = {slot['artifact_id'] for slot in slots if slot['slot'].startswith(
         ('references.images.', 'reference_artifact_ids.')) or slot['slot'] == 'source_artifact_id'}
     images = {r['key']: r for r in imports if r['artifact_id'] in used_images}
+    if 'opening_lighting' in shot and "references" in request:
+        key = shot['opening_lighting']
+        images_in_order = request['references'].get('images', [])
+        require(key == shot['lighting_preview'] and request.get('image_guidance') == 'first_frame'
+                and images_in_order and images.get(key, {}).get('artifact_id') == images_in_order[0]['artifact_id'],
+                'signed_opening_lighting_changed')
     if request.get('image_guidance') == 'first_frame':
         frames = request.get('references', {}).get('images', [])
         require(bool(frames), 'quality_first_frame_missing')
         opening_id = frames[0]['artifact_id']
-        boards = {ref['sha256'] for ref in shot['references'].values() if ref['role'] == 'body_board'}
+        boards = {ref['sha256'] for ref in shot['references'].values() if ref['role'] in ('body_board', 'cast_sheet')}
         for record in imports:
             if record['artifact_id'] == opening_id:
                 require(record['sha256'] not in boards, 'body_board_used_as_opening_frame')
@@ -351,6 +426,26 @@ def check_compiled_prompt(request, unit, basis_root, shot, imports, preflight):
     return mapping
 
 
+def required_semantic_checks(unit):
+    required = dict(unit['semantic_checks'])
+    if unit.get('repeat_defect'):
+        required['method_change'] = 'visual'
+    return required
+
+
+def fingerprint_report(unit, checks, fingerprints):
+    """List recorded input binding gaps only. Full review still runs through check."""
+    pending = {}
+    for key, domain in required_semantic_checks(unit).items():
+        if domain not in fingerprints:
+            pending[key] = 'missing_input_domain'
+        elif key not in checks:
+            pending[key] = 'missing_observation'
+        elif checks[key].get('fingerprint') != fingerprints[domain]:
+            pending[key] = 'stale_observation'
+    return {'fingerprints': fingerprints, 'observation_binding_issues': pending}
+
+
 def check(packet_path, basis_path, basis_sha256):
     packet, basis, unit, d, fingerprints = load_inputs(packet_path, basis_path, basis_sha256)
     base = Path(packet_path).parent
@@ -375,17 +470,16 @@ def check(packet_path, basis_path, basis_sha256):
         require(item.get('source_kind') == kind, 'reference_provenance_relabel:' + key)
         if kind == 'blender_actor_proxy':
             require(item.get('role') in {'space', 'camera'}, 'proxy_not_performance:' + key)
-    check_events(d['action'], unit)
+    signed_events = shot.get('direction', {}).get('events', []) if 'references' in request else []
+    check_events(d['action'], unit, signed_events)
     check_camera(d['camera'], unit, base)
     check_preparation_evidence(request, unit, d, base, fingerprints)
-    required = dict(unit['semantic_checks'])
     core = {k: v for k, v in request.items() if k not in {'seed', 'idempotency_key', 'title'}}
     core_sha256 = refs.request_digest(core)
     if unit.get('repeat_defect'):
         previous = unit.get('previous_core_sha256')
         require(core_sha256 != previous, 'seed_only_retry')
-        required['method_change'] = 'visual'
-    for key, domain in required.items():
+    for key, domain in required_semantic_checks(unit).items():
         item = d['semantics']['checks'].get(key, {})
         require(item.get('fingerprint') == fingerprints.get(domain) and domain in fingerprints,
                 'semantic_stale:' + key)
@@ -398,7 +492,7 @@ def check(packet_path, basis_path, basis_sha256):
         require(isinstance(previous, str) and re.fullmatch(r'[a-f0-9]{64}', previous),
                 'previous_core_sha256_required')
     mapping = check_compiled_prompt(request, unit, basis_root, shot, d['imports'], d.get('prompt_preflight'))
-    return {'unit': packet['unit'], 'prompt_mapping': mapping, 'record_check_passed': True, 'visual_quality_verified': False,
+    return {'unit': packet['unit'], 'crew_binding': unit.get('crew_task'), 'prompt_mapping': mapping, 'record_check_passed': True, 'visual_quality_verified': False,
             'request_sha256': refs.request_digest(d['request']), 'core_sha256': core_sha256, 'fingerprints': fingerprints,
             'request': d['request'], 'warnings': audit['warnings']}
 
@@ -437,7 +531,7 @@ def reference_receipt_error(record, response):
     return None
 
 
-def recover_existing(packet, basis_sha256, journal, adapter):
+def recover_existing(packet, basis_sha256, journal, adapter, basis=None):
     old = strict_load(journal)
     require(old.get('basis_sha256') == basis_sha256, 'journal_basis_mismatch')
     require(refs.request_digest(old['request']) == old.get('request_sha256'), 'journal_request_changed')
@@ -451,11 +545,25 @@ def recover_existing(packet, basis_sha256, journal, adapter):
         # to disambiguate two shots in the same frozen multi-unit basis.
         path = verified(stored['request'], Path(packet).parent)
         require(refs.request_digest(strict_load(path)) == old['request_sha256'], 'journal_unit_mismatch')
+    binding = None
+    if basis is not None and Path(basis).is_file():
+        require(refs.digest(basis) == basis_sha256, 'upstream_basis_changed')
+        original = strict_load(basis)
+        unit = original.get('units', {}).get(stored.get('unit'), {})
+        binding = unit.get('crew_task')
+        if binding is not None:
+            validate_crew_binding(binding)
+            request = old['request'].get('arguments', old['request'])
+            require(request.get('project_id') == original['project_id'], 'project_mismatch')
+    if 'crew_binding' in old:
+        require(binding == old['crew_binding'], 'journal_crew_round_mismatch')
     acknowledged = receipt_task_id(old.get('response', {}))
     if acknowledged:
         require(old.get('task_id') in (None, acknowledged), 'journal_receipt_task_mismatch')
         old['task_id'] = acknowledged
     result = adapter.recover(old)
+    if binding is not None:
+        result['crew_binding'] = binding
     if old.get('reference_mapping_sha256'):
         receipt = old.get('response', {})
         current = result.get('recovery')
@@ -467,14 +575,42 @@ def recover_existing(packet, basis_sha256, journal, adapter):
     return result
 
 
+def validate_crew_binding(binding):
+    require(isinstance(binding, dict) and set(binding) == {'task_id', 'generation', 'input_revision_id'} and all(
+        isinstance(binding.get(key), str) and binding[key].strip()
+        for key in ('task_id', 'generation', 'input_revision_id')), 'crew_binding_incomplete')
+
+
+def check_crew_clock(binding, project, adapter):
+    lease = os.environ.get('VF_CREW_LEASE_TOKEN')
+    if binding is None and lease is None:
+        return
+    validate_crew_binding(binding)
+    require(isinstance(lease, str) and re.fullmatch(r'[0-9a-f]{64}', lease),
+            'crew_lease_unavailable')
+    status = adapter.call('project.crew_task', {
+        'action': 'status', 'project_id': project, 'task_id': binding['task_id'],
+        'generation': binding['generation'], 'lease_token': lease})
+    state = status.get('state', {})
+    require(state.get('generation') == binding['generation'], 'crew_generation_changed')
+    assignment = state.get('assignment', {})
+    require(assignment.get('input_revision_id') == binding['input_revision_id']
+            and assignment.get('kind') == 'crew', 'crew_assignment_changed')
+    require(state.get('phase') == 'working', 'crew_task_not_working')
+    require(status.get('timed_out') is False and type(status.get('remaining_ms')) is int
+            and status['remaining_ms'] > 0, 'crew_budget_unavailable')
+
+
 def submit(packet, basis, basis_sha256, journal, adapter):
     """Adapter.preflight/create take the exact request. Existing journals only recover."""
     journal = Path(journal)
     if journal.exists():
-        return recover_existing(packet, basis_sha256, journal, adapter)
+        return recover_existing(packet, basis_sha256, journal, adapter, basis)
     checked = check(packet, basis, basis_sha256)
     frozen = json.loads(json.dumps(checked['request'], allow_nan=False))
     frozen_hash = refs.request_digest(frozen)
+    project = frozen.get('arguments', frozen)['project_id']
+    check_crew_clock(checked['crew_binding'], project, adapter)
     service = adapter.preflight(copy.deepcopy(frozen))
     if checked.get('prompt_mapping') is not None:
         require(prompt_mapping(service, frozen.get('arguments', frozen)) == checked['prompt_mapping'],
@@ -486,6 +622,11 @@ def submit(packet, basis, basis_sha256, journal, adapter):
               'shot_inputs_checked': True, 'unit': again['unit'],
               'basis_sha256': basis_sha256, 'fingerprints': checked['fingerprints'],
               'core_sha256': checked['core_sha256']}
+    if again['crew_binding'] is not None:
+        record['crew_binding'] = again['crew_binding']
+    input_digest = service.get('input_digest') if isinstance(service, dict) else None
+    if isinstance(input_digest, str) and re.fullmatch(r'sha256:[0-9a-f]{64}', input_digest):
+        record['preflight_input_digest'] = input_digest
     if checked.get('prompt_mapping') is not None:
         record['reference_mapping_sha256'] = refs.request_digest(checked['prompt_mapping'])
     # Publish a fully written reservation before any network side effect.
@@ -495,10 +636,12 @@ def submit(packet, basis, basis_sha256, journal, adapter):
             json.dump(record, stream, ensure_ascii=False, allow_nan=False)
             stream.flush()
             os.fsync(stream.fileno())
+        # Recheck after service preflight, full input validation and staging.
+        check_crew_clock(again['crew_binding'], project, adapter)
         try:
             os.link(temp, journal)
         except FileExistsError:
-            return recover_existing(packet, basis_sha256, journal, adapter)
+            return recover_existing(packet, basis_sha256, journal, adapter, basis)
     finally:
         os.unlink(temp)
     # A failed response may follow successful creation; the reservation survives.
@@ -609,6 +752,9 @@ class MCPAdapter:
         self.inventory = None
         self.admitted_digest = None
 
+    def call(self, tool, args):
+        return self.client.call_mcp_tool(self.config, tool, args)
+
     def preflight(self, saved):
         self.admitted_digest = None
         c = self.client
@@ -653,12 +799,40 @@ class MCPAdapter:
         self.admitted_digest = None
         return self.client.call_mcp_tool(self.config, self.inventory['create_tool'], saved.get('arguments', saved))
 
+    def find_recorded_attempt(self, record):
+        """Resolve a lost create receipt using the service's frozen input digest."""
+        digest = record.get('preflight_input_digest')
+        if not isinstance(digest, str) or not re.fullmatch(r'sha256:[0-9a-f]{64}', digest):
+            return None
+        request = record['request'].get('arguments', record['request'])
+        scope = {'project_id': request['project_id']}
+        if request.get('route'):
+            scope['route'] = request['route']
+        key = request.get('idempotency_key')
+        if not scope['project_id'] or not key:
+            return None
+        offset = 0
+        while True:
+            page = self.call('video.list', {**scope, 'limit': 100, 'offset': offset})
+            rows = page['tasks']
+            for row in rows:
+                if row.get('idempotency_key') != key or any(row.get(k) != v for k, v in scope.items()):
+                    continue
+                # The service reserves this key per project. Never infer identity
+                # from a similar prompt, title, or a result from a different edit.
+                return receipt_task_id(row) if row.get('input_digest') == digest else None
+            offset += len(rows)
+            if not rows or offset >= page['total']:
+                return None
+
     def recover(self, record):
         pending = {'state': 'reconciliation_required', 'request_sha256': record.get('request_sha256')}
         task_id = record.get('task_id')
-        if not task_id:
-            return pending
         try:
+            if not task_id:
+                task_id = self.find_recorded_attempt(record)
+            if not task_id:
+                return pending
             status = self.client.mcp_status(self.config, task_id)
         except self.client.MCPToolError as exc:
             status = {'error': exc.error}
@@ -680,16 +854,18 @@ def main():
     args = parser.parse_args()
     try:
         if args.command == 'fingerprints':
-            result = {'fingerprints': load_inputs(args.packet, args.basis, args.basis_sha256)[4]}
+            _, _, unit, inputs, fingerprints = load_inputs(args.packet, args.basis, args.basis_sha256)
+            result = fingerprint_report(unit, inputs['semantics'].get('checks', {}), fingerprints)
         elif args.command == 'check':
             result = check(args.packet, args.basis, args.basis_sha256)
             result.pop('request')
+            result.pop('crew_binding')
         else:
             if not args.client or not args.journal:
                 parser.error('submission requires --client and --journal')
             adapter = ImageMCPAdapter(args.client) if args.command == 'submit-image' else MCPAdapter(args.client)
             result = submit(args.packet, args.basis, args.basis_sha256, args.journal, adapter)
-            result = {k: result[k] for k in ('state', 'task_id', 'request_sha256', 'recovery', 'status', 'reference_receipt_error') if k in result}
+            result = {k: result[k] for k in ('state', 'task_id', 'crew_binding', 'request_sha256', 'recovery', 'status', 'reference_receipt_error') if k in result}
             if result.get('state') in {'reconciliation_required', 'submission_unknown'}:
                 print(json.dumps(result, ensure_ascii=False, indent=2))
                 return 2

@@ -153,6 +153,35 @@ class HandoffTests(unittest.TestCase):
             self.build()
         self.assertFalse(self.out.exists())
 
+    def test_missing_navigation_is_rejected_before_build_and_by_recipient(self):
+        path = self.source / 'skills/verdantflare-artifact/SKILL.md'
+        path.write_text('[Missing](references/not-shipped.md)\n', encoding='utf-8')
+        self.lock = d.freeze(self.source, '0.1.0-integration.1')
+        with self.assertRaisesRegex(d.Invalid, 'PUBLIC_REFERENCE_MISSING'):
+            self.build()
+        self.assertFalse(self.out.exists())
+        # A producer can fabricate internally consistent byte hashes. The
+        # receiving verifier must still apply its own navigation check.
+        with patch.object(d, 'verify_public_references'):
+            self.build()
+        with self.assertRaisesRegex(d.Invalid, 'PUBLIC_REFERENCE_MISSING'):
+            d.verify(self.out)
+
+    def test_navigation_cannot_escape_declared_dependencies(self):
+        path = self.source / 'skills/verdantflare-artifact/SKILL.md'
+        path.write_text('[Other](../verdantflare-project/SKILL.md)\n', encoding='utf-8')
+        self.lock = d.freeze(self.source, '0.1.0-integration.1')
+        with self.assertRaisesRegex(d.Invalid, 'PUBLIC_DEPENDENCY_UNDECLARED'):
+            self.build()
+        self.assertFalse(self.out.exists())
+
+    def test_code_examples_are_not_navigation_and_web_sources_are_not_fetched(self):
+        path = self.source / 'skills/verdantflare-artifact/SKILL.md'
+        path.write_text('`[example](absent.md)`\n```md\n[example](absent.md)\n```\n'
+                        '[source](https://example.invalid/source)\n', encoding='utf-8')
+        self.lock = d.freeze(self.source, '0.1.0-integration.1')
+        self.assertEqual(self.build()['assembled_packages'], 11)
+
     def test_transformed_source_and_output_are_distinct_and_bound(self):
         self.build()
         key = 'verdantflare-video/scripts/video_client.py'

@@ -104,8 +104,15 @@ def transform(pkg, name, raw, *, release_id=None):
             '官方 CLI 封装在本 Skill 私有运行时，仅供管理员授权维护；成员生成、查询及结果通过 Studio，会员凭据留在服务器。',
             '会员渠道授权由 VF 后台维护；生成、查询及结果通过 Studio，会员凭据留在服务器。')
         text = replace_once(text,
-            'H3-Sing 支持双档加速与全链路后置交付：`quality_profile` 支持 `fasth3-nvfp4`（5090 默认 8-NFE QAD 加速档）与 `du-0`（4-NFE 回退档），CLI 通过 `--quality-profile` 指定；',
-            'H3-Sing 使用 FastH3 单档加速与全链路后置交付：`quality_profile` 仅支持 `fasth3-nvfp4`（8-NFE QAD 加速档），CLI 通过 `--quality-profile` 指定；')
+            '默认路由 `h3-fasth3`（独立 `video-minimax-h3-fasth3`，固定唯一档位 `fasth3-nvfp4` 8-NFE QAD，无 `du-0` 软回退档），冷备路由 `h3-singularity`（独立 `video-minimax-h3-singularity`，固定唯一档位 `du-0` 4-NFE，默认 `replicas: 0`）',
+            '主路由 `h3-fasth3` 固定 `fasth3-nvfp4`（8-NFE QAD），冷备路由 `h3-singularity` 固定 `du-0`（4-NFE）；当前可用性和默认选择均核对真实能力与预检，不自动回退')
+        text = replace_once(text, '（独立 `video-minimax-h3-regenerate-2k`，CLI', '（CLI')
+        lines = text.splitlines()
+        candidates = [line for line in lines if line.startswith('- 本地 GPU 调度与排队恢复：')]
+        if len(candidates) != 1 or hashlib.sha256(candidates[0].encode()).hexdigest() != '2107303b57f86311ed8b8b35e4272d97e7e38c4bc05c7fdb88ed00ebf4f2d3d9':
+            raise ValueError('PUBLIC_DOCUMENT_SOURCE_SHAPE_CHANGED')
+        text = replace_once(text, candidates[0],
+            '- 本地 H3 的资源申请与冷启动由服务端处理；状态为 `queued` 时继续轮询原任务，不手动关停其他应用、不取消重建或静默切换付费渠道。')
     elif name == 'references/higgsfield.md':
         start, end = '## 3. 管理员私有 CLI\n', '## 4. 验证边界\n'
         if text.count(start) != 1 or text.count(end) != 1 or text.index(start) >= text.index(end):
@@ -128,7 +135,7 @@ def transform(pkg, name, raw, *, release_id=None):
         text = text[:text.index(start)] + '## 2. 当前客户端与历史记录\n\n公共客户端只使用 Studio MCP。历史公共 API／S3 维护由原系统负责；没有当前可用恢复适配时保留原请求与任务记录，不让用户安装旧凭据或重复生成。\n\n' + text[text.index(end):]
     elif name == 'references/workflow.md':
         text = replace_once(text, ENV_URL, 'common-connection.md')
-        text = replace_once(text, '--quality-profile {fasth3-nvfp4,du-0}', '--quality-profile fasth3-nvfp4')
+        text = replace_once(text, '（5090 默认 `h3-fasth3`）', '（以当前能力声明为准）')
         text = replace_once(text,
             '运行前确认解释器为 Python 3.10 或更新版本；系统 `python3` 低于此版本时显式使用已安装的受支持解释器（如 `python3.10`），不要改系统默认或因下载失败重新生成。源码、安装包和实际调用均使用同一受支持版本验证。',
             '需要脚本时使用发行包提供的受管 Python 3.10+ 运行时；缺少对应运行时的工程候选不能声称脚本已经可用，也不要求用户改系统 Python。可用的宿主 MCP 工具仍优先直接调用；下载失败恢复原任务，不重新生成。')
@@ -137,11 +144,16 @@ def transform(pkg, name, raw, *, release_id=None):
         text = replace_once(text, '- `list` / `recover`：历史 SD2 查询恢复入口。\n', '')
     elif name == 'references/video-mcp.md':
         text = replace_once(text, ENV_URL, 'common-connection.md')
-        text = replace_once(text,
-            '`route=h3-singularity` 支持 `quality_profile` 选择 `fasth3-nvfp4`（RTX 5090 默认 8-NFE QAD 主加速档）或 `du-0`（4-NFE 回退档）；',
-            '`route=h3-singularity` 的公开 `quality_profile` 仅支持 `fasth3-nvfp4`（FastH3 8-NFE QAD 加速档）；')
+        text = replace_once(text, '## 5. 5090 加速档位、2K IC 重生成与可选插帧', '## 5. 本地 H3 档位、2K IC 重生成与可选插帧')
+        for before, after in (
+            ('（独立服务 `video-minimax-h3-fasth3`）', ''),
+            ('（RTX 5090 8-NFE QAD，无 `du-0` 软回退档）', '（8-NFE QAD，无自动回退）'),
+            ('（独立服务 `video-minimax-h3-singularity`，默认 `replicas: 0`）', ''),
+            ('（独立服务 `video-minimax-h3-regenerate-2k`）', ''),
+        ):
+            text = replace_once(text, before, after)
     elif name == 'references/validation.md':
-        text = replace_once(text, 'Singularity du-0 接受至少一种参考', '当前本地 H3 路线接受至少一种参考')
+        text = replace_once(text, '本地 H3 路由（`h3-fasth3` 与 `h3-singularity`）接受至少一种参考', '本地 H3 路由（`h3-fasth3` 与 `h3-singularity`）接受至少一种参考')
     elif name == 'references/control-evidence.md':
         text = replace_once(text,
             '当前领域 MCP 只开放 fal 的 Reference-to-Video；fal 另行公开的 T2V、首帧/首尾帧、Prompt Expansion 和 LoRA 能力仍不属于已批准契约。',

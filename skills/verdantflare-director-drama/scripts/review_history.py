@@ -29,12 +29,9 @@ def history(call, project, material_id, material_revision, review_revision=None,
     matches = {}
     predecessors = {}
     corrections = {}
-    for event_id, body in events.items():
-        lines = body.split("\n")
-        # Every ordinary multiline note is quoted. Only unquoted material
-        # rows written by the recorder can bind an event to a file.
-        bound = False
-        for line in lines:
+
+    def binds_material(body):
+        for line in body.splitlines():
             match = re.fullmatch(r"- ([a-f0-9-]{36}) / ([a-f0-9-]{36}) / ([a-f0-9]{64})", line)
             if not match or (match[2], match[3]) != (material_id, version["sha256"]):
                 continue
@@ -42,9 +39,12 @@ def history(call, project, material_id, material_revision, review_revision=None,
             if revision not in snapshots:
                 snapshots[revision] = open_project(call, project, revision)
             files = snapshots[revision]["manifest"]["files"]
-            bound = any(f["file_id"] == material_id and f["content_ref"] == material["content_ref"] for f in files)
-            if bound:
-                break
+            if any(f["file_id"] == material_id and f["content_ref"] == material["content_ref"] for f in files):
+                return True
+        return False
+
+    for event_id, body in events.items():
+        bound = binds_material(body)
         prior = prior_decision(event_id, body)
         if prior:
             predecessors[event_id] = prior
@@ -64,12 +64,17 @@ def history(call, project, material_id, material_revision, review_revision=None,
         row["kind"] = heading.removeprefix(f"### {row['event_id']} · ")
         row["superseded_by"] = [key for key in corrections.get(row["event_id"], [])
                                 if key in matches or key in ancestors]
+    legacy_notes = [
+        {"event_id": key, "kind": "implementation", "record": body}
+        for key, body in incomplete.items()
+        if body and body.startswith(f"### {key} · implementation\n") and binds_material(body)
+    ]
     return {"project_id": project, "material_file_id": material_id, "material_revision_id": material_revision,
             "content_ref": material["content_ref"], "material_sha256": version["sha256"],
             "review_file_id": book["file_id"], "review_revision_id": book_at["revision_id"],
             "review_sha256": document["version"]["sha256"], "records": list(matches.values()),
             "prior_records": prior_records,
-            "incomplete_events": list(incomplete)}
+            "incomplete_events": list(incomplete), "legacy_implementation_notes": legacy_notes}
 
 
 def main():

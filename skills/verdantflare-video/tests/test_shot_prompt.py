@@ -36,6 +36,57 @@ class ShotPromptTests(unittest.TestCase):
         self.request.update(route="fal", model="bytedance-seedance-2.0-reference-to-video", budget_limit="0.10")
         self.request.pop("quality_profile")
 
+    def test_prop_state_enters_correct_slot_on_both_routes(self):
+        self.refs["seal"] = dict(role="prop", sha256="f" * 64)
+        self.rows.append(dict(key="seal", artifact_id="seal", sha256="f" * 64))
+        self.request["references"]["images"].append(dict(artifact_id="seal", purpose="prop"))
+        self.quote["reference_mapping"].append(dict(artifact_id="seal", tag="<Picture 3>"))
+        self.entry["prop_continuity"] = {"seal": "左掌托住印，右手空着"}
+        for route in ("h3", "fal"):
+            if route == "fal":
+                self.fal()
+            compiled = self.compile()
+            images = compiled["references"]["images"]
+            self.assertEqual(images[-1]["purpose"].count("左掌托住印"), 1)
+            self.assertNotIn("左掌托住印", images[0]["purpose"])
+            self.assertIn("左掌托住印", compiled["prompt"])
+        self.entry["prop_continuity"] = {"other": "空手"}
+        with self.assertRaisesRegex(ValueError, "prop continuity"):
+            self.compile()
+
+    def test_lighting_direction_is_bound_only_to_its_own_channel_tag(self):
+        self.entry["direction"]["lighting"] = "粗木地板的暗哑湿纹"
+        for tag in ("<Picture 2>", "@Image2"):
+            if tag == "@Image2":
+                self.fal()
+            prompt = self.compile()["prompt"]
+            lines = [line for line in prompt.splitlines() if "暗哑湿纹" in line]
+            self.assertEqual(len(lines), 1)
+            self.assertTrue(lines[0].startswith(tag + " "))
+        self.entry["direction"]["lighting"] = None
+        with self.assertRaisesRegex(ValueError, "lighting direction"):
+            self.compile()
+
+    def test_reading_follows_its_beat_on_both_channels(self):
+        self.entry["reading_reviews"] = {"E1": {"observation": "手指落在窗框外，听者仍朝门口。"}}
+        for route in ("h3", "fal"):
+            if route == "fal":
+                self.fal()
+            prompt = self.compile()["prompt"]
+            self.assertIn("食指伸出越过门框\n本拍须看清　手指落在窗框外", prompt)
+        self.entry["reading_reviews"]["elsewhere"] = self.entry["reading_reviews"]["E1"]
+        with self.assertRaisesRegex(ValueError, "outside signed events"):
+            self.compile()
+
+    def test_scene_change_reaches_both_channels(self):
+        self.entry["direction"]["dramatic_change"] = "教学被门外的报信打断"
+        self.assertIn("教学被门外的报信打断", self.compile()["prompt"])
+        self.fal()
+        self.assertIn("教学被门外的报信打断", self.compile()["prompt"])
+        self.entry["direction"]["dramatic_change"] = " "
+        with self.assertRaisesRegex(ValueError, "scene change"):
+            self.compile()
+
     def test_h3_fal_share_direction_and_bind_different_tags(self):
         template = copy.deepcopy(self.request)
         h3 = self.compile()
@@ -154,6 +205,40 @@ class ShotPromptTests(unittest.TestCase):
             self.entry["direction"][key] = old
         self.entry["direction"]["events"][0]["description"] = ""
         with self.assertRaisesRegex(ValueError, "signed shot event"):
+            self.compile()
+
+    def test_seedance_spoken_lines_and_action_survive_switch(self):
+        beat = '父喊 <d>[Mandarin Chinese] 前面有人！</d> 女儿回头 <d>[English] Wait < 3!</d>'
+        self.shot['beats'] = [beat, '放下手。']
+        self.assertIn(beat, self.compile()['prompt'])
+        self.fal()
+        self.assertIn('父喊 用Mandarin Chinese说“前面有人！” 女儿回头 用English说“Wait < 3!”', self.compile()['prompt'])
+        for bad in ('<d>[English] missing close', 'no opening</d>', '<d>[ ] text</d>', '<d>[English] </d>'):
+            self.shot['beats'] = [bad]
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, 'dialogue'):
+                self.compile()
+
+    def test_seedance_rejects_h3_controls_even_with_clean_profile(self):
+        self.fal()
+        for key, value in [('audio_guidance', 'timeline'), ('image_guides', [])]:
+            self.request[key] = value
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, key):
+                self.compile()
+            del self.request[key]
+
+    def test_timed_audio_requirement_follows_intent(self):
+        self.shot['requires_audio_timeline'] = True
+        self.request['audio_guidance'] = 'timeline'
+        with self.assertRaisesRegex(ValueError, 'original audio timeline'):
+            self.compile()
+        self.rows.append(dict(key='line', artifact_id='line', sha256='a' * 64))
+        self.request['references']['audios'] = [dict(artifact_id='line', purpose='同期报信')]
+        self.shot['reference_notes'] = dict(line='同期报信')
+        self.quote['reference_mapping'].append(dict(artifact_id='line', tag='<Audio 1>'))
+        self.assertIn('同期报信', self.compile()['prompt'])
+        self.fal()
+        del self.request['audio_guidance']
+        with self.assertRaisesRegex(ValueError, 'original audio timeline'):
             self.compile()
 
     def test_fal_requires_explicit_finite_budget(self):

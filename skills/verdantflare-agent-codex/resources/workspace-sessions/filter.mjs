@@ -138,7 +138,8 @@ export function createHooks({ React, useRoots, useScope, rawQuery, managerFor, c
     if (!entries) { entries = new Map(); scopes.set(scope, entries); }
     let entry = entries.get(key);
     if (!entry) {
-      const store = createStore({ manager: managerFor(scope), roots: roots ?? [], canonicalize });
+      const store = createStore({ manager: managerFor(scope), roots: roots ?? [],
+        canonicalize: paths => canonicalize(paths, scope) });
       entry = { store, users: 0, roots: roots ?? [], key, timer: null };
       entries.set(key, entry);
     }

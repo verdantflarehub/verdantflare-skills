@@ -28,6 +28,7 @@ Midjourney 会员渠道须显式指定 `engine=midjourney`；`midjourney-v9` / `
 | 原子能力 | 入口文档                                            |
 | :------- | :-------------------------------------------------- |
 | 文生图   | [01.t2i](references/01.t2i.entrypoint.md)           |
+| 单轮多图 | [04.single-turn-multi-image](references/04.single-turn-multi-image.entrypoint.md) |
 | 图生图   | [02.i2i-edit](references/02.i2i-edit.entrypoint.md) |
 | 局部重绘 | [03.inpaint](references/03.inpaint.entrypoint.md)   |
 
