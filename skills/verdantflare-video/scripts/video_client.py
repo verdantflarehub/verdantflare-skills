@@ -62,7 +62,7 @@ UPLOAD_HARD_TTL_SECONDS = 7 * 24 * 60 * 60
 ALLOWED_RATIOS = {"16:9", "9:16", "1:1", "4:3", "3:4"}
 STUDIO_VIDEO_CLIENT_CONTRACT = "channel-capabilities-v1"
 PROJECT_ID_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
-MCP_TASK_ID_PATTERN = re.compile(r"video_task_[0-9a-f]{32}")
+MCP_TASK_ID_PATTERN = re.compile(r"(?:video_task_[0-9a-f]{32}|hmt-[0-9]{14}-[0-9]{4,})")
 SHA256_PATTERN = re.compile(r"[0-9a-f]{64}")
 EXTENSIONS = {
     "image": {".jpg", ".jpeg", ".png", ".webp"},
@@ -287,7 +287,7 @@ def call_mcp_tool(config: MCPConfig, name: str, arguments: dict[str, Any]) -> di
     return value
 
 
-def check_mcp_tools(config: MCPConfig) -> dict[str, Any]:
+def check_mcp_tools(config: MCPConfig, *, motion_transfer: bool = False) -> dict[str, Any]:
     names = set()
     schemas = {}
     params = {}
@@ -307,13 +307,15 @@ def check_mcp_tools(config: MCPConfig) -> dict[str, Any]:
         cursors.add(cursor)
         params = {"cursor": cursor}
     required = {"video.status", "video.result"}
+    if motion_transfer:
+        required.update({"video.preflight", "video.motion_transfer"})
     missing = sorted(required - names)
     create_tool = "video.create" if "video.create" in names else "video.generate" if "video.generate" in names else None
-    if not create_tool:
+    if not motion_transfer and not create_tool:
         missing.append("video.create (or registered video.generate)")
     if missing:
         raise ClientError("Video MCP is missing required tools: " + ", ".join(missing))
-    capabilities = call_mcp_tool(config, "video.capabilities", {}) if "video.capabilities" in names else None
+    capabilities = call_mcp_tool(config, "video.capabilities", {}) if not motion_transfer and "video.capabilities" in names else None
     return {"status": "ok", "create_tool": create_tool, "tools": sorted(names), "schemas": schemas, "capabilities": capabilities,
             "create_supports_title": 'title' in schemas.get(create_tool, {}).get('properties', {})}
 
@@ -611,6 +613,25 @@ def character_swap_mcp(config, args):
     return _submit_artifact_edit(config, args, inventory, request, "video.character_swap")
 
 
+def motion_transfer_mcp(config, args):
+    request = {"project_id": _validate_project_id(args.project_id)}
+    for key in ("source_artifact_id", "character_image_artifact_id", "environment_mode",
+                "environment_image_artifact_id", "prompt", "audio_mode", "quality_preset", "seed"):
+        value = getattr(args, key)
+        if value is not None:
+            request[key] = value
+    outfit = getattr(args, "outfit_image_artifact_id", None)
+    if outfit is not None:
+        request["outfit_image_artifact_id"] = outfit
+    inventory = check_mcp_tools(config, motion_transfer=True)
+    if args.preflight_only:
+        payload = {**request, "operation": "motion_transfer"}
+        validate_tool(inventory, "video.preflight", payload)
+        return call_mcp_tool(config, "video.preflight", payload)
+    request["idempotency_key"] = args.idempotency_key
+    return _submit_artifact_edit(config, args, inventory, request, "video.motion_transfer")
+
+
 def _submit_artifact_edit(config, args, inventory, request, tool):
     project_id = request["project_id"]
     idempotency_key = request["idempotency_key"]
@@ -636,14 +657,22 @@ def _submit_artifact_edit(config, args, inventory, request, tool):
             return {**previous["response"], "attempt_path": str(path)}
         raise ClientError("Submission is unresolved; retain the original attempt and reconcile it before retrying")
     preflight_props = inventory.get("schemas", {}).get("video.preflight", {}).get("properties", {})
+    if tool == "video.motion_transfer" and ("video.preflight" not in inventory["tools"] or "operation" not in preflight_props or "source_artifact_id" not in preflight_props):
+        raise ClientError("Host does not advertise motion-transfer preflight")
     if "video.preflight" in inventory["tools"] and "source_artifact_id" in preflight_props:
         preflight = {k: v for k, v in request.items() if k != "idempotency_key"}
+        if tool == "video.motion_transfer":
+            preflight["operation"] = "motion_transfer"
         try:
             validate_tool(inventory, "video.preflight", preflight)
         except ValueError as exc:
             raise ClientError(str(exc)) from exc
         attempt["preflight"] = call_mcp_tool(config, "video.preflight", preflight)
         quote = attempt["preflight"]
+        if tool == "video.motion_transfer" and isinstance(quote.get("error"), dict):
+            raise MCPToolError({**quote["error"], "accepted": False})
+        if tool == "video.motion_transfer" and not isinstance(quote.get("can_submit"), bool):
+            raise ProtocolError("Motion-transfer preflight returned no submission decision")
         if quote.get("can_submit") is False:
             reason = quote.get("blocked_reason") or quote.get("reason_code") or "preflight_blocked"
             error = quote.get("error") or {
@@ -864,7 +893,7 @@ def resume_mcp(config: MCPConfig, task_id: str, poll_interval: float, timeout: f
             or err_code in {"submission_unknown", "provider_auth_failed", "higgsfield_binding_changed"}
         ):
             return {**current, "needs_attention": True, "task_id": task_id}
-        if state not in {"queued", "running", "succeeded"}:
+        if state not in {"queued", "warming", "running", "succeeded"}:
             raise ClientError("video.status returned an unknown state")
         if time.monotonic() >= deadline:
             raise ClientError("task polling timed out; resume the same task id later")
@@ -2298,6 +2327,17 @@ def make_parser() -> argparse.ArgumentParser:
     swap.add_argument("--lora-strength", type=float, default=1.0)
     swap.add_argument("--seed", type=int, default=7)
     swap.add_argument("--preflight-only", action="store_true")
+    motion = sub.add_parser("motion-transfer", help="transfer source video motion to a project character")
+    for name in ("project-id", "idempotency-key", "source-artifact-id", "character-image-artifact-id"):
+        motion.add_argument("--" + name, required=True)
+    motion.add_argument("--environment-mode", default="model_default")
+    motion.add_argument("--outfit-image-artifact-id")
+    motion.add_argument("--environment-image-artifact-id")
+    motion.add_argument("--audio-mode", default="preserve_source")
+    motion.add_argument("--quality-preset", default="standard")
+    motion.add_argument("--prompt", default="")
+    motion.add_argument("--seed", type=int, default=7)
+    motion.add_argument("--preflight-only", action="store_true")
     regen_parser = sub.add_parser(
         "regenerate-2k",
         help="regenerate an existing 24 FPS H3 project video into strict aspect-preserving 2K via video.regenerate_2k",
@@ -2364,6 +2404,10 @@ def main() -> int:
             return 0
         if args.command == "generate":
             value = generate_mcp(load_mcp_config(), args)
+            print(json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True))
+            return 0
+        if args.command == "motion-transfer":
+            value = motion_transfer_mcp(load_mcp_config(), args)
             print(json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True))
             return 0
         if args.command == "character-swap":
