@@ -8,6 +8,9 @@ import json
 import os
 from pathlib import Path
 import tempfile
+import shutil
+import subprocess
+import sys
 
 RESOURCES = Path(__file__).resolve().parent.parent / "resources" / "workspace-sessions"
 SIDECAR = "webview/assets/verdantflare-workspace-sessions.mjs"
@@ -77,7 +80,7 @@ def discover_extension() -> Path:
 def installation_status(extension: Path) -> dict:
     """Read-only status for installers, including when patching was not requested."""
     try:
-        patch = Patch(extension)
+        patch = select_patch(extension)
         return {"status": patch.probe(), "version": patch.adapter["version"]}
     except PatchError as error:
         return {"status": "blocked", "reason": str(error)}
@@ -216,15 +219,231 @@ class Patch:
             return "restored-reload-required"
 
 
+def node_run(args, data):
+    bundled = Path.home() / ".cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin/node.exe"
+    node = bundled if bundled.is_file() else shutil.which("node")
+    if not node:
+        raise PatchError("Node with bundled Acorn required")
+    try:
+        return subprocess.run([node, *args], input=data, capture_output=True, check=True, timeout=25,
+                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+    except subprocess.SubprocessError as exc:
+        raise PatchError("AST or syntax verification failed") from exc
+
+
+def transform(data):
+    return node_run(["--expose-internals", RESOURCES / "rspack.cjs"], data)
+
+
+class BundlePatch(Patch):
+    """One transaction for both copies of Header and the shared filter."""
+
+    def __init__(self, extension, state_root=None):
+        super().__init__(extension, state_root)
+        self.directory = self.extension / "webview/assets/async"
+        spec = json.loads((RESOURCES / "rspack.json").read_bytes())
+        self.headers = spec["headers"]
+        self.files = {name: self.directory / name for name in self.headers}
+        self.files["filter"] = self.sidecar
+        pkg = json.loads((self.extension / "package.json").read_bytes())
+        version = pkg["version"]
+        self.profile = next((v for v, deps in spec["profiles"].items()
+                             if all((self.directory / name).is_file() for name in deps)), None)
+        if self.profile is None:
+            raise PatchError("Unrecognized dependencies; run analyze")
+        deps = spec["manager"] | spec["profiles"][self.profile]
+        self.adapter = {"version": version, "dependencies": {
+            "webview/assets/async/" + name: digest for name, digest in deps.items()}}
+        self.manifest_path = self.state / "bundle.json"
+
+    def original(self):
+        return {k: (self.state / k).read_bytes() for k in self.headers}
+
+    def snapshot(self):
+        if any(p.resolve() != p for p in self.files.values()):
+            raise PatchError("Unexpected linked asset")
+        return {k: sha(p.read_bytes()) if p.exists() else None for k, p in self.files.items()}
+
+    def recipe(self):
+        return [sha((RESOURCES / name).read_bytes()) for name in ("filter.mjs", "rspack.cjs")]
+
+    def probe(self):
+        self.check_environment()
+        current = self.snapshot()
+        clean = self.headers | {"filter": None}
+        if current == clean:
+            return "compatible"
+        if not self.manifest_path.exists():
+            raise PatchError("Unknown assets; run analyze")
+        record = json.loads(self.manifest_path.read_bytes())
+        if (record["version"] != self.adapter["version"] or
+                {k: sha(b) for k, b in self.original().items()} != self.headers):
+            raise PatchError("Backup or version mismatch")
+        if any(current[k] not in (clean[k], record["patched"][k]) for k in current):
+            raise PatchError("Unrecognized asset changes")
+        if current != record["patched"]:
+            return "interrupted"
+        return "installed" if record["recipe"] == self.recipe() else "installed-older-patch"
+
+    def restore(self):
+        if self.probe() == "compatible":
+            return
+        before = self.snapshot()
+        for key, data in self.original().items():
+            if sha(data) != self.headers[key] or sha(self.files[key].read_bytes()) != before[key]:
+                raise PatchError("Concurrent change during recovery")
+            atomic_write(self.files[key], data)
+        if self.sidecar.exists():
+            if sha(self.sidecar.read_bytes()) != before["filter"]:
+                raise PatchError("Filter changed during recovery")
+            self.sidecar.unlink()
+        if self.probe() != "compatible":
+            raise PatchError("Restore verification failed")
+
+    def rollback(self):
+        with self.lock():
+            if self.probe() == "compatible":
+                return "not-installed"
+            self.restore()
+            return "restored-reload-required"
+
+    def apply(self):
+        with self.lock():
+            status = self.probe()
+            if status == "installed":
+                return "already-installed"
+            if status != "compatible":
+                raise PatchError("Rollback required")
+            recipe = self.recipe()
+            original = {k: self.files[k].read_bytes() for k in self.headers}
+            outputs = {"filter": (RESOURCES / "filter.mjs").read_bytes()}
+            node_run(["--input-type=module", "--check"], outputs["filter"])
+            for k, data in original.items():
+                if sha(data) != self.headers[k]:
+                    raise PatchError("Original changed")
+                outputs[k] = transform(data)
+            if recipe != self.recipe() or self.probe() != "compatible":
+                raise PatchError("Assets changed during preparation")
+            for k, data in original.items():
+                atomic_write(self.state / k, data)
+            record = dict(version=self.adapter["version"], recipe=recipe,
+                          patched={k: sha(data) for k, data in outputs.items()})
+            atomic_write(self.manifest_path, json.dumps(record).encode())
+            try:
+                for k, data in outputs.items():
+                    target = self.files[k]
+                    changed = target.exists() if k == "filter" else target.read_bytes() != original[k]
+                    if changed:
+                        raise PatchError("Concurrent edit")
+                    atomic_write(target, data)
+                if self.probe() != "installed":
+                    raise PatchError("Write verification failed")
+            except BaseException:
+                self.restore()
+                raise
+            return "installed-reload-required"
+
+
+def select_patch(extension, state_root=None):
+    if (extension / "webview/assets/async").is_dir():
+        return BundlePatch(extension, state_root)
+    return Patch(extension, state_root)
+
+
+def analyze(extension):
+    candidates = {}
+    for path in (extension / "webview/assets/async").glob("*.js"):
+        data = path.read_bytes()
+        if b"clientThreadIdsByConversationId" in data and b"codex.recentTasksMenu.searchEmpty" in data:
+            try:
+                transform(data)
+                result = "candidate"
+            except PatchError:
+                result = "needs-review"
+            candidates[path.name] = {"sha256": sha(data), "ast": result}
+    return {"status": "review-required", "headers": candidates}
+
+
+
+def watch(action):
+    root = Path(os.environ["LOCALAPPDATA"]) / "verdantflare-agent-codex/workspace-sessions"
+    root.mkdir(parents=True, exist_ok=True)
+    if action != "watch":
+        python = Path(sys.executable).with_name("pythonw.exe")
+        if not python.is_file():
+            raise PatchError("pythonw.exe required")
+        command = r"""
+$ErrorActionPreference='Stop'
+$name='VerdantFlare-Codex-WorkspaceSessions'
+$user=[Security.Principal.WindowsIdentity]::GetCurrent().Name
+$existing=Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue
+if($existing -and $existing.Description -ne 'VerdantFlare workspace sessions'){throw 'Task name occupied'}
+if($env:VF_ACTION -eq 'watch-remove'){
+  if($existing){Unregister-ScheduledTask -TaskName $name -Confirm:$false}
+  exit 0
+}
+$a=New-ScheduledTaskAction -Execute $env:VF_PYTHON -Argument ('-B "'+$env:VF_SCRIPT+'" watch')
+$t=New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 15)
+$l=New-ScheduledTaskTrigger -AtLogOn -User $user
+$p=New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
+$s=New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew
+Register-ScheduledTask -TaskName $name -Description 'VerdantFlare workspace sessions' -Action $a -Trigger $t,$l -Settings $s -Principal $p -Force | Out-Null
+"""
+        shell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+        result = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-Command", command],
+                                env=dict(os.environ, VF_ACTION=action, VF_PYTHON=str(python),
+                                         VF_SCRIPT=str(Path(__file__).resolve())))
+        if result.returncode:
+            raise PatchError("Scheduled task configuration failed")
+        print(json.dumps({"status": action + "-ok"}))
+        return 0
+    report = {"status": "blocked"}
+    try:
+        extension = discover_extension()
+        report["version"] = json.loads((extension / "package.json").read_bytes())["version"]
+        try:
+            patch = select_patch(extension)
+            report["profile"] = getattr(patch, "profile", None)
+            if (patch.state / "paused").exists():
+                report["status"] = "paused"
+            else:
+                report["status"] = patch.apply()
+        except PatchError as exc:
+            report["reason"] = str(exc)
+            if "Unrecognized" in str(exc) or "dependency changed" in str(exc):
+                candidate = root / ("candidate-" + sha(str(report["version"]).encode())[:16] + ".json")
+                if not candidate.exists():
+                    atomic_write(candidate, json.dumps(analyze(extension)).encode())
+            raise
+    finally:
+        atomic_write(root / "watch.json", json.dumps(report).encode())
+    return 0
+
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["probe", "status", "apply", "rollback"])
+    parser.add_argument("action", choices=["probe", "status", "apply", "rollback", "repair",
+                                           "doctor", "analyze", "watch-install", "watch-remove", "watch"])
     parser.add_argument("--extension", type=Path)
     parser.add_argument("--state-root", type=Path)
     args = parser.parse_args(argv)
     try:
-        patch = Patch(args.extension or discover_extension(), args.state_root)
-        status = patch.probe() if args.action in ("probe", "status") else getattr(patch, args.action)()
+        if args.action.startswith("watch"):
+            return watch(args.action)
+        extension = args.extension or discover_extension()
+        if args.action == "analyze":
+            print(json.dumps(analyze(extension)))
+            return 0
+        patch = select_patch(extension, args.state_root)
+        if args.action == "rollback":
+            patch.state.mkdir(parents=True, exist_ok=True)
+            atomic_write(patch.state / "paused", b"manual rollback")
+        if args.action == "repair":
+            args.action = "apply"
+        status = patch.probe() if args.action in ("probe", "status", "doctor") else getattr(patch, args.action)()
+        if args.action == "apply":
+            (patch.state / "paused").unlink(missing_ok=True)
         print(json.dumps({"status": status, "version": patch.adapter["version"]}))
         return 0
     except (PatchError, OSError, ValueError, KeyError) as error:
