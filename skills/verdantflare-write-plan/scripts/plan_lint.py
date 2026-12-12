@@ -82,6 +82,11 @@ APPROVAL_NEGATION_RE = re.compile(
 )
 APPROVAL_AFFIRM_RE = re.compile(r"(?<![不未勿莫非无免难待拟缓])(?:批准|通过|核签|同意)")
 ALL_RECEIPT_KV_RE = re.compile(r"(?:session_id|thread_id|task_id|turn_id)\s*[=:：]\s*`?([A-Za-z0-9._-]+)`?")
+HISTORICAL_EVIDENCE_REFS = {
+    "git": re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/commit/[a-f0-9]{40}"),
+    "ci": re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/actions/runs/[0-9]+"),
+    "operation": re.compile(r"[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}"),
+}
 PLACEHOLDER_RECEIPT_RE = re.compile(
     r"(?:session_id|thread_id|task_id|turn_id)\s*[=:：]\s*`?(?:"
     + "|".join(re.escape(value) for value in sorted(PLACEHOLDERS))
@@ -1034,10 +1039,81 @@ def has_affirmative_s1_approval(doc: ParsedDoc) -> bool:
     return s1_ok
 
 
-def extract_stage_authors(plan_doc: ParsedDoc, stage_indices: set[int]) -> tuple[set[str], set[str], list[str]]:
+def historical_author_exceptions(plan: ParsedDoc) -> tuple[set[tuple[Path, str]], list[str]]:
+    """Resolve explicit human-approved CP1 evidence without inventing session IDs."""
+    root = infer_repo_root(plan.path)
+    allowed: set[tuple[Path, str]] = set()
+    errors: list[str] = []
+    for approval_id, meta, body in parse_ch7_human_approvals(plan):
+        if "批准历史作者证据例外" not in meta:
+            continue
+        references = re.findall(r"\[历史作者证据\]\(([^)\s]+)\)", body)
+        try:
+            if len(references) != 1:
+                raise ValueError("必须提供一个历史作者证据清单")
+            ref = references[0]
+            match = re.fullmatch(r"(?:\.\./)+(\.gdrive/managed/(?:pending|approved)/"
+                                 r"[a-z0-9_./-]+--([a-f0-9]{64})\.json)", ref)
+            if not match:
+                raise ValueError("历史作者证据清单必须绑定完整 SHA-256")
+            relative, digest = match.groups()
+            path = relative_file(root, relative)
+            if (plan.path.parent / ref).resolve() != path:
+                raise ValueError("历史作者证据清单路径不匹配")
+            data = ev.read_bytes(path, 65537)
+            if len(data) > 65536 or hashlib.sha256(data).hexdigest() != digest:
+                raise ValueError("历史作者证据清单内容或 SHA-256 不匹配")
+            manifest = parse(data)
+            if (manifest.get("schema_version") != 1 or manifest.get("approval_id") != approval_id
+                    or manifest.get("plan_path") != plan.path.resolve().relative_to(root.resolve()).as_posix()):
+                raise ValueError("历史作者证据清单未绑定本计划和批准条目")
+
+            approved_pairs = set()
+            for author, link in re.findall(r"历史作者例外 \[(\w+)\]\(([^)\s]+)\)", body):
+                approved_pairs.add(((plan.path.parent / link).resolve(), author))
+            pairs = set()
+            entries = manifest.get("exceptions")
+            if not isinstance(entries, list) or not entries:
+                raise ValueError("历史作者证据清单无条目")
+            for entry in entries:
+                if not isinstance(entry, dict):
+                    raise ValueError("历史作者证据条目无效")
+                change = relative_file(root, entry.get("change_path"))
+                author = entry.get("author")
+                proof = entry.get("evidence")
+                if (not change.is_relative_to(root.resolve() / "docs")
+                        or not re.fullmatch(r"change_\d{8}_.+\.md", change.name)
+                        or not isinstance(author, str) or author not in KNOWN_AGENTS_SET
+                        or entry.get("native_session_status") != "missing"
+                        or not isinstance(proof, dict) or not proof.get("git")
+                        or not isinstance(entry.get("verified_scope"), str)
+                        or not entry["verified_scope"].strip()):
+                    raise ValueError("历史作者证据须绑定变更、作者、缺失状态和核验范围")
+                for kind, links in proof.items():
+                    pattern = HISTORICAL_EVIDENCE_REFS.get(kind)
+                    if (pattern is None or not isinstance(links, list) or not links
+                            or any(not isinstance(link, str) or not pattern.fullmatch(link) for link in links)):
+                        raise ValueError("历史作者证据类型或引用无效")
+                pair = (change, author)
+                if pair in pairs or pair in allowed:
+                    raise ValueError("历史作者证据重复")
+                pairs.add(pair)
+            if pairs != approved_pairs:
+                raise ValueError("历史作者证据超出明确批准的变更与作者范围")
+            allowed.update(pairs)
+        except (OSError, ReceiptError, PolicyError, ValueError) as exc:
+            errors.append(f"{approval_id} 历史作者证据例外无效：{exc}")
+    return allowed, errors
+
+
+def extract_stage_authors(
+    plan_doc: ParsedDoc, stage_indices: set[int],
+    exceptions: frozenset[tuple[Path, str]] | set[tuple[Path, str]] = frozenset(),
+) -> tuple[set[str], set[str], list[str]]:
     author_agents: set[str] = set()
     author_sessions: set[str] = set()
     errors: list[str] = []
+    author_pairs: set[tuple[Path, str]] = set()
     deliverable_tasks = 0
     for t in plan_doc.tasks:
         if t.stage_index not in stage_indices:
@@ -1068,6 +1144,7 @@ def extract_stage_authors(plan_doc: ParsedDoc, stage_indices: set[int]) -> tuple
                 errors.append(f"{chg_path.name} 未登记有效交付作者助手")
                 continue
             author_agents.update(chg_authors)
+            author_pairs.update((chg_path, agent) for agent in chg_authors)
             non_authors = KNOWN_AGENTS_SET - chg_authors
             sessions_by_author: dict[str, set[str]] = {agent: set() for agent in chg_authors}
             for idx, ln in enumerate(chg.lines):
@@ -1086,11 +1163,14 @@ def extract_stage_authors(plan_doc: ParsedDoc, stage_indices: set[int]) -> tuple
                     owner = named if len(named) == 1 else chg_authors if not named and len(chg_authors) == 1 else set()
                     for agent in owner:
                         sessions_by_author[agent].update(physical_ids)
-            missing_sessions = sorted(agent for agent, ids in sessions_by_author.items() if not ids)
+            missing_sessions = sorted(agent for agent, ids in sessions_by_author.items()
+                                      if not ids and (chg_path, agent) not in exceptions)
             if missing_sessions:
                 errors.append(f"{chg_path.name} 缺少可归属作者 {missing_sessions} 的原生 session_id/thread_id")
     if deliverable_tasks == 0:
         errors.append("未找到阶段交付子任务")
+    for path, author in sorted(exceptions - author_pairs):
+        errors.append(f"{path.name} 的历史作者证据未匹配阶段交付作者 {author}")
     return author_agents, author_sessions, errors
 
 
@@ -2127,14 +2207,17 @@ def _check_plan_technical(
         return issues, (1 if issues else 0)
 
     # Determine D4 independence policy from affirmative Chapter 7 human approvals
-    ch7_approves_d4b = any(
-        re.search(r"(?<![不未勿莫非无免难待拟缓])(?:批准|特批|采用|同意|启用)[^。\n]{0,24}\bD4-B\b", body.replace("`", ""))
+    d4b_approvals = [
+        meta for _, meta, body in parse_ch7_human_approvals(doc)
+        if re.search(r"(?<![不未勿莫非无免难待拟缓])(?:批准|特批|采用|同意|启用)[^。\n]{0,24}\bD4-B\b", body.replace("`", ""))
         and not re.search(r"未批\s*D4-B|优于\s*D4-B", body.replace("`", ""))
-        for _, _, body in parse_ch7_human_approvals(doc)
-    )
-    if indep_mode == "d4b" and not ch7_approves_d4b:
+    ]
+    ch7_approves_d4b = any("批准 T4 评审独立性例外" not in meta for meta in d4b_approvals)
+    ch7_approves_t4_d4b = bool(d4b_approvals) and gate == "cp1"
+    if indep_mode == "d4b" and not (ch7_approves_d4b or ch7_approves_t4_d4b):
         issues.append(Issue("PL-REV-INDEP", "计划第 7 章未特批 D4-B，禁止强传宽松模式 d4b", p_label, 1))
     effective_indep = "d4b" if (ch7_approves_d4b and indep_mode in {"auto", "d4b"}) else "d4a"
+    effective_t4_indep = "d4b" if ch7_approves_t4_d4b and indep_mode in {"auto", "d4b"} else effective_indep
 
     in_archive_gate = gate == "archive"
     design_path, reviews, accepts = discover_linked_docs(repo_root, doc, archived=in_archive_gate)
@@ -2285,7 +2368,9 @@ def _check_plan_technical(
 
         # PL-CP1-REV / PL-REV-STALE / PL-REV-INDEP
         t4_rev = eff_reviews.get("t4")
-        authors_cp1, sessions_cp1, author_errs_cp1 = extract_stage_authors(doc, {3, 4})
+        author_exceptions, exception_errors = historical_author_exceptions(doc)
+        authors_cp1, sessions_cp1, author_errs_cp1 = extract_stage_authors(doc, {3, 4}, author_exceptions)
+        author_errs_cp1.extend(exception_errors)
         if not t4_rev:
             issues.append(Issue("PL-CP1-REV", "缺少反向关联本计划的 t4 阶段核验与抽查报告", p_label, 1))
         else:
@@ -2294,7 +2379,7 @@ def _check_plan_technical(
                     Issue("PL-CP1-REV", f"{t4_rev.path.name}: 评审结论未通过或未闭环 HIGH/MEDIUM 不为 0", t4_rev.path.as_posix(), 1)
                 )
             check_review_independence_and_roles(
-                t4_rev, "t4", authors_cp1, sessions_cp1, author_errs_cp1, effective_indep, "PL-CP1-REV", issues
+                t4_rev, "t4", authors_cp1, sessions_cp1, author_errs_cp1, effective_t4_indep, "PL-CP1-REV", issues
             )
             if accepts:
                 verify_acceptance_t4_binding(accepts[0], t4_rev, issues)

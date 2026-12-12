@@ -198,8 +198,8 @@ def main(argv: list[str] | None = None) -> int:
     extension_dir = Path(args.extension).resolve() if args.extension else auto_find_codex_extension()
     workspace_patch = None
     if args.workspace_sessions:
-        from workspace_sessions import Patch, PatchError
-        workspace_patch = Patch(extension_dir)
+        from workspace_sessions import select_patch, PatchError
+        workspace_patch = select_patch(extension_dir)
         if workspace_patch.probe() not in ("compatible", "installed"):
             raise PatchError("Rollback the known workspace-session patch before installing this revision")
     codex_bin = Path(args.codex).resolve() if args.codex else auto_find_codex_binary(extension_dir)

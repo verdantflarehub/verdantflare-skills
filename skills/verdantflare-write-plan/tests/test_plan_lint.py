@@ -644,6 +644,81 @@ class PlanLintMutationTests(unittest.TestCase):
             )
             self.assert_gate(ws["plan"], "cp1", 1, ["PL-REV-INDEP"])
 
+    def test_cp1_historical_author_exception_is_approved_bound_and_session_specific(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = build_valid_complex_workspace(Path(tmp))
+            plan = ws["plan"]
+            root = ws["root"]
+            change = "docs/archive/changes/change_20261115_t3-impl.md"
+            t3_change = root / change
+            t3_original = t3_change.read_text()
+            t3_missing = t3_original.replace("- `session_id = sess-author-01`", "- 原生执行会话缺失")
+            t3_change.write_text(t3_missing)
+            self.assert_gate(plan, "cp1", 1, ["PL-REV-INDEP"])
+
+            data = json.dumps({
+                "schema_version": 1,
+                "approval_id": "A02",
+                "plan_path": plan.relative_to(root).as_posix(),
+                "exceptions": [{
+                    "change_path": change,
+                    "author": "Gemini",
+                    "native_session_status": "missing",
+                    "verified_scope": "核对历史实施提交。",
+                    "evidence": {"git": [f"https://github.com/org/repo/commit/{'a' * 40}"]},
+                }],
+            }).encode()
+            digest = hashlib.sha256(data).hexdigest()
+            evidence = root / f".gdrive/managed/pending/author-proof--{digest}.json"
+            evidence.write_bytes(data)
+            approved_plan = plan.read_text().replace(
+                "## 8. 当前依据",
+                "- A02（2026-11-15，批准历史作者证据例外）：Mengsk 批准该份变更使用历史证据。"
+                f"[历史作者证据](../../{evidence.relative_to(root).as_posix()})\n"
+                f"  - T3.1 历史作者例外 [Gemini](../{change.removeprefix('docs/')})\n\n"
+                "## 8. 当前依据",
+            )
+            plan.write_text(approved_plan)
+            self.assert_gate(plan, "cp1", 0, [])
+
+            evidence.write_bytes(data + b"\n")
+            self.assert_gate(plan, "cp1", 1, ["PL-REV-INDEP"])
+            evidence.write_bytes(data)
+            plan.write_text(approved_plan.replace("历史作者例外 [Gemini]", "历史作者例外 [Claude]"))
+            self.assert_gate(plan, "cp1", 1, ["PL-REV-INDEP"])
+            plan.write_text(approved_plan)
+
+            t3_change.write_text(t3_original.replace("sess-author-01", "th-rd-t4"))
+            self.assert_gate(plan, "cp1", 1, ["PL-REV-INDEP"])
+            t3_change.write_text(t3_missing)
+            t4_change = root / "docs/archive/changes/change_20261115_t4-run.md"
+            t4_change.write_text(t4_change.read_text().replace("- `session_id = sess-author-01`", "- 原生执行会话缺失"))
+            self.assert_gate(plan, "cp1", 1, ["PL-REV-INDEP"])
+
+    def test_t4_only_d4b_approval_does_not_permit_t2_overlap(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = build_valid_complex_workspace(Path(tmp))
+            plan = ws["plan"]
+            plan.write_text(plan.read_text().replace(
+                "## 8. 当前依据",
+                "- A02（2026-11-15，批准 T4 评审独立性例外）：Mengsk 批准本轮 T4 采用 D4-B。\n\n"
+                "## 8. 当前依据",
+            ))
+            t3 = ws["root"] / "docs/archive/changes/change_20261115_t3-impl.md"
+            t3.write_text(t3.read_text().replace("助手：Gemini", "助手：Claude"))
+            t4 = ws["t4"]
+            t4.write_text(t4.read_text().replace("评审结论：已通过", "同源隔离会话评审：是\n评审结论：已通过"))
+            self.assert_gate(plan, "cp1", 0, [])
+
+            t2 = ws["t2"]
+            t2.write_text(t2.read_text().replace(
+                "评审助手：Codex（全仓影响面防漏评审）", "评审助手：Gemini（全仓影响面防漏评审）"
+            ).replace(
+                "Codex 全仓防漏审通过：`thread_id = th-x-t2`",
+                "Gemini 隔离防漏审通过：`session_id = sess-iso-99`"
+            ).replace("评审结论：已通过", "同源隔离会话评审：是\n评审结论：已通过"))
+            self.assert_gate(plan, "cp0", 1, ["PL-REV-INDEP"])
+
     # 13. F6a: Tampering Chapter 2 locked exam text hits PL-CP1-LOCK
     def test_f6a_tampered_chapter2_lock_hash_blocks_cp1(self):
         with tempfile.TemporaryDirectory() as tmp:

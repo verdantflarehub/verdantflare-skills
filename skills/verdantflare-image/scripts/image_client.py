@@ -18,6 +18,7 @@ import mimetypes
 import os
 import re
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -479,6 +480,11 @@ def poll_task_completion(
 
             if curr_status == "completed":
                 return _merge_completed_status_and_result(base_url, token, task_id, status_res)
+            if curr_status == "failed" and status_res.get("error_code") == "partial_persistence":
+                result = status_res.get("result")
+                if not isinstance(result, dict):
+                    result = call_mcp_tool(base_url, token, "image.result", {"task_id": task_id})
+                return {**status_res, **result}
             if curr_status in ("failed", "canceled"):
                 err = status_res.get("error") or "未知错误"
                 raise ImageClientError(f"任务已终结 ({curr_status}): {err}")
@@ -527,6 +533,11 @@ def download_artifact(
     requested_resolution: str = "",
 ) -> str:
     """从服务端受控路由下载产物并校验哈希，返回实际 SHA-256。"""
+    if expected_sha256 and output_path.is_file():
+        existing_sha = calculate_sha256(output_path.read_bytes())
+        if existing_sha.lower() == expected_sha256.lower():
+            print(f"[*] 已核验现有文件: {output_path}")
+            return existing_sha
     dl_url = resolve_download_url(base_url, artifact_id, download_path=download_path)
     print(f"[*] 正在下载产物: {dl_url}")
     status_code, content = make_request(dl_url, method="GET", token=token, timeout=60.0)
@@ -540,7 +551,13 @@ def download_artifact(
         )
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_bytes(content)
+    with tempfile.NamedTemporaryFile(dir=output_path.parent, delete=False) as pending:
+        pending_path = Path(pending.name)
+    try:
+        pending_path.write_bytes(content)
+        os.replace(pending_path, output_path)
+    finally:
+        pending_path.unlink(missing_ok=True)
     img_info = inspect_image_bytes(content)
     dim_str = (
         f", 尺寸: {img_info['width']}x{img_info['height']}, MIME: {img_info['mime_type']}"
@@ -1055,11 +1072,20 @@ def cmd_generate(args: argparse.Namespace) -> int:
         print(f"[-] {e}", file=sys.stderr)
         return 1
 
-    print(f"[+] 任务生成完成! 实际耗时: {task_record.get('duration_seconds', 0):.2f}s")
+    partial = task_record.get("error_code") == "partial_persistence"
+    if partial:
+        print(f"[!] 任务 {task_id} 部分保存失败，正在收取可用图片。", file=sys.stderr)
+    else:
+        print(f"[+] 任务生成完成! 实际耗时: {task_record.get('duration_seconds') or 0:.2f}s")
     artifact_info = task_record.get("artifact") if isinstance(task_record.get("artifact"), dict) else {}
     artifact_id = task_record.get("artifact_id") or artifact_info.get("artifact_id")
     expected_sha256 = task_record.get("sha256") or artifact_info.get("sha256") or ""
     download_path = task_record.get("download_path") or ""
+    if not artifact_id and task_record.get("outputs"):
+        first = task_record["outputs"][0]
+        artifact_id = first["artifact_id"]
+        expected_sha256 = first.get("sha256", "")
+        download_path = first.get("download_path", "")
 
     if args.output and artifact_id:
         out_path = Path(args.output).resolve()
@@ -1081,18 +1107,24 @@ def cmd_generate(args: argparse.Namespace) -> int:
         print(f"[*] 产物 Artifact ID: {artifact_id}")
         print(f"[*] 下载地址: {resolve_download_url(base_url, artifact_id, download_path=download_path)}")
 
-    candidates = (task_record.get("metadata") or {}).get("candidates", [])
-    for candidate in sorted(candidates, key=lambda item: item["candidate_index"]):
-        index = candidate["candidate_index"]
-        if index == 0:
+    metadata = task_record.get("metadata") or {}
+    ordered_outputs = task_record.get("outputs")
+    if ordered_outputs is None:
+        ordered_outputs = sorted(metadata.get("candidates", []), key=lambda item: item["candidate_index"])
+        ordered_outputs += [{"artifact_id": aid} for aid in metadata.get("extra_artifact_ids", [])]
+    received_ids = {artifact_id} if artifact_id else set()
+    for candidate in ordered_outputs:
+        candidate_id = candidate.get("artifact_id")
+        if not candidate_id or candidate_id in received_ids:
             continue
-        candidate_id = candidate["artifact_id"]
+        index = len(received_ids)
+        received_ids.add(candidate_id)
         if args.output:
             primary = Path(args.output).resolve()
             output = primary.with_name(f"{primary.stem}.candidate-{index}{primary.suffix}")
             try:
                 download_artifact(base_url=base_url, token=token, artifact_id=candidate_id,
-                    output_path=output, expected_sha256=candidate["sha256"],
+                    output_path=output, expected_sha256=candidate.get("sha256", ""),
                     requested_aspect_ratio=args.aspect_ratio, requested_resolution=args.resolution)
             except ImageClientError as exc:
                 print(f"[-] candidate {index}: {exc}", file=sys.stderr)
@@ -1100,7 +1132,13 @@ def cmd_generate(args: argparse.Namespace) -> int:
         else:
             print(f"[*] 候选 {index}: {candidate_id}")
 
+    if getattr(args, "allow_multi_image", False):
+        print(f"[+] 收到 {len(received_ids)} 张")
+
     if getattr(args, "rate_rating", None) and (artifact_id or task_id):
+        if len(received_ids) > 1:
+            print("[!] 请逐张查看图片，再使用 rate --version-id <artifact_id> 分别提交分级。", file=sys.stderr)
+            return 1
         target_vid = artifact_id or task_id
         reason_str = getattr(args, "rate_reason", "") or "未触发 18+ 类别（S1-S4、V1），符合全年龄标准"
         try:
@@ -1117,7 +1155,7 @@ def cmd_generate(args: argparse.Namespace) -> int:
             print(f"[-] 内容分级评估提交失败: {e}", file=sys.stderr)
             return 1
 
-    return 0
+    return 1 if partial else 0
 
 
 def cmd_status(args: argparse.Namespace) -> int:

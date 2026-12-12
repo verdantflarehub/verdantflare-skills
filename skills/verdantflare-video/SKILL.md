@@ -25,6 +25,7 @@ metadata:
 | 图生视频   | [02.i2v](references/02.i2v.entrypoint.md)     |
 | 首尾帧视频 | [03.fl2v](references/03.fl2v.entrypoint.md)   |
 | 多参考视频 | [04.ref2v](references/04.ref2v.entrypoint.md) |
+| 动作迁移 | [参考视频驱动目标角色](references/04.ref2v.entrypoint.md#34-动作迁移) |
 
 跨能力 MCP 契约、模型/渠道路由与验收门禁见 [00.common.rules](references/00.common.rules.md)、[00.common.acceptance](references/00.common.acceptance.md) 及渠道附录 [channels](references/channels.md)（由各能力入口引用）。
 

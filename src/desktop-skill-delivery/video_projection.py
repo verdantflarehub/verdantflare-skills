@@ -13,7 +13,7 @@ ROOTS = (
     'load_mcp_config', 'check_mcp_tools', 'import_mcp_artifact', 'generate_mcp',
     'regenerate_2k_mcp', 'resume_mcp', 'mcp_status', 'mcp_result',
     'download_mcp_result', 'MCPToolError', 'ClientError', 'redact_message',
-    'make_parser', 'STUDIO_VIDEO_CLIENT_CONTRACT', 'character_swap_mcp',
+    'make_parser', 'STUDIO_VIDEO_CLIENT_CONTRACT', 'character_swap_mcp', 'motion_transfer_mcp',
 )
 ALLOWED_IMPORTS = {
     'argparse', 'base64', 'datetime', 'decimal', 'hashlib', 'ipaddress', 'json',
@@ -41,6 +41,8 @@ def main():
             value = generate_mcp(config, args)
         elif args.command == "regenerate-2k":
             value = regenerate_2k_mcp(config, args)
+        elif args.command == "motion-transfer":
+            value = motion_transfer_mcp(config, args)
         elif args.command == "character-swap":
             value = character_swap_mcp(config, args)
         elif args.command == "status":
