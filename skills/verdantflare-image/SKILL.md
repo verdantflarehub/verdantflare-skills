@@ -17,6 +17,8 @@ description: 用户选择 VF 图像制作时，通过 VerdantFlare Image MCP 执
 
 **模型选型与自动路由**：上层专员或调用方通过逻辑模型入参 `model` 选引擎，渠道网关由本技能内部自动映射（失败不静默切渠道）——默认 **GPT Image 2.6**（`engine="codex"`，`gpt-image-2.6-sunburst`）；指定 **Nano Banana 2 / 2.1 / Pro** 时默认一律走 **Google Flow**（`engine="google-flow"`，`nano2` / `nano21` / `nano-pro`，支持免费 `2k`/`4k` 超分），指定 **Nano Banana 3**（`gemini-nano-banana-3`）时走 Google AI Studio（`gemini`，支持原生 `/v1beta/interactions` `svg_layering` 5 层 SVG 输出；Google Flow `nano3` 随上游客户端开放后同步生效）；另有 **Grok**（单图轻编辑）与 **MOSS-Image**（文字海报/坐标排版，不保人脸一致）。生成产物在展示与同步前必须完成 K09 `image.rate_content`。
 
+局部返修先按[视觉返修联合规则](../_shared/visual-repair-consistency.md)冻结允许区/保护项；像素保留检查使用[检查器](scripts/check_protected_pixels.py)，依赖ffmpeg/ffprobe，只证明固定坐标保留，不判断几何或签发批准。
+
 人物五视图、半身照或 16:9 档案卡先读[人物设定技能](../verdantflare-crew-character/SKILL.md)；Project/World 接入遵循[共同接入规则](../_shared/project-world.md)，认证排查见[环境说明](../ENVIRONMENT.md)。
 
 Midjourney 会员渠道须显式指定 `engine=midjourney`；`midjourney-v9` / `midjourney-v8.2` / `midjourney-niji-8` 省略引擎仍走 APIMart。可选 `channel_account_id=default` 或 `acct_<8hex>`，指定后不换号；全部账号不可用时失败，不自动转单。预算为十进制字符串，单位 `gpu_minutes`，不能与 USD 相加。首验配置不匹配或能力未验证时保持关闭；目前编辑、遮罩与放大不得作为已启用能力使用。四候选以主图 `artifact_id` 和按序 `metadata.extra_artifact_ids` / `candidates` 收取，各图分别核验摘要与 K09；恢复沿原任务，只补收缺失候选，不重新生成。
