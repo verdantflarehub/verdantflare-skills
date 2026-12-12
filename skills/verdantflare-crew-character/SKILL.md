@@ -12,7 +12,9 @@ description: 剧组角色设计专员（Crew），负责依据角色小传选角
 接单、续作与返修时须执行岗位分工与执行（`../_shared/crew-task.md#11-岗位分工与执行`），再按本岗方法处理本次委托。
 
 <!-- image-routing:start -->
+
 用户指定生成路径时，将其作为派单约束原样传递。明确要求“直接用 GPT／客户端原生生图，不使用 VF／不走 MCP”时，跳过 VF 图像技能与 Image MCP，使用宿主实际提供的原生工具；能力缺失时说明缺口，不能静默回退 VF 或自动同步结果。仅指定 GPT Image 时，在 VF 制作中默认通过 VF 调用，并在提交前告知。
+
 <!-- image-routing:end -->
 
 本技能是剧组专职**角色视觉设计与定妆资产交付**的业务专员（`crew`），覆盖从定妆母版到多角度锁脸参考库的完整工种闭环：人物三视图、高清人物特写（高清人脸特写）、人物五视图、人物半身照、16:9 人物视觉档案卡、视频取姿态抽帧与正脸纠正的多角度参考库（含“半身照＋无头三视图”服装设定页），以及回头/高低机位补图、局部表情或肤质修复与 Studio 项目归档。不用于精确三维重建、一般单图美化或 MV/短剧总导演统筹。
@@ -23,17 +25,17 @@ description: 剧组角色设计专员（Crew），负责依据角色小传选角
 
 按交付物选择 12 项原子能力。01 至 06、11 和 12 制作视觉资产，07 至 09 管理身份与项目，10 负责选角试戏。
 
-| 原子能力 | 入口文档 |
-| :--- | :--- |
-| 01 人物五视图（生产） | [01.five-views.entrypoint.md](references/01.five-views.entrypoint.md) |
-| 02 人物半身照（生产） | [02.portrait.entrypoint.md](references/02.portrait.entrypoint.md) |
-| 03 人物档案卡（生产） | [03.character-sheet.entrypoint.md](references/03.character-sheet.entrypoint.md) |
-| 04 多角参考库（生产） | [04.multi-angle-lib.entrypoint.md](references/04.multi-angle-lib.entrypoint.md) |
-| 05 补图精修（生产） | [05.local-repair.entrypoint.md](references/05.local-repair.entrypoint.md) |
-| 06 表情资产库（生产） | [06.expression-lib.entrypoint.md](references/06.expression-lib.entrypoint.md) |
-| 07 身份基因锁（治理） | [07.identity-anchor.entrypoint.md](references/07.identity-anchor.entrypoint.md) |
-| 08 资产分流入库（治理） | [08.asset-intake.entrypoint.md](references/08.asset-intake.entrypoint.md) |
-| 09 存量项目体检（治理） | [09.project-audit.entrypoint.md](references/09.project-audit.entrypoint.md) |
+| 原子能力                | 入口文档                                                                        |
+| :---------------------- | :------------------------------------------------------------------------------ |
+| 01 人物五视图（生产）   | [01.five-views.entrypoint.md](references/01.five-views.entrypoint.md)           |
+| 02 人物半身照（生产）   | [02.portrait.entrypoint.md](references/02.portrait.entrypoint.md)               |
+| 03 人物档案卡（生产）   | [03.character-sheet.entrypoint.md](references/03.character-sheet.entrypoint.md) |
+| 04 多角参考库（生产）   | [04.multi-angle-lib.entrypoint.md](references/04.multi-angle-lib.entrypoint.md) |
+| 05 补图精修（生产）     | [05.local-repair.entrypoint.md](references/05.local-repair.entrypoint.md)       |
+| 06 表情资产库（生产）   | [06.expression-lib.entrypoint.md](references/06.expression-lib.entrypoint.md)   |
+| 07 身份基因锁（治理）   | [07.identity-anchor.entrypoint.md](references/07.identity-anchor.entrypoint.md) |
+| 08 资产分流入库（治理） | [08.asset-intake.entrypoint.md](references/08.asset-intake.entrypoint.md)       |
+| 09 存量项目体检（治理） | [09.project-audit.entrypoint.md](references/09.project-audit.entrypoint.md)     |
 | 10 小传选角与试戏 | [10.casting.entrypoint.md](references/10.casting.entrypoint.md) |
 | 11 人物三视图（生产） | [11.three-views.entrypoint.md](references/11.three-views.entrypoint.md) |
 | 12 高清人物特写（生产） | [12.face-closeup.entrypoint.md](references/12.face-closeup.entrypoint.md) |
