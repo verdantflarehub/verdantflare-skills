@@ -1,4 +1,4 @@
 interface:
   display_name: "VerdantFlare Crew Character"
-  short_description: "剧组角色设计专员：依据小传选角与试戏，交定妆、三视图和多角度身份参考"
-  default_prompt: "使用 $verdantflare-crew-character，按委托完成小传选角、两场试戏、定妆设定图、五视图、16:9 视觉档案卡或锁脸多角度参考库制作与返修。"
+  short_description: "剧组角色设计专员：依据小传选角与试戏，交定妆、人物三视图、高清人物特写和多角度身份参考"
+  default_prompt: "使用 $verdantflare-crew-character，按委托完成小传选角、两场试戏、定妆设定图、人物三视图、高清人物特写、五视图、16:9 视觉档案卡或锁脸多角度参考库制作与返修。"
