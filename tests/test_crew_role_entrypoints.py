@@ -28,15 +28,17 @@ class CrewRoleEntrypoints(unittest.TestCase):
         shared = SKILLS / "_shared"
         self.assertIn("(crew-transfer.md)", (shared / "crew-task.md").read_text(encoding="utf-8"))
         course = (shared / "crew-transfer.md").read_text(encoding="utf-8")
-        cases = re.findall(r"^### 2\.\d+ ([A-Z]) ", course, re.M)
-        self.assertTrue(set("ABCDEFG").issubset(cases))
-        rows = re.findall(r"^\| `([a-z-]+)` \| ([A-Z]) · ", course, re.M)
-        for family in ("director", "crew", "craft"):
-            for entry in SKILLS.glob(f"verdantflare-{family}-*/SKILL.md"):
-                role = entry.parent.name[len("verdantflare-"):]
-                assigned = [key for name, key in rows if name == role]
-                self.assertEqual(len(assigned), 1, role)
-                self.assertIn(assigned[0], cases)
+        for chapter, expected in ((2, "ABCDEFG"), (4, "HIJKLMNOP")):
+            with self.subTest(chapter=chapter):
+                cases = re.findall(rf"^### {chapter}\.\d+ ([A-Z]) ", course, re.M)
+                self.assertCountEqual(cases, expected)
+                exercise = course.split(f"## {chapter + 1}. ", 1)[1].split("\n## ", 1)[0]
+                rows = re.findall(r"^\| `([a-z-]+)` \| ([A-Z]) · ", exercise, re.M)
+                self.assertEqual(set(key for _, key in rows), set(cases))
+                for family in ("director", "crew", "craft"):
+                    for entry in SKILLS.glob(f"verdantflare-{family}-*/SKILL.md"):
+                        role = entry.parent.name[len("verdantflare-"):]
+                        self.assertEqual(sum(name == role for name, _ in rows), 1, role)
 
     def test_each_role_requires_the_shared_policy_at_intake(self):
         policy = (SKILLS / POLICY).read_text(encoding="utf-8")
