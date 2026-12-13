@@ -1,6 +1,6 @@
 ---
 name: verdantflare-mj-style
-description: 将参考图和原词沉淀为版本化 Style，复用金箔照影的暖金回眸封面，或以青雾流光为指定角色生成连续六镜、返修手型或处理镜头底图。
+description: 将参考图与原词沉淀为版本化 Style，复用金箔照影、青雾流光，生成六镜底图与对应 MJ Edit，核验映格发布清单。仅做本地归档时不触发生成或发布。
 ---
 
 # MJ 风格化
@@ -11,13 +11,13 @@ description: 将参考图和原词沉淀为版本化 Style，复用金箔照影�
 
 ## 2. 能力清单与按任务读取
 
-| 原子能力 | 入口文档                                                                        |
-| -------- | ------------------------------------------------------------------------------- |
-| 沉淀风格 | [01.distill.entrypoint.md](references/01.distill.entrypoint.md)                 |
-| 青雾流光 | [02.qingwu-liuguang.entrypoint.md](references/02.qingwu-liuguang.entrypoint.md) |
-| 金箔照影 | [风格与封面](resources/styles/jinbo-zhaoying/style.json) |
+| 原子能力               | 入口文档                                                                        |
+| ---------------------- | ------------------------------------------------------------------------------- |
+| 沉淀风格               | [01.distill.entrypoint.md](references/01.distill.entrypoint.md)                 |
+| 青雾流光               | [02.qingwu-liuguang.entrypoint.md](references/02.qingwu-liuguang.entrypoint.md) |
+| 金箔照影与映格对照交付 | [03.compare.entrypoint.md](references/03.compare.entrypoint.md)                 |
 
-使用金箔照影时按 `cover` 取 06 回眸，六镜按 `evidence` 顺序读取。封面复用 `cover_pose`，普通镜头保留指定动作。新人物替换身份与本场定妆参考，沿用图二光色。生成经 verdantflare-image 逐张执行。
+完整映格交付依次核对 MJ 原图、来源原词、参数、Job 链接、角色定妆照、逐镜 ChatGPT 底图及实际 MJ Edit。封面独立选取。缺失对应回执时保留已有成果，列出缺口，不能把角色与底图配成 MJ 对照。
 
 版本及证据处理见[公共规则](references/00.common.rules.md)。
 
@@ -27,4 +27,9 @@ description: 将参考图和原词沉淀为版本化 Style，复用金箔照影�
 
 ```text
 python scripts/check_recipe.py resources/styles/qingwu-liuguang/style.json --assets ASSET_ROOT --version 0.1.0
+python scripts/mj_source.py SOURCE.png
+python scripts/check_recipe.py resources/styles/jinbo-zhaoying/style.json --assets ASSET_ROOT --preflight
+python scripts/check_recipe.py resources/styles/jinbo-zhaoying/style.json --assets ASSET_ROOT --manifest MANIFEST.json
 ```
+
+普通校验只验证归档。生成前执行 `--preflight`，交付前执行 `--manifest`，输出到尚不存在的本地临时文件。上传及上线另按授权办理。

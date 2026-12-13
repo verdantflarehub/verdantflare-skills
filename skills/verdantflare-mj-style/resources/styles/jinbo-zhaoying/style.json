@@ -2,7 +2,7 @@
   "schema_version": 1,
   "style_id": "jinbo-zhaoying",
   "display_name": "金箔照影",
-  "recipe_version": "0.1.0",
+  "recipe_version": "0.2.0",
   "status": "用户选用",
   "cover": {
     "key": "output/video/shuning-gold/frames/s06/art-9c71177cd4967dcf/image.png",
@@ -67,9 +67,10 @@
       "key": "output/video/shuning-gold/source/original.txt",
       "sha256": "9bc92f4a174d3a4386c5b0792f517aff9965d760d9bd88a535e52887d335abc6"
     },
-    "job_url": null,
-    "index": null,
-    "source": "用户直接提供图和文字，未提供对应 Job 和索引。图为侧转，原词要求正面。"
+    "job_url": "https://www.midjourney.com/jobs/069ca068-f1af-442b-84e1-557a97a93fdd?index=0",
+    "parameters": "--chaos 5 --ar 9:16 --raw --profile sj3vw39 wbd682x --stylize 200 --hd --v 8.2",
+    "index": 0,
+    "source": "从原始 PNG 的 Description 提取 Job ID 与参数，原词与附件逐字一致。Mengsk 提供的完整链接确定索引 0。参考图为侧转，原词要求正面。"
   },
   "evidence": [
     {
@@ -101,7 +102,30 @@
         "art-bac634c125fd484f"
       ],
       "feedback": null,
-      "selection": "案例"
+      "selection": "案例",
+      "mj_edit": {
+        "task_id": "imgtask-18f7b141620c44f0",
+        "submitted_prompt": {
+          "key": "output/video/shuning-gold/frames/mj-edit-r01/s01/prompt.txt",
+          "sha256": "123f3e4f90af9a19a823f02c24cc17811a91518baf3809181791b2c7b9ac6f25"
+        },
+        "result": {
+          "key": "output/video/shuning-gold/frames/mj-edit-r01/s01/image.png",
+          "sha256": "26f115939c3b3be407341a439c0a1ac918d746c98e377c5720adda7b9a838adb"
+        },
+        "receipt": {
+          "key": "output/video/shuning-gold/frames/mj-edit-r01/s01/result.json",
+          "sha256": "5414a6456c711dc054581165d6b23f9973cb981b7d690828140b63e6f3d8a182"
+        },
+        "dimensions": [
+          1648,
+          2944
+        ],
+        "rating": {
+          "key": "output/video/shuning-gold/frames/mj-edit-r01/s01/rating.json",
+          "sha256": "08aed1b8beb332cf9a5a576c2af42637ee98a8b672f37f63810a91981a57663a"
+        }
+      }
     },
     {
       "shot": "02",
@@ -133,7 +157,30 @@
         "art-3254e72d83e47440"
       ],
       "feedback": null,
-      "selection": "案例"
+      "selection": "案例",
+      "mj_edit": {
+        "task_id": "imgtask-ec111a46c3284b23",
+        "submitted_prompt": {
+          "key": "output/video/shuning-gold/frames/mj-edit-r01/s02/prompt.txt",
+          "sha256": "edec8045d76253702c370ff9a257f5811668d0d9506973ec0b18e205cccd77b1"
+        },
+        "result": {
+          "key": "output/video/shuning-gold/frames/mj-edit-r01/s02/image.png",
+          "sha256": "3b45f07eb818b0e6cebe158e53564786cf43be2f7d76930fbf48994c30ea65e2"
+        },
+        "receipt": {
+          "key": "output/video/shuning-gold/frames/mj-edit-r01/s02/result.json",
+          "sha256": "92d8214e1fc1b73e523726daed401e18befc3aff0c417cbf74e732deb7c9639d"
+        },
+        "dimensions": [
+          1648,
+          2944
+        ],
+        "rating": {
+          "key": "output/video/shuning-gold/frames/mj-edit-r01/s02/rating.json",
+          "sha256": "5bbef7059c126246bbe62ec4c29368e1bd352240bddb66287f74a047c0fefe81"
+        }
+      }
     },
     {
       "shot": "03",
@@ -165,7 +212,30 @@
         "art-3254e72d83e47440"
       ],
       "feedback": null,
-      "selection": "案例"
+      "selection": "案例",
+      "mj_edit": {
+        "task_id": "imgtask-0b89a2866ceb462a",
+        "submitted_prompt": {
+          "key": "output/video/shuning-gold/frames/mj-edit-r01/s03/prompt.txt",
+          "sha256": "078eae02e863b717c1c90ec2280c94bb725b9683ae8721a24a1a007bbb7e1180"
+        },
+        "result": {
+          "key": "output/video/shuning-gold/frames/mj-edit-r01/s03/image.png",
+          "sha256": "76d2876d5dc166110c660a460438c89bd368664fcf1c9278ddf9136627d3ead1"
+        },
+        "receipt": {
+          "key": "output/video/shuning-gold/frames/mj-edit-r01/s03/result.json",
+          "sha256": "03c9f8ccca1b095731ad2f9bfe9acb4509976c43d8cd7cf089589c279d3fc3ec"
+        },
+        "dimensions": [
+          1648,
+          2944
+        ],
+        "rating": {
+          "key": "output/video/shuning-gold/frames/mj-edit-r01/s03/rating.json",
+          "sha256": "00ab690c943d4efd780ea02a62cf036fab048722503cd2a038aa4023830d19a4"
+        }
+      }
     },
     {
       "shot": "04",
@@ -197,7 +267,30 @@
         "art-3254e72d83e47440"
       ],
       "feedback": null,
-      "selection": "案例"
+      "selection": "案例",
+      "mj_edit": {
+        "task_id": "imgtask-a0a48e43e104435c",
+        "submitted_prompt": {
+          "key": "output/video/shuning-gold/frames/mj-edit-r01/s04/prompt.txt",
+          "sha256": "7eec6ca598c866c01854a4878f76efbaae4ea0f60f97e4bf5981426a1fca0bab"
+        },
+        "result": {
+          "key": "output/video/shuning-gold/frames/mj-edit-r01/s04/image.png",
+          "sha256": "be0fb6233efb7fdf882a06175446ff6537d3c6c39ea52678463c9b1acf51eed9"
+        },
+        "receipt": {
+          "key": "output/video/shuning-gold/frames/mj-edit-r01/s04/result.json",
+          "sha256": "9e7ae8dc36893f63bd2796e7b30e5d3f7827ff2ad4a5e733485d02cecf15a27c"
+        },
+        "dimensions": [
+          1648,
+          2944
+        ],
+        "rating": {
+          "key": "output/video/shuning-gold/frames/mj-edit-r01/s04/rating.json",
+          "sha256": "2cb500c6578173d561b0a036784b7a25921c39ece75b42226b9e0d5bfa6d64aa"
+        }
+      }
     },
     {
       "shot": "05",
@@ -229,7 +322,30 @@
         "art-3254e72d83e47440"
       ],
       "feedback": null,
-      "selection": "案例"
+      "selection": "案例",
+      "mj_edit": {
+        "task_id": "imgtask-a5046bdcf8364478",
+        "submitted_prompt": {
+          "key": "output/video/shuning-gold/frames/mj-edit-r01/s05/prompt.txt",
+          "sha256": "920993426648376696a27a4f1f431f9d0a1dfab8558f8a2d485aed15295d8f34"
+        },
+        "result": {
+          "key": "output/video/shuning-gold/frames/mj-edit-r01/s05/image.png",
+          "sha256": "b35451dd87bea141a2a5c08e9a4ff38e48db67eee4e75101f6787d2b70e05ec8"
+        },
+        "receipt": {
+          "key": "output/video/shuning-gold/frames/mj-edit-r01/s05/result.json",
+          "sha256": "b5897b20876bae5272f7281d3985605f6e255c66930b0a322857857215144505"
+        },
+        "dimensions": [
+          1648,
+          2944
+        ],
+        "rating": {
+          "key": "output/video/shuning-gold/frames/mj-edit-r01/s05/rating.json",
+          "sha256": "0973a6467689c4cb466afe74efcb6fb81583a43970ccad44f84f9014f6af9e5e"
+        }
+      }
     },
     {
       "shot": "06",
@@ -261,13 +377,46 @@
         "art-3254e72d83e47440"
       ],
       "feedback": "Mengsk 指定封面",
-      "selection": "封面"
+      "selection": "封面",
+      "mj_edit": {
+        "task_id": "imgtask-2c9904c8abf448e5",
+        "submitted_prompt": {
+          "key": "output/video/shuning-gold/frames/mj-edit-r01/s06/prompt.txt",
+          "sha256": "e7bf18dce63ce668ac687c334830b6cadf5351a9a21dafc2011a4be3e95464af"
+        },
+        "result": {
+          "key": "output/video/shuning-gold/frames/mj-edit-r01/s06/image.png",
+          "sha256": "a75a8273239fca6ba468d28927e7036d554d45144abedf79e02c47a9672c8507"
+        },
+        "receipt": {
+          "key": "output/video/shuning-gold/frames/mj-edit-r01/s06/result.json",
+          "sha256": "c1baa15ff639a5f82acd0716504d484523666d3bc4a460286976e2c7bc0b08fd"
+        },
+        "dimensions": [
+          1648,
+          2944
+        ],
+        "rating": {
+          "key": "output/video/shuning-gold/frames/mj-edit-r01/s06/rating.json",
+          "sha256": "3629f58b5ec680e85514b7b380222f982b0cb9c8b04c8eb057f0d3cd01a3ab95"
+        }
+      }
     }
   ],
   "limitations": [
     "仅 06 用作封面。实测为书宁单人，其他人物尚未验证。",
-    "请求 2K，返回均为 939 × 1676。03 视线略高于金箔。",
-    "六次独立单图生成，未验证单请求六图。"
+    "ChatGPT 请求 2K，六镜底图均为 939 × 1676。03 底图视线略高于金箔。",
+    "ChatGPT 逐镜出底图，MJ Edit 逐镜处理。仅 06 的 ChatGPT 原底图被选作封面，MJ 主图用于同镜对比。"
   ],
-  "research_ref": "docs/design/skills/details/K13-reverse-prompt.mj-style-library.md"
+  "research_ref": "docs/design/skills/details/K13-reverse-prompt.mj-style-library.md",
+  "mj_execution": {
+    "tool": "image.edit",
+    "engine": "apimart",
+    "model": "midjourney-v8.2",
+    "aspect_ratio": "9:16",
+    "sref": "https://cdn.midjourney.com/069ca068-f1af-442b-84e1-557a97a93fdd/0_0.png",
+    "sw": 100,
+    "raw": true,
+    "hd": true
+  }
 }
