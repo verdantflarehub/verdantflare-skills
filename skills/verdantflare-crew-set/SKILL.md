@@ -13,6 +13,8 @@ description: 场景与数字片场设计专员，负责空间白模与先验导�
 
 统筹数字片场从空间白模、盲区补拍到可漫游写实片场包（`set-package v1.2`）及 AAA 写实数字世界（5090 路径追踪 + 神经渲染 → 3DGS `.spz` 写实漫游层 + Dual-UV 高精 `scene.glb`）的全链路交付，并继续兼容既有静态空景图委托。片场取景由人类创作者/导演在片场查看器自由漫游，经出口 A（会话截图托盘）下载 `camera.json`（`set-review-camera` Schema）与 `render_rgb.png`，再交给摄影、运镜与单镜专员消费开拍；AAA 交付前专员须执行冷启动实机截图核验门禁。二期（L2/L3）区块划界扩建事务不在本技能一期范围内。
 
+正式出场景图时带入选定的全片风格描述和本场白模、时段、实际光源。检查中性风格图的墙角、窗户或家具是否误入本场。 [跨镜画面风格方法](../verdantflare-crew-style/references/production-look.md)
+
 ## 2. 能力清单与按任务读取
 
 按当前阶段或交付目标直达对应原子能力入口，无需通读其他入口；交付或重写 `deliverables/sets.md` 必须严格遵守 [公共规则与 `sets.md` 总册规范](references/00.common.rules.md)：

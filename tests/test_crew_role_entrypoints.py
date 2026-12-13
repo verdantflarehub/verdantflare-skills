@@ -11,6 +11,33 @@ ANCHOR = "11-岗位分工与执行"
 
 
 class CrewRoleEntrypoints(unittest.TestCase):
+    def test_learning_guide_reached_from_intake_and_practice(self):
+        shared = SKILLS / "_shared"
+        intake = (shared / "crew-task.md").read_text(encoding="utf-8")
+        section = intake.split("### 1.1 岗位分工与执行", 1)[1].split("### 1.2", 1)[0]
+        course = (shared / "crew-transfer.md").read_text(encoding="utf-8")
+        for entry in (section, course):
+            self.assertIn("(crew-learning.md)", entry)
+        guide = (shared / "crew-learning.md").read_text(encoding="utf-8")
+        self.assertIn("(crew-learning.md#5-原单回交示例)", course)
+        self.assertIn("## 5. 原单回交示例", guide)
+        for category in ("专业知识", "作品分析", "待验证方法"):
+            self.assertIn(f"**{category}**", guide)
+
+    def test_every_role_can_find_a_transfer_exercise(self):
+        shared = SKILLS / "_shared"
+        self.assertIn("(crew-transfer.md)", (shared / "crew-task.md").read_text(encoding="utf-8"))
+        course = (shared / "crew-transfer.md").read_text(encoding="utf-8")
+        cases = re.findall(r"^### 2\.\d+ ([A-Z]) ", course, re.M)
+        self.assertTrue(set("ABCDEFG").issubset(cases))
+        rows = re.findall(r"^\| `([a-z-]+)` \| ([A-Z]) · ", course, re.M)
+        for family in ("director", "crew", "craft"):
+            for entry in SKILLS.glob(f"verdantflare-{family}-*/SKILL.md"):
+                role = entry.parent.name[len("verdantflare-"):]
+                assigned = [key for name, key in rows if name == role]
+                self.assertEqual(len(assigned), 1, role)
+                self.assertIn(assigned[0], cases)
+
     def test_each_role_requires_the_shared_policy_at_intake(self):
         policy = (SKILLS / POLICY).read_text(encoding="utf-8")
         self.assertEqual(policy.splitlines().count("### 1.1 岗位分工与执行"), 1)
