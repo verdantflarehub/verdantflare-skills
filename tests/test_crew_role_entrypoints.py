@@ -11,6 +11,16 @@ ANCHOR = "11-岗位分工与执行"
 
 
 class CrewRoleEntrypoints(unittest.TestCase):
+    def test_first_submission_policy_is_shared(self):
+        shared = SKILLS / "_shared"
+        anchor = "首件取证与复练"
+        guide = (shared / "crew-learning.md").read_text(encoding="utf-8")
+        self.assertIn(f"## 7. {anchor}", guide)
+        for name in ("crew-task", "crew-transfer", "director-project-workflow"):
+            with self.subTest(name=name):
+                text = (shared / f"{name}.md").read_text(encoding="utf-8")
+                self.assertIn(f"(crew-learning.md#7-{anchor})", text)
+
     def test_learning_guide_reached_from_intake_and_practice(self):
         shared = SKILLS / "_shared"
         intake = (shared / "crew-task.md").read_text(encoding="utf-8")
