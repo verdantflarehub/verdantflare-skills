@@ -69,7 +69,8 @@ def document(sid, name, raw, *, source_commit=None):
                 raise ValueError('workflow role reference requires a source commit')
             url = f'https://github.com/verdantflarehub/verdantflare-skills/blob/{source_commit}/{resolved}'
             return match[1] + url + (separator + anchor if separator else '') + match[3]
-        if resolved in {'skills/verdantflare-crew-style/references/production-look.md',
+        if resolved in {'skills/verdantflare-crew-character/SKILL.md',
+                        'skills/verdantflare-crew-style/references/production-look.md',
                         'skills/_shared/visual-repair-consistency.md',
                         'skills/_shared/director-project-workflow.md'}:
             if not re.fullmatch(r'[0-9a-f]{40}', source_commit or ''):
