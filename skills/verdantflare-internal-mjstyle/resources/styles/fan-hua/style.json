@@ -2,8 +2,9 @@
   "schema_version": 1,
   "style_id": "fan-hua",
   "display_name": "繁花",
-  "recipe_version": "0.1.0",
+  "recipe_version": "0.2.0",
   "status": "仅分析",
+  "aesthetic_philosophy": {"core": "光影叙事", "theme": "繁华之中的孤独", "principle": "让光有方向，让影有情绪。让色彩有温度，让虚实有取舍。让繁华成为背景，让人物成为故事。"},
   "summary": "街灯比脸更亮，眼神比街灯更清楚。暖侧光刻出面部起伏，深色留白隔开金色与蓝紫散景，让热闹的街景衬出人物的沉静。",
   "tags": ["夜景人像", "浅景深", "琥珀金", "蓝紫霓虹", "明暗对比", "伦勃朗式侧光"],
   "visual_traits": [
@@ -16,7 +17,7 @@
   "preserve": ["人物身份、五官、肤色与妆造", "表情、视线、姿势和手物接触", "衣饰、道具、空间关系、机位和取景"],
   "adjust": ["按距离控制虚化和光斑尺度", "随现有光源与脸朝向调整侧上方主光和暗侧补光", "分开控制背景冷暖、暗部面积与灯缘扩散"],
   "avoid": ["整图柔焦或面部磨皮", "平均铺满霓虹、肤色橙染或暗眼死黑", "硬画三角亮斑、强加前景遮挡", "移植截图人物、首饰、字幕、品牌或播放器界面"],
-  "prompt_template": "Preserve {subject}, {costume}, {pose_and_contacts}, and {props_and_framing} from the base, including expression, gaze and camera angle. Keep the eyes and facial texture in focus. Soften existing foreground edges only. Let distant street lights dissolve into irregular pools of amber with sparse violet and cyan accents. Keep a broad dark area along the sightline. Shape the face with a warm elevated side key motivated by the scene, a soft nose shadow and a small pool of light beneath the far eye where geometry permits. Keep shadow detail and natural skin tone. Allow a few lamp cores to outshine the face, with restrained bloom confined to their edges. Echo the light in existing fabric and metal highlights.",
+  "prompt_template": "Preserve {subject}, {costume}, {pose_and_contacts}, and {props_and_framing} from the base, including expression, gaze and camera angle. Keep the eyes and facial texture in focus. Make the protagonist’s face the single sharpest point. Let foreground and background guests recede into soft silhouettes while preserving essential gestures. In close portraits, minimize frontal fill and shape the shadow cheek with motivated Rembrandt-style side light. Keep a glint in the shadow eye. Let distant practical lights dissolve into irregular pools of amber with sparse violet and cyan accents. Keep a broad dark area along the sightline. Shape the face with a warm elevated side key motivated by the scene, a soft nose shadow and a small pool of light beneath the far eye where geometry permits. Keep shadow detail and natural skin tone. Allow a few lamp cores to outshine the face, with restrained bloom confined to their edges. Echo the light in existing fabric and metal highlights.",
   "execution": {"tool": null, "engine": null, "model": null, "raw": null, "hd": null, "sw": null, "sref": null},
   "references": {
     "job_url": null,
@@ -29,6 +30,6 @@
     "original_prompt_missing_reason": "用户提供的视频播放器截图，进度约 00:16。PNG 未检出可核验的 MJ 原词、参数或 Job。"
   },
   "evidence": [],
-  "limitations": ["繁花为用户命名，未确认截图出自剧集。", "单帧无法确认独立前景、实际灯位、镜头、光圈或滤镜。", "模板按画面提炼，尚无生成、编辑或选片记录。"],
+  "limitations": ["繁花为用户命名，未确认截图出自剧集。", "单帧无法确认独立前景、实际灯位、镜头、光圈或滤镜。", "0.2.0 根据书宁酒会原图反馈修订，尚未验证新提示词或 MJ 精修效果。"],
   "research_ref": "references/04.fan-hua.entrypoint.md"
 }

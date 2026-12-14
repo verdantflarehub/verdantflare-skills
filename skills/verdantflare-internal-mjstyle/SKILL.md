@@ -20,7 +20,7 @@ description: 内部风格库。用 Style、Shot、Render 三份 YAML 设计 Chat
 | 发布映格风格           | [05.publish.entrypoint.md](references/05.publish.entrypoint.md)                 |
 | 设计电影剧照与精修对照 | [06.shot.entrypoint.md](references/06.shot.entrypoint.md)                       |
 
-新镜头先读第 06 项，按风格入口细化光色。ChatGPT 原图须可独立成片，MJ 精修从原图开始，按实际改善选片。
+新镜头先读第 06 项，先决定情绪、视线、光源、明暗与虚实，再选摄影参数。繁花镜头同时读第 04 项。ChatGPT 原图须可独立成片，MJ 精修从原图开始，按实际改善选片。
 
 按本次选定的可用底图逐张处理，一张即可开始。保留原镜号和顺序，不等凑齐六张，不为凑数补图、复制或混入未选版本。六镜仅为已有案例。
 
@@ -34,7 +34,7 @@ description: 内部风格库。用 Style、Shot、Render 三份 YAML 设计 Chat
 
 ```text
 python scripts/check_recipe.py resources/styles/qingwu-liuguang/style.json --assets ASSET_ROOT --version 0.1.0
-python scripts/check_recipe.py resources/styles/fan-hua/style.json --assets ASSET_ROOT --version 0.1.0
+python scripts/check_recipe.py resources/styles/fan-hua/style.json --assets ASSET_ROOT --version 0.2.0
 python scripts/mj_source.py SOURCE.png
 python scripts/check_recipe.py resources/styles/jinbo-zhaoying/style.json --assets ASSET_ROOT --preflight
 python scripts/check_recipe.py resources/styles/jinbo-zhaoying/style.json --assets ASSET_ROOT --manifest MANIFEST.json

@@ -16,6 +16,14 @@ class ShotPreview(unittest.TestCase):
         self.assertIn("羊毛纤维", prompts["C"])
         self.assertTrue(all("{" not in text for text in prompts.values()))
 
+    def test_light_and_focus(self):
+        prompts = preview(EXAMPLE)["prompts"]
+        for detail in ("惊喜", "第一眼", "门缝", "暗眼", "人群和灯牌", "伦勃朗"):
+            self.assertIn(detail, prompts["A"])
+        self.assertIn("虚影", prompts["B"])
+        self.assertNotIn("眼窝", prompts["B"])
+        self.assertIn("眼窝", prompts["C"])
+
     def test_wrong_source_or_shot(self):
         for before, after in (("source: A", "source: B"), ("FH-001", "FH-002")):
             with tempfile.TemporaryDirectory() as temp:
