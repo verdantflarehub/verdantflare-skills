@@ -58,6 +58,23 @@ class PublishedStyle(unittest.TestCase):
         self.assertEqual(result["prompt"].count("## "), 13)
         self.assertEqual(result["definition"]["shots"][0]["base"], self.shots[0]["result"]["sha256"])
 
+    def test_selected_shots(self):
+        for indices in ([5], [1, 3, 5]):
+            with self.subTest(indices=indices):
+                selected = [self.shots[i] for i in indices]
+                self.recipe["evidence"] = selected
+                result = self.export()
+                self.assertEqual(len(result["media"]), 2 * len(selected) + 2)
+                self.assertEqual(result["prompt"].count("## "), 2 * len(selected) + 1)
+                self.assertEqual([s["title"].split(" / ")[0] for s in result["definition"]["shots"]],
+                                 [s["shot"] for s in selected])
+
+    def test_invalid_shot_order(self):
+        for indices in ([], [0, 0, 5], [5, 0]):
+            with self.subTest(indices=indices), self.assertRaisesRegex(ValueError, "shot"):
+                self.recipe["evidence"] = [self.shots[i] for i in indices]
+                preflight(self.recipe, self.root)
+
     def test_wrong_source(self):
         self.recipe["references"]["job_url"] = f"https://www.midjourney.com/jobs/{JOB}?index=0"
         with self.assertRaisesRegex(ValueError, "job_url"):

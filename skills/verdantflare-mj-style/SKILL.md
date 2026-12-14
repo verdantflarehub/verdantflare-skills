@@ -1,6 +1,6 @@
 ---
 name: verdantflare-mj-style
-description: 将参考图与原词沉淀为版本化 Style，复用金箔照影、青雾流光，生成六镜底图与对应 MJ Edit，核验映格发布清单。仅做本地归档时不触发生成或发布。
+description: 将参考图与原词沉淀为版本化 Style，复用金箔照影、青雾流光，按实际张数处理单张或多张底图与对应 MJ Edit，核验映格发布清单。仅做本地归档时不触发生成或发布。
 ---
 
 # MJ 风格化
@@ -17,7 +17,9 @@ description: 将参考图与原词沉淀为版本化 Style，复用金箔照影�
 | 青雾流光               | [02.qingwu-liuguang.entrypoint.md](references/02.qingwu-liuguang.entrypoint.md) |
 | 金箔照影与映格对照交付 | [03.compare.entrypoint.md](references/03.compare.entrypoint.md)                 |
 
-完整映格交付依次核对 MJ 原图、来源原词、参数、Job 链接、角色定妆照、逐镜 ChatGPT 底图及实际 MJ Edit。封面独立选取。缺失对应回执时保留已有成果，列出缺口，不能把角色与底图配成 MJ 对照。
+按本次选定的可用底图逐张处理，一张即可开始。保留原镜号和顺序，不等凑齐六张，不为凑数补图、复制或混入未选版本。六镜仅为已有案例。
+
+映格对照交付依次核对 MJ 原图、来源原词、参数、Job 链接、角色定妆照、逐镜 ChatGPT 底图及实际 MJ Edit。封面独立选取。缺失对应回执时保留已有成果，单列缺口，其他已核实的镜头照常交付，不能把角色与底图配成 MJ 对照。
 
 版本及证据处理见[公共规则](references/00.common.rules.md)。
 

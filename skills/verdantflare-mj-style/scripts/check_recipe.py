@@ -96,12 +96,16 @@ def preflight(recipe, root):
     if prompt_text(root, refs["original_prompt"]) != source["prompt"]:
         raise ValueError("Source prompt does not match PNG")
     evidence = recipe["evidence"]
-    if [e["shot"] for e in evidence] != [f"{n:02d}" for n in range(1, 7)]:
-        raise ValueError("Require ordered shots 01 through 06")
+    count = len(evidence)
+    numbers = [e["shot"] for e in evidence]
+    if not numbers or any(not re.fullmatch(r"(?:0[1-9]|[1-9][0-9]+)", s) for s in numbers):
+        raise ValueError("Require at least one numbered shot (01, 02, ...)")
+    if numbers != sorted(set(numbers), key=int):
+        raise ValueError("Require unique shots in ascending order")
     if len({e["base"]["sha256"] for e in evidence}) != 1:
         raise ValueError("Expected one common identity reference")
-    if len({e["task_id"] for e in evidence}) != 6 or len({e["result"]["sha256"] for e in evidence}) != 6:
-        raise ValueError("Expected six distinct base tasks and images")
+    if len({e["task_id"] for e in evidence}) != count or len({e["result"]["sha256"] for e in evidence}) != count:
+        raise ValueError("Expected distinct base tasks and images for each shot")
     for e in evidence:
         prompt_text(root, e["submitted_prompt"])
         result = json.loads(checked_asset(root, e["receipt"]).read_bytes())["result"]
@@ -177,8 +181,8 @@ def build_manifest(recipe, root, source):
     identity = recipe["evidence"][0]["base"]
     add(identity, "角色定妆照", "identity")
     add(refs["image"], "Style 来源图", "source")
-    if len(tasks) != 12 or len({m["sha256"] for m in media}) != 14:
-        raise ValueError("Require twelve distinct tasks and fourteen distinct images")
+    if len(tasks) != 2 * len(shots) or len({m["sha256"] for m in media}) != 2 * len(shots) + 2:
+        raise ValueError("Require distinct tasks and images across all comparisons and references")
     cover = recipe["cover"]["sha256"]
     media.sort(key=lambda m: m["sha256"] != cover)
     if media[0]["sha256"] != cover:
@@ -213,5 +217,7 @@ if __name__ == "__main__":
                     json.dump(manifest, output, indent=2, ensure_ascii=False)
     except (ValueError, OSError, KeyError, TypeError, zlib.error) as error:
         parser.exit(1, f"Recipe check failed: {error}\n")
-    scope = "14 images, 13 prompts" if args.manifest else "preflight only" if args.preflight else "archive only"
+    scope = "preflight only" if args.preflight else "archive only"
+    if args.manifest:
+        scope = f"{len(manifest['media'])} images, {2 * len(data['evidence']) + 1} prompts"
     print(f"{data['style_id']} {data['recipe_version']}: {len(data['evidence'])} verified examples ({scope})")
