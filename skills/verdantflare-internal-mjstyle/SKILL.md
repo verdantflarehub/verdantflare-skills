@@ -1,6 +1,6 @@
 ---
-name: verdantflare-atomic-mjstyle
-description: 将参考图与原词沉淀为版本化 Style，复用繁花、金箔照影、青雾流光，按实际张数处理单张或多张底图与对应 MJ Edit，核验映格清单并通过 Hub MCP 发布风格。仅做本地归档时不触发生成或发布。
+name: verdantflare-internal-mjstyle
+description: 内部风格库。将参考图与原词沉淀为版本化 Style，复用繁花、金箔照影、青雾流光，按实际张数处理单张或多张底图与对应 MJ Edit，核验映格清单并通过 Hub MCP 发布风格。仅做本地归档时不触发生成或发布。
 ---
 
 # MJ 风格化
@@ -17,7 +17,7 @@ description: 将参考图与原词沉淀为版本化 Style，复用繁花、金�
 | 青雾流光               | [02.qingwu-liuguang.entrypoint.md](references/02.qingwu-liuguang.entrypoint.md) |
 | 金箔照影与映格对照交付 | [03.compare.entrypoint.md](references/03.compare.entrypoint.md)                 |
 | 繁花                   | [04.fan-hua.entrypoint.md](references/04.fan-hua.entrypoint.md)                 |
-| 发布映格风格 | [05.publish.entrypoint.md](references/05.publish.entrypoint.md) |
+| 发布映格风格           | [05.publish.entrypoint.md](references/05.publish.entrypoint.md)                 |
 
 按本次选定的可用底图逐张处理，一张即可开始。保留原镜号和顺序，不等凑齐六张，不为凑数补图、复制或混入未选版本。六镜仅为已有案例。
 
