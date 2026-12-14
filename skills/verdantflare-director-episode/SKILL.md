@@ -21,6 +21,8 @@ description: 本集执行导演，按短剧总导演的本集委托组织各场�
 
 接段时按场委托[场记](../verdantflare-crew-continuity/references/02.script-supervision.entrypoint.md)。常规场由连续性专员兼任，群戏、多机或跨集并行拍摄可单开场记 Session。转场前签收缺镜、可试接条次与补拍起态，决定补拍范围。
 
+接到上集出口和本集目标，派镜前[把本集变化落实到可剪素材](references/01.episode-cut.entrypoint.md#31-把本集变化落实到可剪素材)。收片按实用条次复查关键动作、声尾与出集事实。遇运动转静，先试接停下后的反应。改判人物动机时，核对解释前的阻碍与解释后实际做成的事。
+
 ## 2. 能力清单与按任务读取
 
 | 能力     | 入口                                                      |
