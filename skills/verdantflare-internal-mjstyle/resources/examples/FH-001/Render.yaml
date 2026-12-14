@@ -1,0 +1,28 @@
+shot_id: FH-001
+status: prompt_only
+A:
+  engine: ChatGPT
+  prompt: >-
+    写实电影剧照。{shot[subject]}{shot[beat]}{shot[frame]}
+    {camera[aspect]}，全画幅 {camera[full_frame_mm]}mm，f/{camera[f_number]}，距离约 {camera[distance_m]}m，
+    相对眼高 {camera[eye_offset_cm]}cm，俯仰 {camera[pitch_deg]}°，横滚 {camera[roll_deg]}°。
+    {camera[perspective]}{camera[focus]}{style[depth]}
+    主光约 {light[key_kelvin]}K，方位 {light[azimuth_deg]}°，仰角 {light[elevation_deg]}°。
+    {light[effect]}{style[light]}{style[palette]}{style[optics]}{style[intent]}{style[avoid]}无字幕、水印。
+mj:
+  engine: Midjourney
+  style_reference: null
+  settings: null
+  preserve: 保持原人物五官、妆造、眼神、肩膀朝向、手指握把和门缝宽度。保持取景、透视、焦平面和主光方向。
+  B:
+    source: A
+    region: 远景和玻璃反光，排除人像及手与门把
+    prompt: 只调整远处灯群和玻璃反射。{style[palette]}{style[optics]}保留门框线条与视线前方的暗区。
+  C:
+    source: A
+    region: 全画面
+    prompt: 细化羊毛纤维、黄铜高光与暗部色阶。{style[palette]}{style[optics]}{style[avoid]}
+review:
+  reject_if: [换脸, 改视线, 手穿过门把, 门全开, 透视变化, 暗眼消失]
+  compare: [缩图先读眼神, 灰度保留鼻影与暗眼, 原尺寸检查手指和皮肤, 对比灯群纵深与衣料质感]
+  selected: null

@@ -1,6 +1,6 @@
 ---
 name: verdantflare-internal-mjstyle
-description: 内部风格库。将参考图与原词沉淀为版本化 Style，复用繁花、金箔照影、青雾流光，按实际张数处理单张或多张底图与对应 MJ Edit，核验映格清单并通过 Hub MCP 发布风格。仅做本地归档时不触发生成或发布。
+description: 内部风格库。用 Style、Shot、Render 三份 YAML 设计 ChatGPT 电影剧照与 MJ 精修对照。将参考图与原词沉淀为版本化 Style，复用繁花、金箔照影、青雾流光，按实际张数处理单张或多张底图与对应 MJ Edit，核验映格清单并通过 Hub MCP 发布风格。仅做本地归档时不触发生成或发布。
 ---
 
 # MJ 风格化
@@ -18,6 +18,9 @@ description: 内部风格库。将参考图与原词沉淀为版本化 Style，�
 | 金箔照影与映格对照交付 | [03.compare.entrypoint.md](references/03.compare.entrypoint.md)                 |
 | 繁花                   | [04.fan-hua.entrypoint.md](references/04.fan-hua.entrypoint.md)                 |
 | 发布映格风格           | [05.publish.entrypoint.md](references/05.publish.entrypoint.md)                 |
+| 设计电影剧照与精修对照 | [06.shot.entrypoint.md](references/06.shot.entrypoint.md)                       |
+
+新镜头先读第 06 项，按风格入口细化光色。ChatGPT 原图须可独立成片，MJ 精修从原图开始，按实际改善选片。
 
 按本次选定的可用底图逐张处理，一张即可开始。保留原镜号和顺序，不等凑齐六张，不为凑数补图、复制或混入未选版本。六镜仅为已有案例。
 
