@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "style_id": "fan-hua",
+  "display_name": "繁花",
+  "recipe_version": "0.1.0",
+  "status": "仅分析",
+  "summary": "街灯比脸更亮，眼神比街灯更清楚。暖侧光刻出面部起伏，深色留白隔开金色与蓝紫散景，让热闹的街景衬出人物的沉静。",
+  "tags": ["夜景人像", "浅景深", "琥珀金", "蓝紫霓虹", "明暗对比", "伦勃朗式侧光"],
+  "visual_traits": [
+    "眼睛与面部最清楚，后景灯牌散成大小不一的色块，已有近景可轻虚。",
+    "大面积深黑与暖褐托住琥珀金，蓝紫和少量青色留在环境，肤色保留层次。",
+    "暖光从侧上方掠过眉骨、鼻梁和亮侧颧骨，暗侧眼窝下仍有一小片柔和受光，下颌阴影过渡到颈部。",
+    "局部灯芯可亮过皮肤，光晕止于灯缘。视线前方少放亮点，衣饰反光呼应街灯。"
+  ],
+  "applicability": "面向有点状光源的城市夜景近景或半身人像。单帧分析，白昼、远景和多人调度尚未验证。",
+  "preserve": ["人物身份、五官、肤色与妆造", "表情、视线、姿势和手物接触", "衣饰、道具、空间关系、机位和取景"],
+  "adjust": ["按距离控制虚化和光斑尺度", "随现有光源与脸朝向调整侧上方主光和暗侧补光", "分开控制背景冷暖、暗部面积与灯缘扩散"],
+  "avoid": ["整图柔焦或面部磨皮", "平均铺满霓虹、肤色橙染或暗眼死黑", "硬画三角亮斑、强加前景遮挡", "移植截图人物、首饰、字幕、品牌或播放器界面"],
+  "prompt_template": "Preserve {subject}, {costume}, {pose_and_contacts}, and {props_and_framing} from the base, including expression, gaze and camera angle. Keep the eyes and facial texture in focus. Soften existing foreground edges only. Let distant street lights dissolve into irregular pools of amber with sparse violet and cyan accents. Keep a broad dark area along the sightline. Shape the face with a warm elevated side key motivated by the scene, a soft nose shadow and a small pool of light beneath the far eye where geometry permits. Keep shadow detail and natural skin tone. Allow a few lamp cores to outshine the face, with restrained bloom confined to their edges. Echo the light in existing fabric and metal highlights.",
+  "execution": {"tool": null, "engine": null, "model": null, "raw": null, "hd": null, "sw": null, "sref": null},
+  "references": {
+    "job_url": null,
+    "index": null,
+    "image": {
+      "key": "managed/references/fan-hua/source--fabbeee884323047ffd76ccd1a782323620a299ce21f36dce1c5c36db8977a12.png",
+      "sha256": "fabbeee884323047ffd76ccd1a782323620a299ce21f36dce1c5c36db8977a12"
+    },
+    "original_prompt": null,
+    "original_prompt_missing_reason": "用户提供的视频播放器截图，进度约 00:16。PNG 未检出可核验的 MJ 原词、参数或 Job。"
+  },
+  "evidence": [],
+  "limitations": ["繁花为用户命名，未确认截图出自剧集。", "单帧无法确认独立前景、实际灯位、镜头、光圈或滤镜。", "模板按画面提炼，尚无生成、编辑或选片记录。"],
+  "research_ref": "references/04.fan-hua.entrypoint.md"
+}

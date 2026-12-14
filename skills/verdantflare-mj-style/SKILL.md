@@ -1,6 +1,6 @@
 ---
 name: verdantflare-mj-style
-description: 将参考图与原词沉淀为版本化 Style，复用金箔照影、青雾流光，按实际张数处理单张或多张底图与对应 MJ Edit，核验映格发布清单。仅做本地归档时不触发生成或发布。
+description: 将参考图与原词沉淀为版本化 Style，复用繁花、金箔照影、青雾流光，按实际张数处理单张或多张底图与对应 MJ Edit，核验映格发布清单。仅做本地归档时不触发生成或发布。
 ---
 
 # MJ 风格化
@@ -16,6 +16,7 @@ description: 将参考图与原词沉淀为版本化 Style，复用金箔照影�
 | 沉淀风格               | [01.distill.entrypoint.md](references/01.distill.entrypoint.md)                 |
 | 青雾流光               | [02.qingwu-liuguang.entrypoint.md](references/02.qingwu-liuguang.entrypoint.md) |
 | 金箔照影与映格对照交付 | [03.compare.entrypoint.md](references/03.compare.entrypoint.md)                 |
+| 繁花                   | [04.fan-hua.entrypoint.md](references/04.fan-hua.entrypoint.md)                 |
 
 按本次选定的可用底图逐张处理，一张即可开始。保留原镜号和顺序，不等凑齐六张，不为凑数补图、复制或混入未选版本。六镜仅为已有案例。
 
@@ -29,6 +30,7 @@ description: 将参考图与原词沉淀为版本化 Style，复用金箔照影�
 
 ```text
 python scripts/check_recipe.py resources/styles/qingwu-liuguang/style.json --assets ASSET_ROOT --version 0.1.0
+python scripts/check_recipe.py resources/styles/fan-hua/style.json --assets ASSET_ROOT --version 0.1.0
 python scripts/mj_source.py SOURCE.png
 python scripts/check_recipe.py resources/styles/jinbo-zhaoying/style.json --assets ASSET_ROOT --preflight
 python scripts/check_recipe.py resources/styles/jinbo-zhaoying/style.json --assets ASSET_ROOT --manifest MANIFEST.json
