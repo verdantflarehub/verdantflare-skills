@@ -33,4 +33,4 @@ description: 为对手戏、双人走位、多人群戏、动作接触、演唱�
 
 项目已有候选可交播放器按原速和逐帧查看。拍摄前可用授权排演、分镜或动作参考作预演，分别记录预演与实际 Take 的来源。
 
-通过宿主的 verdantflare-project 能力登记项目数据，按[专员接单与回交](../_shared/crew-task.md)领取委托、报告进展和恢复待审任务。
+通过宿主的 verdantflare-atomic-project 能力登记项目数据，按[专员接单与回交](../_shared/crew-task.md)领取委托、报告进展和恢复待审任务。

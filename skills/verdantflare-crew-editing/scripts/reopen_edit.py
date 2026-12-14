@@ -15,7 +15,7 @@ from check_package import digest, source_clock
 from project_review import file_id, locate_document, recorded_events
 from sync_review import open_project, read_file
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "verdantflare-video/scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "verdantflare-atomic-video/scripts"))
 from video_client import call_mcp_tool, load_mcp_config
 
 

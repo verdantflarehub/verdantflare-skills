@@ -10,7 +10,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-SCRIPTS = Path(__file__).resolve().parents[1] / "skills" / "verdantflare-video" / "scripts"
+SCRIPTS = Path(__file__).resolve().parents[1] / "skills" / "verdantflare-atomic-video" / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
 os.environ["VERDANTFLARE_VIDEO_TEST_MODE"] = "1"
@@ -136,7 +136,7 @@ class UnknownPostHandler(BaseHTTPRequestHandler):
 class VideoSkillTests(unittest.TestCase):
     def test_install_uses_default_bootstrap_url(self):
         candidate = mock.Mock()
-        candidate.config_file = Path("/tmp/verdantflare-video.env")
+        candidate.config_file = Path("/tmp/verdantflare-atomic-video.env")
         with mock.patch("config._download_bootstrap", return_value="credentials") as download, mock.patch(
             "config.parse_env_text", return_value={"parsed": "config"}
         ), mock.patch("config.build_config", return_value=candidate), mock.patch(

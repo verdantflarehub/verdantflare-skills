@@ -16,27 +16,25 @@ SKILLS = (
     "verdantflare-agent-claude",
     "verdantflare-agent-codex",
     "verdantflare-agent-grok",
-    "verdantflare-meta-googledrive",
+    "verdantflare-internal-googledrive",
     "verdantflare-write-markdown",
     "verdantflare-meta-skill",
     "verdantflare-meta-agent",
-    "verdantflare-meta-update",
+    "verdantflare-internal-update",
     "verdantflare-write-plan",
 )
 LEGACY_PREFIX_PATTERN = re.compile(r"(?:mk-agent-|mk-meta-|mk_agent_|MK_AGENT_|MK_PRETTIER|test_mk_markdown)")
 
 
 class AgentAndMetaSkillPackageTests(unittest.TestCase):
-    def test_update_specialist_is_one_self_contained_release_package(self):
+    def test_update_specialist_is_internal_only(self):
         recipe = json.loads((ROOT / "src/hub-skill-release/recipes/public.json").read_text())
         packages = {item["id"]: item for item in recipe["skills"]}
-        sid = "verdantflare-meta-update"
-        package = packages[sid]
-        self.assertEqual(package["requires"], [])
+        sid = "verdantflare-internal-update"
+        self.assertNotIn("verdantflare-meta-update", packages)
+        self.assertFalse(any(k.startswith("verdantflare-internal-") for k in packages))
         folder = ROOT / "skills" / sid
-        self.assertEqual(set(package["files"]), {
-            p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file()
-        })
+        self.assertTrue((folder / "SKILL.md").is_file())
         for domain, reference, operation in (
             ("skill", "01.skill.entrypoint.md", "skill.publish"),
             ("app", "02.app.entrypoint.md", "app.entitlement"),

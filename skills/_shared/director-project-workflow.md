@@ -19,7 +19,7 @@
 - **本片总导演（唯一主责建库与维护人）**　负责开工前建库、维护 `PROJECT.md` / `workflow/` / `director/intent.md`；在出品人审批过门禁后，将冻结成果归入公共 `deliverables/` 与 `assets/`，并将被替代旧版原样迁入 `archive/`
 - **执行导演与剧组专员（仅写过程区）**　仅在受托的 `tasks/<T-xxx>/r01/` 写入过程输出、工艺咨询与质检；对 `deliverables/`、`assets/`、`workflow/` 与 `decisions/` **只读消费，严禁私改公共成果**
 - **出品人 / 人类创作者（唯一终审拍板人）**　审阅输入上下文（`brief.md`）、专员输出（`output.md`）与冻结成果；真实拍板按时间追加写入 `decisions/`
-- **Studio 平台底座（`verdantflare-project`）**　在系统层提供修订比较、权限校验与 `.vf/project.json` 清单投影，防止越权提交
+- **Studio 平台底座（`verdantflare-atomic-project`）**　在系统层提供修订比较、权限校验与 `.vf/project.json` 清单投影，防止越权提交
 
 ### 1.1 首轮镜头设计
 

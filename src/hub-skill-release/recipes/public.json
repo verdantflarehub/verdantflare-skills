@@ -1,9 +1,9 @@
 {
   "skills": [
     {
-      "id": "verdantflare-project",
+      "id": "verdantflare-atomic-project",
       "requires": [
-        "verdantflare-artifact"
+        "verdantflare-atomic-artifact"
       ],
       "files": [
         "SKILL.md",
@@ -22,7 +22,7 @@
       ]
     },
     {
-      "id": "verdantflare-artifact",
+      "id": "verdantflare-atomic-artifact",
       "requires": [],
       "files": [
         "SKILL.md",
@@ -37,9 +37,9 @@
       ]
     },
     {
-      "id": "verdantflare-blender",
+      "id": "verdantflare-atomic-blender",
       "requires": [
-        "verdantflare-project"
+        "verdantflare-atomic-project"
       ],
       "files": [
         "SKILL.md",
@@ -55,15 +55,15 @@
       ]
     },
     {
-      "id": "x-verdantflare-short-drama",
+      "id": "verdantflare-director-shortdrama",
       "requires": [
-        "verdantflare-blender",
+        "verdantflare-atomic-blender",
         "verdantflare-crew-character",
-        "verdantflare-image",
-        "verdantflare-video",
-        "verdantflare-music",
-        "verdantflare-speech",
-        "verdantflare-reference-learning"
+        "verdantflare-atomic-image",
+        "verdantflare-atomic-video",
+        "verdantflare-atomic-music",
+        "verdantflare-atomic-speech",
+        "verdantflare-atomic-referencelearning"
       ],
       "files": [
         "SKILL.md",
@@ -122,11 +122,14 @@
         "scripts/validate_plan.py",
         "scripts/validate_preparation.py",
         "scripts/validate_reference_reuse.py",
-        "scripts/validate_visual_review.py"
+        "scripts/validate_visual_review.py",
+        "references/production/project-review.md",
+        "references/directing/shot-language.md",
+        "references/directing/shot-language-sources.md"
       ]
     },
     {
-      "id": "x-verdantflare-screenwriting",
+      "id": "verdantflare-crew-screenwriting",
       "requires": [],
       "files": [
         "SKILL.md",
@@ -145,7 +148,7 @@
       ]
     },
     {
-      "id": "x-verdantflare-directing",
+      "id": "verdantflare-crew-directing",
       "requires": [],
       "files": [
         "SKILL.md",
@@ -166,7 +169,7 @@
       ]
     },
     {
-      "id": "x-verdantflare-video-edit",
+      "id": "verdantflare-crew-videoedit",
       "requires": [],
       "files": [
         "SKILL.md",
@@ -187,9 +190,9 @@
       ]
     },
     {
-      "id": "verdantflare-reference-learning",
+      "id": "verdantflare-atomic-referencelearning",
       "requires": [
-        "verdantflare-project"
+        "verdantflare-atomic-project"
       ],
       "files": [
         "SKILL.md",
@@ -211,8 +214,8 @@
     {
       "id": "verdantflare-crew-character",
       "requires": [
-        "verdantflare-image",
-        "verdantflare-video"
+        "verdantflare-atomic-image",
+        "verdantflare-atomic-video"
       ],
       "files": [
         "SKILL.md",
@@ -230,13 +233,21 @@
         "references/common-project-world.md",
         "references/common-workspace.md",
         "scripts/audit_images.py",
-        "scripts/split_27grid.py"
+        "scripts/split_27grid.py",
+        "references/06.expression-lib.entrypoint.md",
+        "references/07.identity-anchor.entrypoint.md",
+        "references/08.asset-intake.entrypoint.md",
+        "references/09.project-audit.entrypoint.md",
+        "references/10.casting.entrypoint.md",
+        "references/11.three-views.entrypoint.md",
+        "references/12.face-closeup.entrypoint.md",
+        "scripts/audit_character_project.py"
       ]
     },
     {
-      "id": "verdantflare-image",
+      "id": "verdantflare-atomic-image",
       "requires": [
-        "verdantflare-project"
+        "verdantflare-atomic-project"
       ],
       "files": [
         "SKILL.md",
@@ -258,13 +269,15 @@
         "references/moss-image.md",
         "references/surface-quality.md",
         "scripts/image_client.py",
-        "scripts/load_env.py"
+        "scripts/load_env.py",
+        "scripts/check_protected_pixels.py",
+        "references/04.single-turn-multi-image.entrypoint.md"
       ]
     },
     {
-      "id": "verdantflare-video",
+      "id": "verdantflare-atomic-video",
       "requires": [
-        "verdantflare-project"
+        "verdantflare-atomic-project"
       ],
       "files": [
         "SKILL.md",
@@ -298,9 +311,9 @@
       ]
     },
     {
-      "id": "verdantflare-music",
+      "id": "verdantflare-atomic-music",
       "requires": [
-        "verdantflare-project"
+        "verdantflare-atomic-project"
       ],
       "files": [
         "SKILL.md",
@@ -363,9 +376,9 @@
       ]
     },
     {
-      "id": "verdantflare-speech",
+      "id": "verdantflare-atomic-speech",
       "requires": [
-        "verdantflare-project"
+        "verdantflare-atomic-project"
       ],
       "files": [
         "SKILL.md",
@@ -388,9 +401,9 @@
       "id": "verdantflare-director-mv",
       "requires": [
         "verdantflare-crew-character",
-        "verdantflare-image",
-        "verdantflare-video",
-        "verdantflare-music"
+        "verdantflare-atomic-image",
+        "verdantflare-atomic-video",
+        "verdantflare-atomic-music"
       ],
       "files": [
         "SKILL.md",
@@ -433,25 +446,13 @@
         "resources/templates/database/shoot-process.md",
         "resources/templates/database/shoot-result.md",
         "resources/templates/database/storyboard-process.md",
-        "resources/templates/database/storyboard-result.md"
-      ]
-    },
-    {
-      "id": "verdantflare-meta-update",
-      "requires": [],
-      "files": [
-        "SKILL.md",
-        "agents/openai.yaml",
-        "references/00.common.workflow.md",
-        "references/01.skill.entrypoint.md",
-        "references/02.app.entrypoint.md",
-        "references/03.model.entrypoint.md",
-        "references/04.system.entrypoint.md",
-        "references/05.mcp.entrypoint.md",
-        "references/06.channel.entrypoint.md",
-        "references/07.modelapp.entrypoint.md",
-        "scripts/app_update.py",
-        "scripts/test_app_update.py"
+        "resources/templates/database/storyboard-result.md",
+        "references/07.imagery.entrypoint.md",
+        "references/workflow-spec.md",
+        "scripts/check_master_cut.py",
+        "references/methodology.md",
+        "references/wow-library-thought.md",
+        "assets/two-phrase-boards.png"
       ]
     },
     {

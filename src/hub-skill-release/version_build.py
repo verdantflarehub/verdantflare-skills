@@ -197,6 +197,7 @@ def build(root, recipe_name, skill_id, version, locks, *, allow_dirty=False, dep
                    and len(item['files']) == len(set(item['files'])) and 'SKILL.md' in item['files'], 'invalid target recipe')
     common.require(isinstance(item['requires'], list), 'invalid target dependencies')
     locked = dependency_locks(locks, item['requires'], skill_id)
+    source('src/hub-skill-release/source_names.json')
     source(common.LINTER)
     common.lint_skills(root, [skill_id])
     public = recipe_name == 'src/hub-skill-release/recipes/public.json'
@@ -204,11 +205,11 @@ def build(root, recipe_name, skill_id, version, locks, *, allow_dirty=False, dep
     for name in item['files']:
         common.safe_path(name)
         common.require(not any(p.startswith('.') for p in name.split('/')), 'hidden source file rejected')
-        key = public_projection.source_path(skill_id, name) if public else 'skills/' + skill_id + '/' + name
-        raw = source(key)
+        key = public_projection.source_path(skill_id, name) if public else 'skills/' + public_projection.source_id(skill_id) + '/' + name
+        raw = public_projection.release_names(name, source(key)) if skill_id in public_projection.SOURCE_NAMES else source(key)
         if public and name.endswith('.md'):
             raw = public_projection.document(skill_id, name, raw, source_commit=state['commit'])
-        elif public and (skill_id, name) == ('verdantflare-video', 'scripts/video_client.py'):
+        elif public and public_projection.source_id(skill_id) == 'verdantflare-atomic-video' and name == 'scripts/video_client.py':
             source(public_projection.VIDEO_PROJECTOR)
             raw = public_projection.video_client(root, raw)
         payload[skill_id + '/' + name] = raw

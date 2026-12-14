@@ -74,7 +74,7 @@ class VersionBuildTests(unittest.TestCase):
         ref = {'skill_id': 'verdantflare-artifact', 'legacy_release_id': 'old-batch.1', 'sha256': child['artifact']['sha256']}
         before = self.build('vf-test', locks=[ref], dependency_directory=dependencies)
         # Changing the dependency worktree cannot change this target or its locked dependency.
-        (self.root / 'skills/verdantflare-artifact/references/use.md').write_text('unpublished change')
+        (self.root / 'skills/verdantflare-atomic-artifact/references/use.md').write_text('unpublished change')
         self.assertEqual(before, self.build('vf-test', locks=[ref], dependency_directory=dependencies))
         with zipfile.ZipFile(io.BytesIO(before)) as z:
             self.assertNotIn('candidate/packages/verdantflare-artifact.zip', z.namelist())

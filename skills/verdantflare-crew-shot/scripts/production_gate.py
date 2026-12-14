@@ -412,7 +412,7 @@ def check_compiled_prompt(request, unit, basis_root, shot, imports, preflight):
             'prompt_intent_shot_or_revision_changed')
     index = {'version': 3, 'book_sha256': unit['book_sha256'], 'shots': {unit['shot_id']: shot}}
     mapping = prompt_mapping(preflight, request) if h3 else None
-    path = Path(__file__).resolve().parents[2] / 'verdantflare-video/scripts/shot_prompt.py'
+    path = Path(__file__).resolve().parents[2] / 'verdantflare-atomic-video/scripts/shot_prompt.py'
     require(path.is_file(), 'video_prompt_compiler_not_installed')
     spec = importlib.util.spec_from_file_location('_shot_prompt', path)
     compiler = importlib.util.module_from_spec(spec)

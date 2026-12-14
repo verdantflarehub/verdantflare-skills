@@ -10,7 +10,7 @@ import tempfile
 import unittest
 import wave
 
-SCRIPTS = Path(__file__).resolve().parents[1] / "skills/verdantflare-speech/scripts"
+SCRIPTS = Path(__file__).resolve().parents[1] / "skills/verdantflare-atomic-speech/scripts"
 sys.path.insert(0, str(SCRIPTS))
 from prepare_voice_profile import inspect_reference, prepare, read_json
 from morph_voice_reference import verify_pair

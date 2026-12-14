@@ -16,7 +16,7 @@ class InstalledPluginTest(unittest.TestCase):
     def test_cached_plugin_resolves_standalone_skill(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            client = root / "client/skills/verdantflare-video/scripts/video_client.py"
+            client = root / "client/skills/verdantflare-atomic-video/scripts/video_client.py"
             client.parent.mkdir(parents=True)
             client.write_text('STUDIO_VIDEO_CLIENT_CONTRACT = "channel-capabilities-v1"', encoding="utf-8")
             client.parent.parent.joinpath("SKILL.md").write_text("installed skill", encoding="utf-8")
@@ -36,7 +36,7 @@ class InstalledPluginTest(unittest.TestCase):
 
     def test_public_api_edition_is_rejected_without_execution(self):
         with tempfile.TemporaryDirectory() as directory:
-            client = Path(directory) / "skills/verdantflare-video/scripts/video_client.py"
+            client = Path(directory) / "skills/verdantflare-atomic-video/scripts/video_client.py"
             client.parent.mkdir(parents=True)
             client.write_text("raise RuntimeError('must not execute')", encoding="utf-8")
             client.parent.parent.joinpath("SKILL.md").write_text("public API skill", encoding="utf-8")

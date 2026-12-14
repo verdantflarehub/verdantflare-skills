@@ -122,7 +122,7 @@ def lint_skills(root, skill_ids):
     for sid in sorted(skill_ids):
         result = subprocess.run(
             [sys.executable, '-I', '-B', '-X', 'utf8', str(root / LINTER), 'lint',
-             str(root / 'skills' / sid), '--style', 'numbered'],
+             str(root / 'skills' / public_projection.source_id(sid)), '--style', 'numbered'],
             capture_output=True, text=True, timeout=LINT_TIMEOUT)
         if result.returncode:
             failures.append(sid + ':\n' + (result.stdout + result.stderr).strip())
@@ -197,6 +197,7 @@ def build(root, recipe_name, release_id, *, allow_dirty=False, retained_archive=
     recipe = json.loads(source(recipe_name))
     skills = validate_recipe(recipe)
     # Trusted source is not the same as conforming content: lint before anything is packaged.
+    source('src/hub-skill-release/source_names.json')
     source(LINTER)
     removed = set(remove_skill_ids)
     require(len(removed) == len(remove_skill_ids), 'duplicate removed skill id')
@@ -237,11 +238,11 @@ def build(root, recipe_name, release_id, *, allow_dirty=False, retained_archive=
                               if name in ('SKILL.md', 'agents/openai.yaml')]
             require(sid + '/SKILL.md' in payload, 'retained entrypoint missing')
         for name in selected_files:
-            key = public_projection.source_path(sid, name) if public else 'skills/' + sid + '/' + name
-            raw = source(key)
+            key = public_projection.source_path(sid, name) if public else 'skills/' + public_projection.source_id(sid) + '/' + name
+            raw = public_projection.release_names(name, source(key)) if sid in public_projection.SOURCE_NAMES else source(key)
             if public and name.endswith('.md'):
                 raw = public_projection.document(sid, name, raw, source_commit=state['commit'])
-            elif public and (sid, name) == ('verdantflare-video', 'scripts/video_client.py'):
+            elif public and public_projection.source_id(sid) == 'verdantflare-atomic-video' and name == 'scripts/video_client.py':
                 raw = public_projection.video_client(root, raw)
             if sid in replacements and name == 'SKILL.md':
                 # Transfer only the declared route correction into the published

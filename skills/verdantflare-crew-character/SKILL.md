@@ -1,6 +1,6 @@
 ---
 name: verdantflare-crew-character
-description: 剧组角色设计专员（Crew），负责依据角色小传选角、试戏及角色全链路视觉设计、身份基因治理与 Studio 角色项目维护：人物三视图、高清人物特写（高清人脸特写）、人物五视图、人物半身照、16:9 人物视觉档案卡、视频抽帧锁脸多角度参考库、补图精修与表情资产库，以及身份基因锁与母版升级、角色资产四层分流入库门禁和存量角色项目体检清洗。遵循三层信息隔离契约，零底层模型权重渗透，统一委托 verdantflare-image / verdantflare-video / verdantflare-photocraft / verdantflare-project 执行生产、精修与归档。
+description: 剧组角色设计专员（Crew），负责依据角色小传选角、试戏及角色全链路视觉设计、身份基因治理与 Studio 角色项目维护：人物三视图、高清人物特写（高清人脸特写）、人物五视图、人物半身照、16:9 人物视觉档案卡、视频抽帧锁脸多角度参考库、补图精修与表情资产库，以及身份基因锁与母版升级、角色资产四层分流入库门禁和存量角色项目体检清洗。遵循三层信息隔离契约，零底层模型权重渗透，统一委托 verdantflare-atomic-image / verdantflare-atomic-video / verdantflare-atomic-photocraft / verdantflare-atomic-project 执行生产、精修与归档。
 ---
 
 # 角色设计专员（verdantflare-crew-character）
@@ -19,7 +19,7 @@ description: 剧组角色设计专员（Crew），负责依据角色小传选角
 
 本技能是剧组专职**角色视觉设计与定妆资产交付**的业务专员（`crew`），覆盖从定妆母版到多角度锁脸参考库的完整工种闭环：人物三视图、高清人物特写（高清人脸特写）、人物五视图、人物半身照、16:9 人物视觉档案卡、视频取姿态抽帧与正脸纠正的多角度参考库（含“半身照＋无头三视图”服装设定页），以及回头/高低机位补图、局部表情或肤质修复与 Studio 项目归档。不用于精确三维重建、一般单图美化或 MV/短剧总导演统筹。
 
-遵循三层信息隔离契约：人类只提角色意图、风格与首轮定妆母版审定意见；本专员负责版式约束、参考职责分离、逻辑模型选型（默认委托 `verdantflare-image` 的 GPT Image 路线，视频取姿态按需委托 Studio 版 `verdantflare-video`）、失败兜底与逐格验收；底模权重、LoRA 配比、节点编号与渠道网关严格封死在底层原子技能内。角色首轮定妆母版必须先经人类审定通过后方可批量衍生。
+遵循三层信息隔离契约：人类只提角色意图、风格与首轮定妆母版审定意见；本专员负责版式约束、参考职责分离、逻辑模型选型（默认委托 `verdantflare-atomic-image` 的 GPT Image 路线，视频取姿态按需委托 Studio 版 `verdantflare-atomic-video`）、失败兜底与逐格验收；底模权重、LoRA 配比、节点编号与渠道网关严格封死在底层原子技能内。角色首轮定妆母版必须先经人类审定通过后方可批量衍生。
 
 保留角色中性光的身份基准，另用已选画风检验同一人的侧脸、肤纹和识别点。点名身份槽，发现参考演员的脸混入时回查风格图。 [跨镜画面风格方法](../verdantflare-crew-style/references/production-look.md)
 
@@ -48,7 +48,7 @@ description: 剧组角色设计专员（Crew），负责依据角色小传选角
 
 ## 3. 工具与命令
 
-出图、像素精修、视频取姿态与项目归档分别委托图像技能（`verdantflare-image`）、像素精修技能（`verdantflare-photocraft`）、视频技能（`verdantflare-video`）、资产技能（`verdantflare-artifact`）与项目技能（`verdantflare-project`）。包内[图片取证脚本](scripts/audit_images.py)（Python 3.10+ 与 Pillow）用于对清单实测解码尺寸、SHA-256、编号重复与缺图；[角色项目体检脚本](scripts/audit_character_project.py)用于对 Studio 角色项目快照执行字段污染、跨层串台、撞号、空卡与临时文件残留审计；[27 机位切图放大脚本](scripts/split_27grid.py)用于将 3×9 总表无重绘切出 27 张单图并做 4× 放大：
+出图、像素精修、视频取姿态与项目归档分别委托图像技能（`verdantflare-atomic-image`）、像素精修技能（`verdantflare-atomic-photocraft`）、视频技能（`verdantflare-atomic-video`）、资产技能（`verdantflare-atomic-artifact`）与项目技能（`verdantflare-atomic-project`）。包内[图片取证脚本](scripts/audit_images.py)（Python 3.10+ 与 Pillow）用于对清单实测解码尺寸、SHA-256、编号重复与缺图；[角色项目体检脚本](scripts/audit_character_project.py)用于对 Studio 角色项目快照执行字段污染、跨层串台、撞号、空卡与临时文件残留审计；[27 机位切图放大脚本](scripts/split_27grid.py)用于将 3×9 总表无重绘切出 27 张单图并做 4× 放大：
 
 ```text
 python -X utf8 scripts/split_27grid.py /path/to/sheet.png --out /path/to/out --prefix SN-A

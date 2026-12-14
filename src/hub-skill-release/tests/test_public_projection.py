@@ -9,6 +9,18 @@ import public_projection as p
 
 
 class PublicProjectionTests(unittest.TestCase):
+    def test_source_names_preserve_installed_ids(self):
+        root = Path(__file__).resolve().parents[3]
+        self.assertEqual(len(p.SOURCE_NAMES), len(set(p.SOURCE_NAMES.values())))
+        for sid, slug in p.SOURCE_NAMES.items():
+            with self.subTest(sid=sid):
+                entry = root / p.source_path(sid, 'SKILL.md')
+                self.assertEqual(entry.parent.name, slug)
+                self.assertRegex(slug, r'^verdantflare-(atomic|internal|crew|director)-[a-z0-9]+$')
+                raw = entry.read_bytes()
+                self.assertIn('name: ' + slug, raw.decode().splitlines())
+                self.assertIn('name: ' + sid, p.release_names('SKILL.md', raw).decode().splitlines())
+
     def test_every_crew_agreement_ships_the_same_casebook(self):
         root = Path(__file__).resolve().parents[1]
         recipes = json.loads((root / "recipes/public.json").read_text(encoding="utf-8"))

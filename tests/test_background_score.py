@@ -5,7 +5,7 @@ import sys
 import tempfile
 import unittest
 
-SCRIPTS = Path(__file__).resolve().parents[1] / "skills/verdantflare-music/scripts"
+SCRIPTS = Path(__file__).resolve().parents[1] / "skills/verdantflare-atomic-music/scripts"
 sys.path.insert(0, str(SCRIPTS))
 from validate_score_plan import validate
 

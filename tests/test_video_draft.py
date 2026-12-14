@@ -4,8 +4,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills/verdantflare-video/scripts"))
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills/verdantflare-video/tests"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills/verdantflare-atomic-video/scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills/verdantflare-atomic-video/tests"))
 from mcp_fixture import schemas
 import video_client as client
 

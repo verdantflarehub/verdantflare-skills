@@ -6,12 +6,12 @@
 
 | 全局技能                                                                | 跨项目用途           |
 | ----------------------------------------------------------------------- | -------------------- |
-| [verdantflare-meta-download](verdantflare-meta-download/SKILL.md)       | 通用下载与资料研究   |
-| [verdantflare-reverse-prompt](verdantflare-reverse-prompt/SKILL.md)     | 单图场景反推提示词   |
+| [verdantflare-internal-download](verdantflare-internal-download/SKILL.md)       | 通用下载与资料研究   |
+| [verdantflare-atomic-reverseprompt](verdantflare-atomic-reverseprompt/SKILL.md)     | 单图场景反推提示词   |
 | [verdantflare-write-markdown](verdantflare-write-markdown/SKILL.md)     | 文档编写、格式与检查 |
 | [verdantflare-write-plan](verdantflare-write-plan/SKILL.md)             | 研发计划与验收       |
 | [verdantflare-meta-skill](verdantflare-meta-skill/SKILL.md)             | 技能设计与安装       |
-| [verdantflare-meta-googledrive](verdantflare-meta-googledrive/SKILL.md) | 跨机素材管理         |
+| [verdantflare-internal-googledrive](verdantflare-internal-googledrive/SKILL.md) | 跨机素材管理         |
 | [verdantflare-meta-agent](verdantflare-meta-agent/SKILL.md)             | 多助手协作           |
 
 ## 2. 按职责选装

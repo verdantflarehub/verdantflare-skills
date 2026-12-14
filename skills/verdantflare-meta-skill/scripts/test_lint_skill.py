@@ -175,7 +175,7 @@ class SkillToolTests(unittest.TestCase):
         self.assertIn('LoRA weight ratio', joined)
         self.assertIn('low-level sampler parameter', joined)
         # Explicit atomic profile skips crew leak warnings
-        self.assertEqual(([], []), tool.lint(crew, style='numbered', profile='atomic'))
+        self.assertFalse(tool.lint(crew, style='numbered', profile='atomic')[1])
 
         # Craft and director profiles auto-detect and catch leaks too
         for slug, expected in (('mk-craft-camera', 'craft profile leak'), ('mk-director-drama', 'director profile leak')):
@@ -213,6 +213,7 @@ class SkillToolTests(unittest.TestCase):
         for slug, profile in (('mk-crew-faceswap', 'crew'), ('verdantflare-craft-camera', 'craft'),
                               ('mk-director-drama', 'director'), ('verdantflare-meta-skill', 'meta'),
                               ('verdantflare-meta-agent', 'meta'), ('verdantflare-write-markdown', 'write'),
+                              ('verdantflare-atomic-video', 'atomic'), ('verdantflare-internal-update', 'internal'),
                               ('verdantflare-agent-codex', 'agent')):
             with self.subTest(slug=slug):
                 root = self.tiered_skill(slug)
@@ -223,12 +224,11 @@ class SkillToolTests(unittest.TestCase):
             with self.subTest(slug=slug):
                 errors = tool.lint(self.tiered_skill(slug), style='numbered')[0]
                 self.assertTrue(any('must have exactly three segments' in e for e in errors), errors)
-        # Atomic skills may use two or three segments
+        # Reject untyped legacy VF names
         for slug in ('verdantflare-video', 'verdantflare-character-face'):
             with self.subTest(slug=slug):
                 root = self.tiered_skill(slug)
-                self.assertEqual('atomic', tool.resolve_profile(root))
-                self.assertEqual(([], []), tool.lint(root, style='numbered'))
+                self.assertTrue(tool.lint(root, style='numbered')[0])
 
     def test_tooling_profiles_skip_leak_warnings(self):
         for slug in ('verdantflare-meta-demo', 'verdantflare-write-demo', 'verdantflare-agent-demo'):

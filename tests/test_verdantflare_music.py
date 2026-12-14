@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 
 
-SCRIPTS = Path(__file__).resolve().parents[1] / "skills" / "verdantflare-music" / "scripts"
+SCRIPTS = Path(__file__).resolve().parents[1] / "skills" / "verdantflare-atomic-music" / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
 from validate_duet import chord_pcs, validate_duet_template, validate_schedule, validate_score

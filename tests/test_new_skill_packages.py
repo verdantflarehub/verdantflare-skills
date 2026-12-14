@@ -4,7 +4,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SKILLS = ("x-verdantflare-short-drama", "verdantflare-comfyui")
+SKILLS = ("verdantflare-director-shortdrama", "verdantflare-atomic-comfyui")
 
 
 class NewSkillPackageTests(unittest.TestCase):
@@ -36,8 +36,8 @@ class NewSkillPackageTests(unittest.TestCase):
         # A nested SKILL.md would recreate duplicate discovery after consolidation.
         root = ROOT / "skills"
         entries = [p.relative_to(root).as_posix() for p in root.rglob("SKILL.md")
-                   if "short-drama" in p.relative_to(root).as_posix()]
-        self.assertEqual(entries, ["x-verdantflare-short-drama/SKILL.md"])
+                   if "shortdrama" in p.relative_to(root).as_posix()]
+        self.assertEqual(entries, ["verdantflare-director-shortdrama/SKILL.md"])
 
 
 if __name__ == "__main__":

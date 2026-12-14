@@ -1,15 +1,17 @@
 ---
 name: verdantflare-meta-skill
-description: 设计、新建、整改、评审和安装可复用技能，规定以扁平前缀原子能力入口（NN.能力名.entrypoint.md）为主轴的统一结构、按需共享公共层（00.common.*.md），并按电影工业四层分型（原子技能 atomic、工艺技能 craft、专员技能 crew、导演技能 director）及四层之外的工具技能（元治理 meta、文档编写 write、助手调度 agent）实施分层约束、三段式命名与静态检查。用于“评审技能”“新建技能”“改造/通用化技能”“整改技能结构”“安装技能”“把经验沉淀到技能”等请求；普通业务任务不因此转为技能改造。
+description: 设计、新建、整改、评审和安装可复用技能，规定以扁平前缀原子能力入口（NN.能力名.entrypoint.md）为主轴的统一结构、按需共享公共层（00.common.*.md），并按电影工业四层分型（原子技能 atomic、工艺技能 craft、专员技能 crew、导演技能 director）及四层之外的工具技能（内部操作 internal、元治理 meta、文档编写 write、助手调度 agent）实施分层约束、三段式命名与静态检查。用于“评审技能”“新建技能”“改造/通用化技能”“整改技能结构”“安装技能”“把经验沉淀到技能”等请求；普通业务任务不因此转为技能改造。
 ---
 
 # 通用技能设计与质量评审（verdantflare-meta-skill）
 
 ## 1. 范围与边界
 
-本技能规定所有技能的统一扁平前缀结构（`SKILL.md` 路由 + `references/NN.<capability>.entrypoint.md` 五段式闭环 + 按需 `00.common.*.md` 公共层），并按四层技能分型及三类工具技能分型负责安装、设计、新建、整改、经验沉淀与质量评审。评审请求只输出发现与建议，修订请求才改目标技能；复用已有授权，全局安装与发布按用户实际授权执行。
+本技能规定所有技能的统一扁平前缀结构（`SKILL.md` 路由 + `references/NN.<capability>.entrypoint.md` 五段式闭环 + 按需 `00.common.*.md` 公共层），并按四层技能分型及四类工具技能分型负责安装、设计、新建、整改、经验沉淀与质量评审。评审请求只输出发现与建议，修订请求才改目标技能；复用已有授权，全局安装与发布按用户实际授权执行。
 
 `skill-creator`、`beagle-skills-creator` 等可作为可选协作对象，只以名称提及、不建立链接；Markdown 排版交由 `verdantflare-write-markdown`。用户明确要求与目标仓库规则优先于本技能默认建议。
+
+技能目录和入口名称一致，统一为 `verdantflare-类型-能力`。原子能力归 `atomic`，内部下载、同步、更新和提示词入库归 `internal`。两类并列。
 
 ## 2. 能力清单与按任务读取
 
@@ -34,7 +36,7 @@ description: 设计、新建、整改、评审和安装可复用技能，规定�
 
 ```text
 python -X utf8 scripts/lint_skill.py init /path/to/new-skill --capabilities 01.t2v,02.i2v --common rules
-python -X utf8 scripts/lint_skill.py lint /path/to/target-skill --style numbered [--profile craft|crew|director|meta|write|agent]
+python -X utf8 scripts/lint_skill.py lint /path/to/target-skill --style numbered [--profile atomic|internal|craft|crew|director|meta|write|agent]
 python -X utf8 -m unittest discover -s scripts -p test_lint_skill.py
 ```
 
