@@ -96,7 +96,15 @@ class VersionBuildTests(unittest.TestCase):
         target.parent.mkdir()
         target.write_text('# Target\n')
         locked = {'skill_id': 'verdantflare-artifact', 'package_version': '1.0.0', 'sha256': child['artifact']['sha256']}
-        self.build('vf-test', locks=[locked], dependency_directory=dependencies)
+        raw = self.build('vf-test', locks=[locked], dependency_directory=dependencies)
+        with zipfile.ZipFile(io.BytesIO(raw)) as outer:
+            package = outer.read('candidate/packages/vf-test.zip')
+            self.assertIn(v.common.sha(package).encode(), outer.read('guides/Install.md'))
+            with zipfile.ZipFile(io.BytesIO(package)) as inner:
+                plan = json.loads(inner.read('vf-test/offline-plan.json'))
+                self.assertEqual(plan['dependencies'], [locked])
+                self.assertEqual(plan['files'], {'vf-test/SKILL.md': v.common.record(target.read_bytes())})
+                self.assertIn(locked['sha256'].encode(), inner.read('vf-test/Install.md'))
         with self.assertRaises(ValueError):
             self.build('vf-test', locks=[{**locked, 'package_version': '2.0.0'}], dependency_directory=dependencies)
 

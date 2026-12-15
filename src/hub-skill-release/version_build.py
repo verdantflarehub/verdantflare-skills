@@ -85,7 +85,7 @@ def read_zip(raw):
         return result
 
 
-def fixed_dependency_payloads(locks, directory, fetch=False):
+def fixed_dependency_payloads(locks, directory, fetch=False, *, install_order=None):
     """Resolve only trusted fixed releases. Never read dependency working trees."""
     payloads, by_id, active, archives = {}, {}, set(), {}
     size = 0
@@ -169,6 +169,8 @@ def fixed_dependency_payloads(locks, directory, fetch=False):
         for dep in nested:
             visit(dep)
         active.remove(sid)
+        if install_order is not None:
+            install_order.append(ref)
 
     for item in locks:
         visit(item)
@@ -214,21 +216,32 @@ def build(root, recipe_name, skill_id, version, locks, *, allow_dirty=False, dep
             raw = public_projection.video_client(root, raw)
         payload[skill_id + '/' + name] = raw
     common.require(payload[skill_id + '/SKILL.md'].strip(), 'empty SKILL.md')
-    dependencies = fixed_dependency_payloads(locked, dependency_directory, fetch_dependencies)
+    install_order = []
+    dependencies = fixed_dependency_payloads(locked, dependency_directory, fetch_dependencies,
+                                             install_order=install_order)
     common.require(not any(name.startswith(skill_id + '/') for name in dependencies), 'target in dependency closure')
     public_projection.verify_links({**dependencies, **payload})
-    package = common.zip_bytes(payload)
-    fm = common.encoded({'skill_id': skill_id, 'files': [{'path': path, **common.record(raw)} for path, raw in sorted(payload.items())]})
-    guides = {}
-    for name in ('Install.md', 'USER-SKILLS.md'):
+    def render_guide(name, digest):
         template = source('src/hub-skill-release/guides/v4/' + name).decode()
         substitutions = {'skill_id': skill_id, 'package_version': version, 'release_id': source_id,
-                         'package_sha256': common.sha(package),
-                         'dependencies': '\n'.join('- `' + dep['skill_id'] + '` · ' + dep.get('package_version', 'legacy:' + dep.get('legacy_release_id', '')) + ' · SHA-256 `' + dep['sha256'] + '`' for dep in locked) or '无直接依赖。'}
+                         'package_sha256': digest,
+                         'dependencies': '\n'.join('- `' + dep['skill_id'] + '` · ' + dep.get('package_version', 'legacy:' + dep.get('legacy_release_id', '')) + ' · SHA-256 `' + dep['sha256'] + '`' for dep in install_order) or '无依赖。'}
         for key, value in substitutions.items():
             template = template.replace('{{' + key + '}}', value)
         common.require('{{' not in template, 'unresolved v4 guide placeholder')
-        guides[name] = template.encode()
+        return template.encode()
+
+    # The inner guide cannot contain its own ZIP digest. The external guide binds it.
+    plan_path = skill_id + '/offline-plan.json'
+    guide_path = skill_id + '/Install.md'
+    common.require(not {plan_path, guide_path}.intersection(payload), 'reserved offline guide path')
+    payload[plan_path] = common.encoded({
+        'skill_id': skill_id, 'package_version': version, 'dependencies': install_order,
+        'files': {path: common.record(data) for path, data in sorted(payload.items())}})
+    payload[guide_path] = render_guide('Install.md', '见下载页或包外同版指南，解压后按 offline-plan.json 校验')
+    package = common.zip_bytes(payload)
+    fm = common.encoded({'skill_id': skill_id, 'files': [{'path': path, **common.record(raw)} for path, raw in sorted(payload.items())]})
+    guides = {name: render_guide(name, common.sha(package)) for name in ('Install.md', 'USER-SKILLS.md')}
     for name in ('src/hub-skill-release/build.py', 'src/hub-skill-release/version_build.py', 'src/hub-skill-release/public_projection.py'):
         source(name)
     lock = common.encoded({'schema_version': SCHEMA, 'release_id': source_id, 'source_repository': state,
