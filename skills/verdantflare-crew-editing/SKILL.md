@@ -23,6 +23,8 @@ description: 剪辑与后期专员，负责段落剪辑与换镜。在项目导�
 
 ## 3. 工具与命令
 
+双镜转场、锁轨试剪与导演复审见[本地剪辑工作流](references/01.edit.workflow.md)和[时间线编译器](scripts/edit_engine.py)。
+
 对独立已有素材、MV 和短剧的恒速剪辑，使用[选段事件采样检查](scripts/check_edit.py)核对画格和最低可读帧数。对带源文件及分轨的本地工作工程，使用[工程复核](scripts/check_package.py)回读校验。命令与适用条件见[段落剪辑工作流](references/01.edit.entrypoint.md#5-验收)。
 
 通过宿主取得固定的项目引用，按[专员接单与回交](../_shared/crew-task.md)记录输入、执行轮次和交付。
