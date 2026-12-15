@@ -258,6 +258,10 @@ class Engine:
                 plugin = await Plugin(self.config['node'], self.config['extension']).start()
             except (BridgeError, OSError):
                 pass
+            panel_workspaces = set()
+            for host in (self.config.get('panel_transport') or {}).get('hosts', []):
+                with suppress(OSError):
+                    panel_workspaces.add(canonical(host['cwd']))
             rows = []
             filtered_out_count = 0
             for thread in result['data']:
@@ -276,19 +280,25 @@ class Engine:
                 reachable = False
                 alignment = {'status': 'unknown', 'reason': 'owner_unavailable'}
                 live_hosts = panel_hosts.get(thread['id'], [])
-                if live_hosts:
-                    reachable = len(live_hosts) == 1
-                    alignment = {'status': 'unknown', 'reason': 'panel_permissions_unverified' if reachable else 'multiple_panel_hosts'}
-                    if reachable and args.get('thread_id'):
+                # Match the transport selected by start. A loaded thread may have no editor.
+                if thread_cwd in panel_workspaces:
+                    reason = 'multiple_panel_hosts' if live_hosts else 'panel_thread_not_loaded'
+                    alignment = {'status': 'unknown', 'reason': reason}
+                    if len(live_hosts) == 1:
                         from .permissions import read_selection
                         try:
                             bound = await open_panel_tab(live_hosts[0][1]['socket'], thread_cwd, thread['id'], inspect_only=True)
-                            selection = await asyncio.to_thread(read_selection, bound['permission_database'])
-                            alignment = {'status': 'host_selected', 'source': 'bound_panel_selection',
-                                         'mode': selection.mode, 'expected': selection.request_fields(),
-                                         'effective_check': 'before_submission_and_at_native_turn'}
-                        except (BridgeError, OSError, KeyError) as error:
-                            alignment['reason'] = getattr(error, 'code', 'permission_read_failed')
+                            reachable = True
+                            alignment['reason'] = 'panel_permissions_unverified'
+                            if args.get('thread_id'):
+                                selection = await asyncio.to_thread(read_selection, bound['permission_database'])
+                                alignment = {'status': 'host_selected', 'source': 'bound_panel_selection',
+                                             'mode': selection.mode, 'expected': selection.request_fields(),
+                                             'effective_check': 'before_submission_and_at_native_turn'}
+                        except (BridgeError, OSError, KeyError, ValueError) as error:
+                            alignment['reason'] = getattr(error, 'code', 'permission_read_failed' if reachable else 'panel_inspection_failed')
+                            if isinstance(error, BridgeError) and error.reason:
+                                alignment['transport_reason'] = error.reason
                 elif plugin:
                     try:
                         await plugin.settings(thread['id'])
@@ -638,17 +648,35 @@ class Engine:
                 if resume['thread']['id'] != thread_id or canonical(resume['thread']['cwd']) != task['cwd']:
                     raise BridgeError('OWNER_UNAVAILABLE', 'Panel thread changed')
                 await asyncio.to_thread(assert_selection_current, database, selection)
+                profile = resume.get('activePermissionProfile') or {}
+                if profile.get('extends') or profile.get('id') not in (
+                        None, ':read-only', ':workspace', ':danger-full-access'):
+                    raise BridgeError('PERMISSIONS_UNAVAILABLE', 'Unrecognized native thread policy')
                 unattended = selection.mode == 'full-access'
-                if unattended:
-                    profile = resume.get('activePermissionProfile') or {}
-                    mode = {':workspace': 'unattended-workspace', ':read-only': 'unattended-read-only',
-                            ':danger-full-access': 'full-access'}.get(profile.get('id'))
-                    if not mode or profile.get('extends') or resume.get('approvalsReviewer') != 'user':
-                        raise BridgeError('PERMISSIONS_UNAVAILABLE', 'Unrecognized native thread policy')
-                    selection = PermissionSelection(mode, selection.fingerprint)
-                    assert_effective_selection(selection, {**resume, 'approvalPolicy': 'never'})
-                else:
+                try:
                     assert_effective_selection(selection, resume)
+                except BridgeError:
+                    has_turns = bool(resume.get('turnsBackwardsCursor'))
+                    if not has_turns:
+                        turns_page = await connection.call('thread/turns/list', {'threadId': thread_id, 'limit': 1})
+                        has_turns = bool(turns_page.get('data'))
+                    if has_turns:
+                        sandbox_kind = (resume.get('sandboxPolicy') or resume.get('sandbox') or {}).get('type')
+                        actual_fields = {
+                            'permissions': profile.get('id') or {
+                                'readOnly': ':read-only',
+                                'workspaceWrite': ':workspace',
+                                'dangerFullAccess': ':danger-full-access',
+                            }.get(sandbox_kind),
+                            'approvalPolicy': resume.get('approvalPolicy'),
+                            'approvalsReviewer': resume.get('approvalsReviewer'),
+                        }
+                        assert_no_pending_permission_conflict(
+                            {'currentPermissions': actual_fields, 'latestThreadSettings': actual_fields},
+                            [],
+                            selection,
+                        )
+                        raise
                 if time.time() >= task['deadline']:
                     self.store.transition(task_id, self.owner, 'timed_out')
                     self.store.command_done(command['id'], self.owner, {'submitted': False})
@@ -658,9 +686,13 @@ class Engine:
                     'permission_mode': selection.mode, 'transport': 'panel_queue'})
                 submitted = True
                 if unattended:
-                    reply = await connection.call('turn/start', {'threadId': thread_id,
-                        'clientUserMessageId': marker, 'approvalPolicy': 'never',
-                        'input': [{'type': 'text', 'text': prompt, 'text_elements': []}]})
+                    reply = await connection.call('turn/start', {
+                        'threadId': thread_id,
+                        'clientUserMessageId': marker,
+                        **selection.request_fields(),
+                        'sandboxPolicy': {'type': 'dangerFullAccess'},
+                        'input': [{'type': 'text', 'text': prompt, 'text_elements': []}],
+                    })
                     turn_id = reply['turn']['id']
                     self.store.transition(task_id, self.owner, 'running', turn_id=turn_id)
                     self.store.command_done(command['id'], self.owner, {'turn_id': turn_id})

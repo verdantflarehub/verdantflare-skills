@@ -40,9 +40,9 @@ description: 剧组角色设计专员（Crew），负责依据角色小传选角
 | 07 身份基因锁（治理）   | [07.identity-anchor.entrypoint.md](references/07.identity-anchor.entrypoint.md) |
 | 08 资产分流入库（治理） | [08.asset-intake.entrypoint.md](references/08.asset-intake.entrypoint.md)       |
 | 09 存量项目体检（治理） | [09.project-audit.entrypoint.md](references/09.project-audit.entrypoint.md)     |
-| 10 小传选角与试戏 | [10.casting.entrypoint.md](references/10.casting.entrypoint.md) |
-| 11 人物三视图（生产） | [11.three-views.entrypoint.md](references/11.three-views.entrypoint.md) |
-| 12 高清人物特写（生产） | [12.face-closeup.entrypoint.md](references/12.face-closeup.entrypoint.md) |
+| 10 小传选角与试戏       | [10.casting.entrypoint.md](references/10.casting.entrypoint.md)                 |
+| 11 人物三视图（生产）   | [11.three-views.entrypoint.md](references/11.three-views.entrypoint.md)         |
+| 12 高清人物特写（生产） | [12.face-closeup.entrypoint.md](references/12.face-closeup.entrypoint.md)       |
 
 点名“人物三视图”或“全身造型三视图”直接读 11，点名“高清人物特写”或“高清人脸特写”直接读 12。两项同要时读 11 和 12，共用定妆与造型，分别交付两张独立原图。人脸三视图仍走 04。
 

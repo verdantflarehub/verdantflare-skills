@@ -231,9 +231,12 @@ def assert_effective_selection(expected, actual):
         profile = active.get('id') if isinstance(active, dict) else None
     sandbox_type = {':read-only': 'readOnly', ':workspace': 'workspaceWrite',
                     ':danger-full-access': 'dangerFullAccess'}[fields['permissions']]
+    expected_reviewers = ({'guardian_subagent', 'auto_review'}
+                          if fields['approvalsReviewer'] == 'guardian_subagent'
+                          else {fields['approvalsReviewer']})
     if ((profile is not None and profile != fields['permissions']) or actual['sandboxPolicy']['type'] != sandbox_type
             or actual['approvalPolicy'] != fields['approvalPolicy']
-            or actual.get('approvalsReviewer') != fields['approvalsReviewer']):
+            or actual.get('approvalsReviewer') not in expected_reviewers):
         raise BridgeError('PERMISSIONS_MISMATCH', 'Native turn permissions differ from the selected host permissions')
     return actual
 
