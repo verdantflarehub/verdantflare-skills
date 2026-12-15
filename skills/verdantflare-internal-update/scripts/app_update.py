@@ -676,7 +676,15 @@ def studio_upgrade(env, app, state_dir, apply, poll_seconds, force=False, wait_c
             while blocker == 'NO_NEWER_CANDIDATE':
                 remaining = wait_deadline - time.monotonic()
                 if remaining <= 0:
-                    print(json.dumps({'not_submitted': True, 'reason': 'NO_NEWER_CANDIDATE_TIMEOUT', 'card': summary}, ensure_ascii=False))
+                    hub_published = None
+                    try:
+                        hub_published = (hub_get(env, app).get('app') or {}).get('publishedVersion')
+                    except Exception:  # noqa: BLE001 - diagnostics only
+                        pass
+                    print(json.dumps({'not_submitted': True, 'reason': 'NO_NEWER_CANDIDATE_TIMEOUT', 'card': summary,
+                                      'hub_published_version': hub_published,
+                                      'hint': 'Studio has no newer candidate; confirm hub-release took effect (hub-get) or wait for catalog sync'},
+                                     ensure_ascii=False))
                     return 1
                 time.sleep(min(WAIT_CANDIDATE_POLL_SECONDS, remaining))
                 view = studio.view()
@@ -1125,7 +1133,18 @@ def _run_cli(args, env):
         run_specialist(env, args.app, 'app.release', release_candidate(record['app']['revision'], registered),
                        args.request_id or str(uuid.uuid4()), args.apply)
         if args.apply:
-            print('published now', (hub_get(env, args.app).get('app') or {}).get('publishedVersion'))
+            # Read back: a release that did not take effect must fail loudly, not print a stale version.
+            published = None
+            for attempt in range(3):
+                published = (hub_get(env, args.app).get('app') or {}).get('publishedVersion')
+                if published == args.version:
+                    break
+                time.sleep(5)
+            print('published now', published)
+            if published != args.version:
+                print(f'hub-release did not take effect: Hub publishes {published}, expected {args.version}; '
+                      'check hub-get and re-run hub-release', file=sys.stderr)
+                return 2
     elif args.command == 'studio-view':
         studio = Studio(env); studio.login(); view = studio.view()
         apps = args.apps or [item['appId'] for item in view['items']]
