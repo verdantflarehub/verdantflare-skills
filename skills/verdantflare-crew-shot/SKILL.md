@@ -15,6 +15,8 @@ description: 单镜制作专员，负责单镜候选与返工。在项目导演�
 
 投送前核对本镜风格描述、已定调的场景或首帧、渠道能实际接收的引用。多参考时逐一绑定角色、空间、风格；回看片头、中段和片尾的脸、光位和材质。 [跨镜画面风格方法](../verdantflare-crew-style/references/production-look.md)
 
+跨镜返修按[单镜与场记](../_shared/cross-shot-identity.md#2-单镜与场记)核实每个人实际收到的参考。底图未过先返分镜，不靠动起来掩盖。
+
 ## 2. 能力清单与按任务读取
 
 [单镜候选与返工](references/01.produce-shot.entrypoint.md) 接收原委托、形成首件、执行专业质检并回传。新委托与返修沿同一入口恢复。
