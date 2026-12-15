@@ -11,6 +11,7 @@ import sys
 import tempfile
 
 import validate_reference_reuse as refs
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'verdantflare-atomic-video/scripts'))
 
 
 
@@ -403,6 +404,14 @@ def prompt_mapping(preflight, request):
 
 def check_compiled_prompt(request, unit, basis_root, shot, imports, preflight):
     dialect = (request.get('route'), request.get('model'))
+    if dialect[0] == 'grok':
+        import grok_shot
+        require('prompt_intent' in unit, 'director_prompt_intent_required')
+        data, _ = grok_shot.load_shot(verified(unit['prompt_intent'], basis_root))
+        require(data.get('id') == unit['shot_id'], 'shot_id_changed')
+        compiled = grok_shot.render(data, dialect[1])
+        require(all(request.get(k) == val for k, val in compiled.items()), 'grok_request_changed')
+        return None
     h3 = dialect == ('h3-fasth3', 'minimax-h3-ref2va')
     if not h3 and dialect != ('fal', 'bytedance-seedance-2.0-reference-to-video'):
         return None
@@ -640,7 +649,10 @@ def submit(packet, basis, basis_sha256, journal, adapter):
         check_crew_clock(again['crew_binding'], project, adapter)
         try:
             os.link(temp, journal)
-        except FileExistsError:
+        except (FileExistsError, PermissionError):
+            # Windows may report access denied when a competing writer won.
+            if not journal.is_file():
+                raise
             return recover_existing(packet, basis_sha256, journal, adapter, basis)
     finally:
         os.unlink(temp)
@@ -771,6 +783,12 @@ class MCPAdapter:
         preflight = {k: v for k, v in args.items() if k not in {'idempotency_key', 'title'}}
         c.validate_tool(self.inventory, 'video.preflight', preflight)
         quote = c.call_mcp_tool(self.config, 'video.preflight', preflight)
+        if args.get('route') == 'grok':
+            approval = saved.get('grok_approval') if 'arguments' in saved else None
+            require(isinstance(approval, dict) and approval.get('attempt') == args.get('idempotency_key')
+                    and args.get('idempotency_key') and approval.get('service_sha256'),
+                    'grok_authorized_attempt_required')
+            c.grok_shot.check_quote(args, quote, selected, approval['service_sha256'])
         # Local H3 returns validated+resolved_output; priced channels may return can_submit.
         ready = quote.get('can_submit') is True
         if (args.get('route'), args.get('model')) == ('h3-fasth3', 'minimax-h3-ref2va'):
@@ -844,6 +862,9 @@ class MCPAdapter:
 
 
 def main():
+    if sys.argv[1:2] == ['grok-shot']:
+        import video_client
+        return video_client.grok_shot.cli(video_client)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('command', choices=['fingerprints', 'check', 'submit-image', 'submit-video'])
     parser.add_argument('--packet', type=Path, required=True)

@@ -32,6 +32,28 @@ class DynamicChannelTests(unittest.TestCase):
             self.assertEqual([c.args[1] for c in calls.call_args_list], ["video.preflight", "video.generate"])
             return calls.call_args_list[-1].args[2]
 
+    def test_grok_first_frame_checks_resolved_ratio_before_create(self):
+        self.inventory["capabilities"]["routes"].append({
+            "route": "grok", "model": "grok-imagine-video", "configured": True,
+            "duration_seconds": {"minimum": 1, "maximum": 15}, "resolutions": ["720p"],
+            "aspect_ratios": ["16:9", "9:16"], "modes": ["image_to_video"],
+            "reference_limits": {"images": 1, "videos": 0, "audios": 0}})
+        args = self.args("--route", "grok", "--model", "grok-imagine-video", "--duration", "15",
+                         "--resolution", "720p", "--image-ref", "art_1=first_frame")
+        for requested, resolved in [(None, "51:91"), ("9:16", "16:9"), ("9:16", None)]:
+            args.ratio = requested
+            quote = {"can_submit": True, "resolved_output": {"aspect_ratio": resolved}}
+            with patch.object(client, "call_mcp_tool", return_value=quote) as calls:
+                with self.assertRaisesRegex(client.ClientError, "aspect ratio"):
+                    client.generate_mcp(self.config, args)
+                self.assertEqual([c.args[1] for c in calls.call_args_list], ["video.preflight"])
+        quote = {"can_submit": True, "resolved_output": {"aspect_ratio": "9:16", "mode": "image_to_video",
+                 "duration_seconds": 15, "resolution": "720p"},
+                 "reference_mapping": {"images": [{"artifact_id":"art_1", "purpose":"first_frame"}]}}
+        with patch.object(client, "call_mcp_tool", side_effect=[quote, {"video_task_id": "video_task_" + "a"*32}]) as calls:
+            client.generate_mcp(self.config, args)
+            self.assertEqual(calls.call_args_list[-1].args[2]["aspect_ratio"], "9:16")
+
     def test_google_flow_explicit_route_requires_preflight(self):
         self.inventory["capabilities"]["routes"].append({"route": "google-flow", "model": "veo-lite",
             "configured": True, "duration_seconds": {"minimum": 4, "maximum": 8}, "aspect_ratios": ["16:9"],

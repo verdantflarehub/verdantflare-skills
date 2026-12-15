@@ -18,6 +18,8 @@ import random
 import re
 import shutil
 import signal
+import sys
+import grok_shot
 import socket
 import subprocess
 import tempfile
@@ -512,7 +514,7 @@ def generate_mcp(config: MCPConfig, args: argparse.Namespace) -> dict[str, Any]:
         if previous.get("video_task_id"):
             return {**previous["response"], "attempt_path": str(path)}
         raise ClientError("Submission is unresolved; retain the original attempt and reconcile it before retrying")
-    if "video.preflight" not in inventory["tools"] and route in {"h3-fasth3", "h3-singularity", "higgsfield", "google-flow"}:
+    if "video.preflight" not in inventory["tools"] and route in {"grok", "h3-fasth3", "h3-singularity", "higgsfield", "google-flow"}:
         raise ClientError("Selected route requires the deployed video.preflight adapter")
     if "video.preflight" in inventory["tools"]:
         preflight = {k: v for k, v in request.items() if k != "idempotency_key"}
@@ -527,6 +529,11 @@ def generate_mcp(config: MCPConfig, args: argparse.Namespace) -> dict[str, Any]:
             error = quote.get("error") or {"code": reason, "message": quote.get("message") or str(reason),
                                             "source": route, "retryable": False, "accepted": False}
             raise MCPToolError(error if isinstance(error, dict) else {"code": "preflight_blocked", "message": str(error), "accepted": False})
+        if route == "grok":
+            try:
+                grok_shot.check_quote(request, quote, selected, getattr(args, "grok_terms", None))
+            except ValueError as exc:
+                raise ClientError(str(exc)) from exc
     _save_mcp_attempt(path, attempt)
     try:
         result = call_mcp_tool(config, inventory["create_tool"], {**request, **naming})
@@ -2372,6 +2379,8 @@ def make_parser() -> argparse.ArgumentParser:
 
 
 def main() -> int:
+    if sys.argv[1:2] == ["grok-shot"]:
+        return grok_shot.cli(sys.modules[__name__])
     parser = make_parser()
     args = parser.parse_args()
     try:
