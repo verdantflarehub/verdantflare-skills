@@ -71,3 +71,28 @@ class TrackTests(unittest.TestCase):
             solve(self.q, self.t, contacts=np.full((24, 2), np.nan))
         with self.assertRaises(ValueError):
             solve(self.q, self.t, depth=np.zeros((24, 12)))
+
+    def test_wrist_peak(self):
+        self.q[:, 9, 1] -= 18 * np.exp(-0.5 * ((np.arange(24) - 11) / 1.35) ** 2)
+        result = solve(self.q, self.t)
+        wrist = result["points"][:, 4, 1] * result["pixels_per_unit"]
+        self.assertEqual(wrist.argmax(), 11)
+        self.assertGreater(np.ptp(wrist), 15.0)
+
+    def test_shoulder_chain(self):
+        self.q[:, 5:11, 0] += 12
+        result = solve(self.q, self.t)
+        hips, chest = result["axes"].transpose(1, 0, 2)
+        up = result["spine"]
+
+        def perpendicular(x, y):
+            z = np.cross(np.cross(x, y), x)
+            return z / np.linalg.norm(z, axis=1, keepdims=True)
+
+        center = (
+            result["root"]
+            + 0.115 * perpendicular(hips, 0.35 * up + [0, 0.65, 0])
+            + 0.175 * up
+            + 0.20 * perpendicular(chest, up)
+        )
+        np.testing.assert_allclose(result["points"][:, :2].mean(1), center, atol=1e-7)

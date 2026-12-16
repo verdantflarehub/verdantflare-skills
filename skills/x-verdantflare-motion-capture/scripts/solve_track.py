@@ -161,12 +161,21 @@ def solve(points, seconds, depth=None, contacts=None, yaw=None):
         )
     dt = tensor(np.diff(t) * 24)
     sign = tensor([1.0, -1.0])[None, :, None]
+    reliability = tensor(np.clip((q[:, 5:, 2] - 0.35) / 0.45, 0, 1))[:, :, None]
+    pair_weight = torch.minimum(reliability[1:], reliability[:-1])
+
+    def project_up(x, y):
+        return norm(y - (x * y).sum(-1, keepdim=True) * x)
 
     def forward():
         r, transverse, up, limb = variables
         transverse, up, limb = map(norm, (transverse, up, limb))
         pelvis = r[:, None] + 0.098 * sign * transverse[:, 0:1]
-        shoulder = r[:, None] + 0.49 * up[:, None] + 0.167 * sign * transverse[:, 1:2]
+        # Same FK as the neutral template: pelvis, core and chest have separate axes.
+        pelvis_up = project_up(transverse[:, 0], 0.35 * up + tensor([0.0, 0.65, 0.0]))
+        chest_up = project_up(transverse[:, 1], up)
+        neck = r + 0.115 * pelvis_up + 0.175 * up + 0.2 * chest_up
+        shoulder = neck[:, None] + 0.167 * sign * transverse[:, 1:2]
         elbow = shoulder + 0.287 * limb[:, 4:6]
         wrist = elbow + 0.247 * limb[:, 6:]
         knee = pelvis + 0.405 * limb[:, :2]
@@ -185,7 +194,7 @@ def solve(points, seconds, depth=None, contacts=None, yaw=None):
         return a.square().sum()
 
     optimizer = torch.optim.LBFGS(
-        variables, max_iter=165, line_search_fn="strong_wolfe"
+        variables, max_iter=410, line_search_fn="strong_wolfe"
     )
 
     def closure():
@@ -194,7 +203,13 @@ def solve(points, seconds, depth=None, contacts=None, yaw=None):
         delta = (p - target) * weight
         # Robust reprojection. Keep valid velocity peaks, damp sudden reversals.
         e = delta[:, :, :2]
-        loss = 8 * (0.12**2) * (torch.sqrt(1 + (e / 0.12) ** 2) - 1).sum()
+        loss = (
+            (10 + 21 * reliability) * (0.12**2) * (torch.sqrt(1 + (e / 0.12) ** 2) - 1)
+        ).sum()
+        # Match signed displacements at source time. A low-confidence endpoint
+        # disables this term so a gap cannot pull the next reliable frame.
+        dv = diff((p - target)[:, :, :2]) * pair_weight
+        loss += 2.4 * 0.08**2 * (torch.sqrt(1 + (dv / 0.08) ** 2) - 1).sum()
         loss += (0.13 if depth is not None else 0.025) * sq(delta[:, :, 2])
         for seq, w in [(p, 0.59), (limb, 0.095), (up, 0.17), (transverse, 0.14)]:
             velocity = diff(seq)
@@ -203,12 +218,12 @@ def solve(points, seconds, depth=None, contacts=None, yaw=None):
             torch.relu(torch.linalg.vector_norm(diff(limb), dim=-1) - 0.51)
         )
         ankle = p[:, 10:12]
-        loss += 85 * sq(diff(ankle) * pair[:, :, None])
+        loss += 355 * sq(diff(ankle) * pair[:, :, None])
         for foot, a, b in holds:
             support = ankle[a:b, foot]
-            loss += 25 * sq(support - support.mean(0))
-        loss += 14 * sq((ankle[:, :, 1] - 0.077) * planted)
-        loss += 28 * sq(torch.relu(0.076 - ankle[:, :, 1]))
+            loss += 100 * sq(support - support.mean(0))
+        loss += 96 * sq((ankle[:, :, 1] - 0.080) * planted)
+        loss += 100 * sq(torch.relu(0.080 - ankle[:, :, 1]))
         if yaw is not None:
             loss += 0.14 * sq(transverse - tensor(heading[:, None]))
         loss += 5 * sq(
@@ -224,7 +239,7 @@ def solve(points, seconds, depth=None, contacts=None, yaw=None):
         front = norm(torch.linalg.cross(transverse[:, 0], up))
         # Protect proximal thigh clearance even when projected knee centres cross.
         mid = 0.5 * (p[:, 6] - p[:, 7] + p[:, 8] - p[:, 9])
-        loss += 48 * sq(torch.relu(0.181 - torch.linalg.vector_norm(mid, dim=-1)))
+        loss += 48 * sq(torch.relu(0.194 - torch.linalg.vector_norm(mid, dim=-1)))
         loss += 4 * sq(
             torch.relu(0.11 - ((p[:, 8] - p[:, 9]) * transverse[:, 0]).sum(-1))
         )
@@ -272,7 +287,8 @@ if __name__ == "__main__":
         result = solve(q, src["time"], src.get("depth"), src.get("contact"), yaw)
         if yaw is not None:
             result["swaps"] = swaps
-        if "head_pitch" in src:
-            result["head_pitch"] = src["head_pitch"]
+        for name in ("head_pitch", "head_roll", "foot_yaw"):
+            if name in src:
+                result[name] = src[name]
     with args.output.open("xb") as out:
         np.savez_compressed(out, **result)

@@ -32,11 +32,17 @@ def rotations(track):
     up = track["spine"]
     direction = track["directions"]
     pitch = np.asarray(track.get("head_pitch", np.zeros(len(up))))
+    roll = np.asarray(track.get("head_roll", np.zeros(len(up))))
+    if roll.shape != (len(up),) or not np.isfinite(roll).all():
+        raise ValueError("Expected one head roll per sample")
     if pitch.shape != (len(up),) or not np.isfinite(pitch).all():
         raise ValueError("Expected one head pitch per sample")
     yaw = gaussian_filter1d(
         np.unwrap(np.arctan2(-track["axes"][:, 0, 2], track["axes"][:, 0, 0])), 2
     )
+    feet = np.asarray(track.get("foot_yaw", yaw[:, None] * 0.84 + [0.115, -0.115]))
+    if feet.shape != (len(up), 2) or not np.isfinite(feet).all():
+        raise ValueError("Expected two foot headings per sample")
     for f, (a, c) in enumerate(track["axes"]):
         v = direction[f]
         body = basis(a + c, up[f], True)
@@ -44,6 +50,8 @@ def rotations(track):
         head = basis(c, up[f] * 0.65 + Y * 0.35)
         cs, sn = np.cos(pitch[f]), np.sin(pitch[f])
         head = head @ np.array([X, [0, cs, sn], [0, -sn, cs]])
+        cs, sn = np.cos(roll[f]), np.sin(roll[f])
+        head = head @ np.array([[cs, -sn, 0], [sn, cs, 0], Z])
         result = {
             "pelvis": basis(a, 0.35 * up[f] + 0.65 * Y),
             "core": body,
@@ -67,9 +75,9 @@ def rotations(track):
                 history[name + k] = mat[:, 1]
                 result[name + k] = mat
             result["hand" + k] = result["fore" + k]
-            angle = yaw[f] * 0.84 + s * 0.115
+            angle = feet[f, i]
             side = np.array([np.cos(angle), 0, -np.sin(angle)])
-            tilt = np.clip((track["points"][f, 10 + i, 1] - 0.12) * 1.3, 0, 0.65)
+            tilt = np.clip((track["points"][f, 10 + i, 1] - 0.12) * 2.25, 0, 1.15)
             result["boot" + k] = basis(side, Y + tilt * np.cross(side, Y))
         yield result
 
