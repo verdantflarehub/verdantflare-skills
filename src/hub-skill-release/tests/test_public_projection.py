@@ -42,6 +42,32 @@ class PublicProjectionTests(unittest.TestCase):
             self.assertIn(b'(common-crew-transfer.md)', p.document(role['id'], agreement, source.read_bytes()))
             self.assertTrue((root.parents[1] / p.source_path(role['id'], course)).is_file())
 
+    def test_published_study_references_resolve_inside_the_package(self):
+        root = Path(__file__).resolve().parents[3]
+        recipe = json.loads((root / 'src/hub-skill-release/recipes/public.json').read_text(encoding='utf-8'))
+        targets = {
+            'verdantflare-crew-character': {
+                'references/10.casting.entrypoint.md': '(scene-examples.md#',
+                'SKILL.md': '(references/common-cross-shot-identity.md#',
+                'references/04.multi-angle-lib.entrypoint.md': '(common-cross-shot-identity.md#',
+            },
+            'verdantflare-crew-story': {
+                'references/01.design-story.entrypoint.md': '(scene-examples.md#',
+            },
+        }
+        for sid, expected in targets.items():
+            files, = (item['files'] for item in recipe['skills'] if item['id'] == sid)
+            payload = {}
+            for name in files:
+                raw = (root / p.source_path(sid, name)).read_bytes()
+                if name.endswith('.md'):
+                    raw = p.document(sid, name, raw, source_commit='a' * 40)
+                payload[sid + '/' + name] = raw
+            for name, link in expected.items():
+                with self.subTest(skill=sid, name=name):
+                    self.assertIn(link, payload[sid + '/' + name].decode())
+            p.verify_links(payload)
+
     def test_shared_reference_is_local_and_preserves_anchor(self):
         data = b'[connect](../../ENVIRONMENT.md#auth)'
         out = p.document('verdantflare-image', 'references/use.md', data)
