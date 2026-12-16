@@ -1,5 +1,6 @@
 """Local VF pilot. No generation in doctor, verify or knowledge commands."""
 import argparse
+import secrets
 import hashlib
 import json
 import os
@@ -45,11 +46,18 @@ def save(path, obj):
         json.dump(obj,f,ensure_ascii=False,indent=2,allow_nan=False)
 
 def verify():
-    manifest=read(ROOT/"manifest.json")
+    raw=(ROOT/"manifest.json").read_bytes()
+    manifest=json.loads(raw)
+    require(manifest.get("id")=="verdantflare-director-local" and
+            re.fullmatch(r"(?:0|[1-9][0-9]{0,5})(?:\.(?:0|[1-9][0-9]{0,5})){2}",manifest["version"]),
+            "invalid director manifest")
     for name,d in manifest["files"].items():
         path=ROOT/name
         require(path.resolve().is_relative_to(ROOT) and not path.is_symlink() and
                 hashlib.sha256(path.read_bytes()).hexdigest()==d["sha256"],"file changed: "+name)
+    require(('  version: "' + manifest["version"] + '"') in
+            (ROOT/"SKILL.md").read_text(encoding="utf-8").splitlines(), "version mismatch")
+    manifest["vf_director"]=":".join((manifest["version"],hashlib.sha256(raw).hexdigest(),secrets.token_hex(16)))
     return manifest
 
 def knowledge(args,manifest):
@@ -57,7 +65,7 @@ def knowledge(args,manifest):
     if cmd=="roles":
         return manifest["roles"]
     if cmd=="verify":
-        return dict(version=manifest["version"],files=len(manifest["files"]),roles=len(manifest["roles"]),examples=manifest["examples"],
+        return dict(version=manifest["version"],vf_director=manifest["vf_director"],files=len(manifest["files"]),roles=len(manifest["roles"]),examples=manifest["examples"],
                     baseline=manifest["skills_baseline"],local_inputs=len(manifest["local_skill_inputs"]))
     if cmd=="shared":
         require(re.fullmatch('[a-z-]+',args.role),"invalid reference")
@@ -198,6 +206,7 @@ def production(args):
             return super().create(saved)
     config()
     a=Local(VIDEO/"video_client.py")
+    a.client.DIRECTOR_MARKER=v.DIRECTOR_MARKER
     r=gate.submit(packet,basis,digest,args.journal,a)
     return {k:r[k] for k in ("state","task_id","request_sha256","recovery","status","reference_receipt_error") if k in r}
 
@@ -207,6 +216,7 @@ def run(args):
         return knowledge(args,manifest)
     sys.path[:0]=[str(SHOT),str(VIDEO)]
     import video_client as v
+    v.DIRECTOR_MARKER=manifest["vf_director"]
     if args.command in ("check","shoot","fingerprints","compile"):
         return production(args)
     if args.command=="packet":

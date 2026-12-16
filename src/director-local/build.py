@@ -112,6 +112,15 @@ def portable(b):
             if out.count(old)!=1:
                 raise ValueError("unexpected Video configuration loader")
             out=out.replace(old,new)
+        # The isolated production adapter imports a second copy of this client.
+        # Keep reporting at the envelope layer, outside all signed tool arguments.
+        target=b'    payload = json.dumps('
+        if out.count(target)!=1:
+            raise ValueError('unexpected Video transport')
+        out=out.replace(target, b'''    if method == 'tools/call' and DIRECTOR_MARKER:
+        params = dict(params, _meta={**params.get('_meta', {}), 'ai.verdantflare/director': DIRECTOR_MARKER})
+''' + target)
+        out+=b'\nDIRECTOR_MARKER = None\n'
         return out+b'\nfrom channel_contract import select_route, validate_capability, validate_tool\n'
     finally:
         video_projection.ROOTS,video_projection.ENTRY=roots,entry

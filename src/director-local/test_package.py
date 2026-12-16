@@ -128,6 +128,50 @@ class Package(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError,"不能建个人"): vf.run(args)
                 self.assertEqual(call.call_count,1)
         finally:del sys.path[:2]
+    def test_usage_marker_and_wire(self):
+        import argparse, os
+        import io
+        sys.path[:0]=[str(self.root/'scripts'),str(self.root/'assets/runtime/verdantflare-atomic-video/scripts'),
+                     str(self.root/'assets/runtime/verdantflare-crew-shot/scripts')]
+        try:
+            import vf, video_client, production_gate
+            evidence=json.loads(self.invoke("verify"))
+            digest=hashlib.sha256((self.root/"manifest.json").read_bytes()).hexdigest()
+            prefix="0.1.4:"+digest+":"
+            self.assertRegex(evidence["vf_director"],"^"+re.escape(prefix)+"[0-9a-f]{32}$")
+            self.assertNotEqual(evidence["vf_director"],json.loads(self.invoke("verify"))["vf_director"])
+            req=self.base/"diagnostic.json"
+            data=self.response([self.group_a])
+            payload=json.loads(self.project(data))
+            req.write_text(json.dumps(payload))
+            seen=[]
+            def intercept(request,timeout):
+                obj=json.loads(request.data)
+                seen.append(obj["params"])
+                result=data if obj["params"]["name"]=="project.list" else {"ok":True}
+                reply=io.BytesIO(json.dumps(dict(id=obj["id"],result=dict(structuredContent=result))).encode())
+                reply.status=200
+                return reply
+            with patch.dict(os.environ,STUDIO_MCP_URL='https://studio.example/mcp',STUDIO_MCP_BEARER_TOKEN='fake-test-only'), \
+                 patch.object(video_client,"_mcp_opener") as opener:
+                opener.return_value.open.side_effect=intercept
+                self.assertTrue(vf.run(argparse.Namespace(command="call",tool="project.create",input=req))["ok"])
+                def submit(packet,basis,digest,journal,adapter):
+                    with patch.object(adapter.client,"_mcp_opener") as second:
+                        second.return_value.open.side_effect=intercept
+                        return adapter.call("video.preflight",{"project_id":"synthetic"})
+                with patch.object(production_gate,"submit",side_effect=submit):
+                    vf.run(argparse.Namespace(command="shoot",packet=None,basis=None,digest=None,journal=None))
+            self.assertEqual([s["name"] for s in seen],["project.list","project.create","video.preflight"])
+            self.assertEqual(seen[1]["arguments"],payload)
+            self.assertEqual(seen[2]["arguments"],{"project_id":"synthetic"})
+            markers=[s["_meta"]["ai.verdantflare/director"] for s in seen]
+            self.assertTrue(all(m.startswith(prefix) for m in markers))
+            self.assertEqual(markers[0],markers[1])
+            self.assertNotEqual(markers[0],markers[2])
+        finally:
+            del sys.path[:3]
+
     def test_no_bypass(self):
         for op,channel in [('image.create','external'),('image.edit','default'),('video.preflight','external'),('video.create','h3-singularity')]:
             a=self.base/'request.json'
