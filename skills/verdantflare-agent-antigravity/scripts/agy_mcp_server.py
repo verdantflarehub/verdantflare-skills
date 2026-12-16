@@ -29,7 +29,8 @@ AGY_DISPATCH_RULE = "Dispatch rule (verdantflare-meta-agent): one visible sessio
 
 SERVER_NAME = "verdantflare-agent-antigravity"
 SERVER_VERSION = "1.0.0"
-DEFAULT_MODEL = "MODEL_PLACEHOLDER_M418"
+DEFAULT_MODEL: str | None = None
+_AUTO_MODEL_TOKENS = frozenset({"", "auto", "default"})
 SERVICE_PREFIX = "/exa.language_server_pb.LanguageServerService/"
 _CLI_ASYNC_STARTUP_CHECK_SEC = 6.5
 
@@ -635,19 +636,98 @@ def list_brain_artifacts(conversation_id: str) -> list[str]:
     return artifacts
 
 
+def _extract_step_error_text(step: dict[str, Any]) -> str:
+    """Extract a concise human-readable error message from a CORTEX_STEP_TYPE_ERROR_MESSAGE step."""
+    err_obj = (step.get("errorMessage") or {}).get("error") or {}
+    for key in ("shortError", "modelErrorMessage", "userErrorMessage"):
+        val = str(err_obj.get(key) or "").strip()
+        if val:
+            return val
+    return ""
+
+
+def resolve_panel_model(
+    address: str,
+    csrf_token: str,
+    requested_model: str | None = None,
+) -> str | None:
+    """Resolve an active model key from the Hub's GetCascadeModelConfigData.
+
+    - If requested_model is empty / 'auto' / 'default', returns the Hub's active
+      defaultOverrideModelConfig model (or the first configured client model).
+    - If requested_model matches an active model key or label (case-insensitive),
+      returns that canonical model key.
+    - If the Hub reports available models and requested_model is not among them,
+      raises ValueError instead of sending a stale placeholder key that causes an
+      opaque executor crash.
+    """
+    requested = str(requested_model or "").strip()
+    is_auto = requested.lower() in _AUTO_MODEL_TOKENS
+
+    available_models: list[str] = []
+    label_to_model: dict[str, str] = {}
+    default_model: str | None = None
+
+    try:
+        mdata = lsrpc_call(
+            address,
+            csrf_token,
+            "GetCascadeModelConfigData",
+            {},
+            timeout=5.0,
+        )
+        default_cfg = mdata.get("defaultOverrideModelConfig") or {}
+        raw_default = str((default_cfg.get("modelOrAlias") or {}).get("model") or "").strip()
+        if raw_default:
+            default_model = raw_default
+        for cfg in mdata.get("clientModelConfigs") or []:
+            mid = str((cfg.get("modelOrAlias") or {}).get("model") or "").strip()
+            if not mid:
+                continue
+            if mid not in available_models:
+                available_models.append(mid)
+            label = str(cfg.get("label") or "").strip()
+            if label:
+                label_to_model.setdefault(label.lower(), mid)
+    except Exception:
+        return None if is_auto else requested
+
+    if is_auto:
+        if default_model and (not available_models or default_model in available_models):
+            return default_model
+        if available_models:
+            return available_models[0]
+        return default_model
+
+    if not available_models:
+        return requested
+    if requested in available_models:
+        return requested
+    by_label = label_to_model.get(requested.lower())
+    if by_label:
+        return by_label
+
+    preview = ", ".join(available_models[:12])
+    raise ValueError(
+        f"Unknown Antigravity model {requested!r}; available models on {address}: {preview}"
+    )
+
+
 def extract_trajectory_digest(traj_resp: dict[str, Any]) -> dict[str, Any]:
-    """Extract the latest assistant response, thinking, tool calls, and status from GetCascadeTrajectory."""
+    """Extract the latest assistant response, error, thinking, tool calls, and status from GetCascadeTrajectory."""
     status = traj_resp.get("status", "UNKNOWN")
     traj = traj_resp.get("trajectory") or {}
     steps = traj.get("steps") or []
     last_response = ""
     last_thinking = ""
+    last_error = ""
     recent_tool_calls: list[dict[str, Any]] = []
     last_user_input = ""
 
     for idx, step in enumerate(steps):
         stype = step.get("type", "")
         if stype == "CORTEX_STEP_TYPE_USER_INPUT":
+            last_error = ""
             items = (step.get("userInput") or {}).get("items") or []
             texts = [it.get("text", "") for it in items if it.get("text")]
             if texts:
@@ -667,12 +747,17 @@ def extract_trajectory_digest(traj_resp: dict[str, Any]) -> dict[str, Any]:
                         "arguments_preview": (tc.get("argumentsJson") or "")[:300],
                     }
                 )
+        elif stype == "CORTEX_STEP_TYPE_ERROR_MESSAGE":
+            err_text = _extract_step_error_text(step)
+            if err_text:
+                last_error = err_text
 
     return {
         "status": status,
         "num_total_steps": traj_resp.get("numTotalSteps", len(steps)),
         "last_user_input": last_user_input,
         "last_response": last_response,
+        "last_error": last_error,
         "last_thinking": last_thinking[:1000] if last_thinking else "",
         "recent_tool_calls": recent_tool_calls[-10:],
     }
@@ -701,6 +786,7 @@ def tool_agy_hub_status() -> dict[str, Any]:
     """Report status of all running Antigravity Hubs, available models, and binary location."""
     hubs = discover_hubs()
     models_info: list[dict[str, Any]] = []
+    default_model: str | None = None
     if hubs:
         primary = hubs[0]
         try:
@@ -711,6 +797,10 @@ def tool_agy_hub_status() -> dict[str, Any]:
                 {},
                 timeout=5.0,
             )
+            default_cfg = mdata.get("defaultOverrideModelConfig") or {}
+            raw_default = str((default_cfg.get("modelOrAlias") or {}).get("model") or "").strip()
+            if raw_default:
+                default_model = raw_default
             for cfg in mdata.get("clientModelConfigs") or []:
                 models_info.append(
                     {
@@ -744,6 +834,7 @@ def tool_agy_hub_status() -> dict[str, Any]:
         "brain_root": _brain_root().as_posix(),
         "hub_count": len(hubs),
         "hubs": sanitized_hubs,
+        "default_model": default_model,
         "models": models_info,
     }
 
@@ -941,7 +1032,7 @@ def tool_agy_dispatch_task(
     focus_panel: bool = False,
     wait: bool = True,
     timeout_sec: int = 300,
-    model: str = DEFAULT_MODEL,
+    model: str | None = DEFAULT_MODEL,
     skip_permissions: bool = False,
     strict_workspace: bool = False,
 ) -> dict[str, Any]:
@@ -994,8 +1085,8 @@ def tool_agy_dispatch_task(
         ]
         if skip_permissions:
             cmd.append("--dangerously-skip-permissions")
-        if model and model != DEFAULT_MODEL:
-            cmd.extend(["--model", model])
+        if model and str(model).strip().lower() not in _AUTO_MODEL_TOKENS:
+            cmd.extend(["--model", str(model).strip()])
         if conversation_id:
             cmd.extend(["--conversation", conversation_id])
         elif project_id:
@@ -1208,6 +1299,7 @@ def tool_agy_dispatch_task(
     effective_project_id: str | None = project_id
 
     if not conversation_id:
+        resolved_model = resolve_panel_model(addr, csrf, model)
         if not effective_project_id:
             effective_project_id = resolve_project_id(
                 addr,
@@ -1249,6 +1341,7 @@ def tool_agy_dispatch_task(
             raise JobError('OBSERVATION_UNAVAILABLE') from None
         if pre_traj.get('status') != 'CASCADE_RUN_STATUS_IDLE':
             raise JobError('SESSION_BUSY')
+        resolved_model = resolve_panel_model(addr, csrf, model)
 
     try:
         lsrpc_call(addr, csrf, "SetBrowserOpenConversation", {"cascadeId": conversation_id}, timeout=3.0)
@@ -1259,14 +1352,17 @@ def tool_agy_dispatch_task(
     if focus_panel:
         focused_via_uri = open_conversation_in_vscode_panel(conversation_id)
 
+    planner_config: dict[str, Any] = {
+        "conversational": {},
+    }
+    if resolved_model:
+        planner_config["planModel"] = resolved_model
+
     send_payload: dict[str, Any] = {
         "cascadeId": conversation_id,
         "items": [{"text": prompt}],
         "cascadeConfig": {
-            "plannerConfig": {
-                "conversational": {},
-                "planModel": model or DEFAULT_MODEL,
-            }
+            "plannerConfig": planner_config,
         },
         "blocking": False,
     }
@@ -1282,6 +1378,7 @@ def tool_agy_dispatch_task(
         "matched_by": hub.get("matched_by", "default_fallback"),
         "conversation_id": conversation_id,
         "project_id": effective_project_id,
+        "model": resolved_model,
         "created_new": created_new,
         "baseline_steps": baseline_steps,
         "focused_panel": focused_via_uri,
@@ -1318,6 +1415,9 @@ def tool_agy_dispatch_task(
     if timed_out:
         result["ok"] = False
         result["error"] = f"Timed out after {max(5, int(timeout_sec))}s waiting for conversation {conversation_id} to become idle."
+    elif last_digest.get("last_error"):
+        result["ok"] = False
+        result["error"] = last_digest["last_error"]
     result["artifacts"] = list_brain_artifacts(conversation_id)
     return result
 
@@ -1423,6 +1523,10 @@ def tool_agy_read_transcript(
                 entry["thinking"] = pr.get("thinking")
             if pr.get("toolCalls"):
                 entry["tool_calls"] = pr.get("toolCalls")
+        elif st.get("type") == "CORTEX_STEP_TYPE_ERROR_MESSAGE":
+            err_text = _extract_step_error_text(st)
+            entry["error"] = err_text
+            entry["content"] = err_text
         steps_out.append(entry)
 
     return {
@@ -1557,8 +1661,7 @@ MCP_TOOLS: list[dict[str, Any]] = [
                 },
                 "model": {
                     "type": "string",
-                    "description": "Optional model identifier override (default MODEL_PLACEHOLDER_M418).",
-                    "default": DEFAULT_MODEL,
+                    "description": "Optional model identifier or label override (defaults to the Hub's active default model from GetCascadeModelConfigData).",
                 },
                 "skip_permissions": {
                     "type": "boolean",

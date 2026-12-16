@@ -525,6 +525,162 @@ class TestAgyMcpServer(unittest.TestCase):
                     self.assertEqual(running_async["status"], "RUNNING")
                     time.sleep(0.9)
 
+    def test_resolve_panel_model_dynamic_default_label_and_stale_rejection(self) -> None:
+        mdata = {
+            "defaultOverrideModelConfig": {"modelOrAlias": {"model": "MODEL_PLACEHOLDER_M532"}},
+            "clientModelConfigs": [
+                {"label": "Gemini 4 Neon (High)", "modelOrAlias": {"model": "MODEL_PLACEHOLDER_M532"}},
+                {"label": "Gemini 4 Neon (Medium)", "modelOrAlias": {"model": "MODEL_PLACEHOLDER_M533"}},
+            ],
+        }
+        calls: list[tuple[str, dict | None]] = []
+
+        def fake_lsrpc(address: str, csrf: str, method: str, payload: dict | None = None, timeout: float = 15.0) -> dict:
+            calls.append((method, payload))
+            if method == "GetCascadeModelConfigData":
+                return mdata
+            if method == "StartCascade":
+                return {"cascadeId": "cid-dyn-1"}
+            if method in ("SetBrowserOpenConversation", "SendUserCascadeMessage"):
+                return {}
+            raise AssertionError(f"Unexpected RPC method: {method}")
+
+        with mock.patch.object(agy_mcp_server, "lsrpc_call", side_effect=fake_lsrpc):
+            self.assertEqual(agy_mcp_server.resolve_panel_model("localhost:1", "tok"), "MODEL_PLACEHOLDER_M532")
+            self.assertEqual(agy_mcp_server.resolve_panel_model("localhost:1", "tok", "auto"), "MODEL_PLACEHOLDER_M532")
+            self.assertEqual(
+                agy_mcp_server.resolve_panel_model("localhost:1", "tok", "gemini 4 neon (medium)"),
+                "MODEL_PLACEHOLDER_M533",
+            )
+            with self.assertRaises(ValueError) as ctx:
+                agy_mcp_server.resolve_panel_model("localhost:1", "tok", "MODEL_PLACEHOLDER_M418")
+            self.assertIn("MODEL_PLACEHOLDER_M418", str(ctx.exception))
+            self.assertIn("MODEL_PLACEHOLDER_M532", str(ctx.exception))
+
+            fake_hub = {
+                "address": "localhost:1",
+                "csrf_token": "tok",
+                "workspaces": [],
+                "workspace_matched": True,
+                "matched_by": "default_fallback",
+                "summaries": {},
+            }
+            calls.clear()
+            with mock.patch.object(agy_mcp_server, "select_hub", return_value=fake_hub):
+                with self.assertRaises(ValueError):
+                    agy_mcp_server.tool_agy_dispatch_task(
+                        prompt="Should fail before StartCascade",
+                        mode="panel",
+                        wait=False,
+                        model="MODEL_PLACEHOLDER_M418",
+                    )
+                self.assertNotIn("StartCascade", [m for m, _ in calls])
+
+                calls.clear()
+                disp = agy_mcp_server.tool_agy_dispatch_task(
+                    prompt="Use dynamic default",
+                    mode="panel",
+                    wait=False,
+                )
+                self.assertTrue(disp["ok"])
+                self.assertEqual(disp["model"], "MODEL_PLACEHOLDER_M532")
+                send_calls = [p for m, p in calls if m == "SendUserCascadeMessage"]
+                self.assertEqual(len(send_calls), 1)
+                self.assertEqual(
+                    send_calls[0]["cascadeConfig"]["plannerConfig"]["planModel"],
+                    "MODEL_PLACEHOLDER_M532",
+                )
+
+    def test_extract_trajectory_digest_and_panel_dispatch_error_propagation(self) -> None:
+        err_traj = {
+            "status": "CASCADE_RUN_STATUS_IDLE",
+            "numTotalSteps": 2,
+            "trajectory": {
+                "steps": [
+                    {
+                        "type": "CORTEX_STEP_TYPE_USER_INPUT",
+                        "userInput": {"items": [{"text": "Review design"}]},
+                    },
+                    {
+                        "type": "CORTEX_STEP_TYPE_ERROR_MESSAGE",
+                        "errorMessage": {
+                            "error": {
+                                "userErrorMessage": "Agent execution terminated due to error.",
+                                "shortError": "failed to construct executor: unknown model key MODEL_PLACEHOLDER_M418: model not found",
+                            }
+                        },
+                    },
+                ]
+            },
+        }
+        digest = agy_mcp_server.extract_trajectory_digest(err_traj)
+        self.assertIn("MODEL_PLACEHOLDER_M418", digest["last_error"])
+        self.assertEqual(digest["last_response"], "")
+
+        # A subsequent successful turn clears the previous turn's last_error
+        recovered_traj = {
+            "status": "CASCADE_RUN_STATUS_IDLE",
+            "numTotalSteps": 4,
+            "trajectory": {
+                "steps": err_traj["trajectory"]["steps"]
+                + [
+                    {
+                        "type": "CORTEX_STEP_TYPE_USER_INPUT",
+                        "userInput": {"items": [{"text": "Retry with active model"}]},
+                    },
+                    {
+                        "type": "CORTEX_STEP_TYPE_PLANNER_RESPONSE",
+                        "plannerResponse": {"response": "Review complete."},
+                    },
+                ]
+            },
+        }
+        recovered = agy_mcp_server.extract_trajectory_digest(recovered_traj)
+        self.assertEqual(recovered["last_error"], "")
+        self.assertEqual(recovered["last_response"], "Review complete.")
+
+        fake_hub = {
+            "address": "localhost:1",
+            "csrf_token": "tok",
+            "workspaces": [],
+            "workspace_matched": True,
+            "matched_by": "default_fallback",
+            "summaries": {},
+        }
+
+        def fake_lsrpc(address: str, csrf: str, method: str, payload: dict | None = None, timeout: float = 15.0) -> dict:
+            if method == "GetCascadeModelConfigData":
+                return {
+                    "defaultOverrideModelConfig": {"modelOrAlias": {"model": "MODEL_PLACEHOLDER_M532"}},
+                    "clientModelConfigs": [{"label": "Gemini 4 Neon (High)", "modelOrAlias": {"model": "MODEL_PLACEHOLDER_M532"}}],
+                }
+            if method == "StartCascade":
+                return {"cascadeId": "cid-err-1"}
+            if method in ("SetBrowserOpenConversation", "SendUserCascadeMessage"):
+                return {}
+            if method == "GetCascadeTrajectory":
+                return err_traj
+            raise AssertionError(f"Unexpected RPC method: {method}")
+
+        with (
+            mock.patch.object(agy_mcp_server, "select_hub", return_value=fake_hub),
+            mock.patch.object(agy_mcp_server, "lsrpc_call", side_effect=fake_lsrpc),
+            mock.patch.object(agy_mcp_server.time, "sleep", return_value=None),
+        ):
+            disp = agy_mcp_server.tool_agy_dispatch_task(
+                prompt="Review design",
+                mode="panel",
+                wait=True,
+                timeout_sec=10,
+            )
+            self.assertFalse(disp["ok"])
+            self.assertIn("MODEL_PLACEHOLDER_M418", disp["error"])
+            self.assertIn("MODEL_PLACEHOLDER_M418", disp["last_error"])
+
+            transcript = agy_mcp_server.tool_agy_read_transcript("cid-err-1", source="hub")
+            self.assertEqual(transcript["steps"][1]["type"], "CORTEX_STEP_TYPE_ERROR_MESSAGE")
+            self.assertIn("MODEL_PLACEHOLDER_M418", transcript["steps"][1]["error"])
+
 
 if __name__ == "__main__":
     unittest.main()
