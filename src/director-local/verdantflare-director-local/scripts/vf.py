@@ -1,0 +1,305 @@
+"""Local VF pilot. No generation in doctor, verify or knowledge commands."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import sys
+import time
+import urllib.request
+from assemble import uuid7, packet, ingest
+
+ROOT = Path(__file__).resolve().parents[1]
+LIB = ROOT / "assets"
+RUNTIME = LIB / "runtime"
+VIDEO = RUNTIME / "verdantflare-atomic-video/scripts"
+SHOT = RUNTIME / "verdantflare-crew-shot/scripts"
+ENGINE = "moss-image"
+IMAGE_MODEL = "moss-image-sft-int8-convrot"
+ROUTE = "h3-singularity"
+MODEL = "minimax-h3-ref2va"
+PROFILE = "du-0"
+TOOLS = set("""
+project.list project.open project.create project.commit project.commit_status
+project.crew_task project.crew_task_list project.crew_task_opinions project.use_asset
+project.review_open project.review_append project.review_status artifact.read artifact.write
+image.capabilities image.status image.result image.rate_content image.create image.edit
+video.capabilities video.preflight video.status video.result video.list video.rate_content
+""".split())
+for prefix in ("image.", "video."):
+    TOOLS.update(prefix+t for t in ("import_prepare","import_status","import_chunk","import_commit"))
+
+def require(test, why):
+    if not test:
+        raise ValueError(why)
+
+def read(path):
+    return json.loads(Path(path).read_text(encoding="utf-8"))
+
+def save(path, obj):
+    path=Path(path)
+    path.parent.mkdir(exist_ok=True,parents=True)
+    with path.open("x",encoding="utf-8") as f:
+        json.dump(obj,f,ensure_ascii=False,indent=2,allow_nan=False)
+
+def verify():
+    manifest=read(ROOT/"manifest.json")
+    for name,d in manifest["files"].items():
+        path=ROOT/name
+        require(path.resolve().is_relative_to(ROOT) and not path.is_symlink() and
+                hashlib.sha256(path.read_bytes()).hexdigest()==d["sha256"],"file changed: "+name)
+    return manifest
+
+def knowledge(args,manifest):
+    cmd=args.command
+    if cmd=="roles":
+        return manifest["roles"]
+    if cmd=="verify":
+        return dict(version=manifest["version"],files=len(manifest["files"]),roles=len(manifest["roles"]),examples=manifest["examples"],
+                    baseline=manifest["skills_baseline"],local_inputs=len(manifest["local_skill_inputs"]))
+    if cmd=="shared":
+        require(re.fullmatch('[a-z-]+',args.role),"invalid reference")
+        f=LIB/"shared"/(args.role+".md")
+        if not args.section:
+            return [l for l in f.read_text().splitlines() if l.startswith("#")]
+    else:
+        require(args.role in manifest["roles"],"unknown role")
+        base=LIB/"roles"/args.role
+        if cmd=="find":
+            hits=[]
+            for f in sorted(base.rglob("*.md"), key=lambda p:p.name!="scene-examples.md"):
+                heading=""
+                for num,line in enumerate(f.read_text().splitlines(),1):
+                    if line.startswith("#"):heading=line
+                    elif args.term.casefold() in line.casefold():
+                        hits.append(dict(file=str(f.relative_to(base)),line=num,section=heading,text=line))
+            return {"matches":len(hits),"items":hits[:args.limit]}
+        if cmd=="role":
+            return dict(entry=(base/"role.md").read_text(),references=[
+                str(f.relative_to(base)) for f in sorted(base.rglob("*.md")) if f.name!="role.md"])
+        f=base/args.doc
+        require(f.resolve().is_relative_to(base) and f.suffix==".md","unknown reference")
+    lines=f.read_text().splitlines()
+    if not args.section:
+        return [l for l in lines if l.startswith("#")]
+    start=next((n for n,l in enumerate(lines) if l.startswith('#') and args.section in l),None)
+    require(start is not None,"section not found")
+    depth=len(lines[start].split()[0])
+    stop=next((i for i in range(start+1,len(lines)) if re.match(r'^#{1,'+str(depth)+r'} ',lines[i])),len(lines))
+    return "\n".join(lines[start:stop])
+
+def config():
+    # Use only a complete Studio pair from one source, never a legacy channel.
+    import video_client as v
+    from load_env import _read
+    values=os.environ
+    if not any(k in values for k in ("STUDIO_MCP_URL","STUDIO_MCP_BEARER_TOKEN")):
+        values=_read(Path.cwd()/".env")
+    url=values.get("STUDIO_MCP_URL","")
+    token=values.get("STUDIO_MCP_BEARER_TOKEN","")
+    require(url.startswith("https://") and token,"Studio configuration missing. Run from the trusted project root.")
+    os.environ.update(STUDIO_MCP_URL=url,STUDIO_MCP_BEARER_TOKEN=token)
+    return v.load_mcp_config()
+
+def retry_read(fn):
+    # Only side-effect-free discovery and capability requests may be retried.
+    for n in range(3):
+        try:return fn()
+        except RuntimeError as e:
+            if n==2 or not any(x in str(e) for x in ("unavailable","HTTP 502","HTTP 503","HTTP 504")):raise
+            time.sleep(1+n)
+
+def inventory(v,c):
+    out,params,seen={},{},set()
+    while True:
+        result=retry_read(lambda:v._mcp_json_request(c,"tools/list",params))
+        out.update({t["name"]:t.get("inputSchema",{}) for t in result["tools"]})
+        cursor=result.get("nextCursor")
+        if not cursor:return out
+        require(cursor not in seen and len(seen)<100,"bad cursor")
+        seen.add(cursor)
+        params={"cursor":cursor}
+
+def moss(caps):
+    return next((x for x in caps.get("engines",[]) if x.get("engine")==ENGINE and
+        x.get("enabled") is True and x.get("provider")=="self-hosted" and x.get("model")==IMAGE_MODEL
+        and not x.get("budget_limit_required") and not x.get("requires_channel_account")),None)
+
+def h3(caps):
+    # Running adapters may return live runtime data in place of operator_managed.
+    cluster=caps.get("operator_apps",{}).get("video-engine-cluster",{})
+    for x in caps.get("routes",[]):
+        if (x.get("route")!=ROUTE or x.get("model")!=MODEL or PROFILE not in x.get("quality_profiles",[])
+                or x.get("configured") is not True or x.get("enabled",True) is not True
+                or x.get("can_submit",True) is not True or x.get("budget_limit_required")
+                or x.get("requires_channel_account") or x.get("paid") or x.get("channel")
+                or x.get("provider","self-hosted")!="self-hosted"):
+            continue
+        if x.get("operator_managed") is True:
+            return x
+        if ("operator_managed" not in x and cluster.get("configured") is True
+                and ROUTE in cluster.get("services",[]) and x.get("readiness")=="ready"
+                and x.get("limit_scope")=="adapter"
+                and str(x.get("runtime_version","")).startswith("video-minimax-h3-singularity-v")
+                and x.get("runtime_version")==x.get("configured_runtime_version")
+                and "first_frame" in x.get("runtime_capabilities",{}).get("image_guidance_modes",[])):
+            return x
+    return None
+
+def guard(tool,a):
+    require(tool in TOOLS,"not an allowed studio operation")
+    if tool in ("image.create","image.edit","video.preflight"):
+        require(a.get("project_id") and not any(k in a for k in
+                ("channel_account_id","budget_limit","price_ceiling","provider","fallback","api_key")),
+                "project required, no external channels or spending parameters")
+        if tool.startswith("image."):
+            require(a.get("engine")==ENGINE and a.get("model")==IMAGE_MODEL and a.get("idempotency_key"),
+                    "explicit local MOSS and idempotency key required")
+        else:
+            require((a.get("route"),a.get("model"),a.get("quality_profile"))==(ROUTE,MODEL,PROFILE)
+                    and a.get("mode")=="reference_to_video" and a.get("image_guidance")=="first_frame"
+                    and a.get("references",{}).get("images"),"local H3 first frame required")
+
+def frame(client,c,result,project,target):
+    # Download only a single Studio image. No arbitrary URLs or cross-origin redirects.
+    art=result["artifact_id"]
+    require(result["project_id"]==project and re.fullmatch(r"art[-_][A-Za-z0-9_-]+",art),"image binding mismatch")
+    require(c.url.endswith("/mcp") and target.suffix.lower() in {".png",".jpg",".jpeg",".webp"},"unsupported output")
+    url=c.url[:-4]+"/apps/image/artifacts/"+art+"/content"
+    req=urllib.request.Request(url,headers={"Authorization":"Bearer "+c.token})
+    with client._mcp_opener().open(req,timeout=60) as r:
+        data=r.read(32*1024*1024+1)
+    require(0<len(data)<=32*1024*1024 and hashlib.sha256(data).hexdigest()==result["sha256"],"image digest mismatch")
+    require(data.startswith((bytes.fromhex("89504e47"),bytes.fromhex("ffd8"))) or data[8:12]==b"WEBP","unexpected image format")
+    target.parent.mkdir(parents=True,exist_ok=True)
+    with target.open("xb") as f:f.write(data)
+    return {"verified":target.name,"sha256":result["sha256"]}
+
+def production(args):
+    import production_gate as gate
+    import video_client as v
+    if args.command=="compile":
+        from shot_prompt import compile_request
+        return compile_request(*[read(a) for a in (args.intent,args.template,args.quote,args.imports,args.index)])
+    packet,basis,digest=args.packet,args.basis,args.digest
+    if args.command=="fingerprints":
+        _,_,unit,inputs,fp=gate.load_inputs(packet,basis,digest)
+        return gate.fingerprint_report(unit,inputs["semantics"].get("checks",{}),fp,
+                                       inputs["request"].get("arguments",inputs["request"]))
+    if args.command=="check":
+        r=gate.check(packet,basis,digest)
+        guard("video.preflight",r["request"].get("arguments",r["request"]))
+        return {k:r[k] for k in ("record_check_passed","unit","request_sha256") if k in r}
+    class Local(gate.MCPAdapter):
+        def preflight(self,saved):
+            guard("video.preflight",saved.get("arguments",saved))
+            require(h3(self.call("video.capabilities",{})),"H3 unavailable")
+            return super().preflight(saved)
+        def create(self,saved):
+            guard("video.preflight",saved.get("arguments",saved))
+            require(self.inventory["create_tool"]=="video.create","unexpected tool")
+            return super().create(saved)
+    config()
+    a=Local(VIDEO/"video_client.py")
+    r=gate.submit(packet,basis,digest,args.journal,a)
+    return {k:r[k] for k in ("state","task_id","request_sha256","recovery","status","reference_receipt_error") if k in r}
+
+def run(args):
+    manifest=verify()
+    if args.command in ("verify","roles","role","find","read","shared"):
+        return knowledge(args,manifest)
+    sys.path[:0]=[str(SHOT),str(VIDEO)]
+    import video_client as v
+    if args.command in ("check","shoot","fingerprints","compile"):
+        return production(args)
+    if args.command=="packet":
+        return packet(args.folder,args.unit,args.digest,save)
+    if args.command=="project":
+        script=args.script.read_text(encoding="utf-8")
+        require(script.strip(),"empty script")
+        return dict(name=args.name,category="creative_video",entry_path="brief.md",
+                    entry_text=script,commit_id=uuid7())
+    if args.command=="call":
+        a=read(args.input)
+        guard(args.tool,a)
+        if args.tool=="project.crew_task":
+            require(args.out,"save private task receipts with --out")
+    c=config()
+    if args.command=="frame":return frame(v,c,read(args.result),args.project,args.target)
+    if args.command=="ingest":
+        return ingest(lambda op,data:v.call_mcp_tool(c,op,data), args.project,args.image)
+    if args.command=="doctor":
+        tools=inventory(v,c)
+        required="project.open project.list project.create project.commit project.commit_status artifact.read artifact.write image.create image.edit image.status image.result image.rate_content video.create video.preflight video.import_prepare video.import_chunk video.import_commit video.status video.result video.list video.rate_content project.crew_task".split()
+        im=moss(retry_read(lambda:v.call_mcp_tool(c,"image.capabilities",{}))) if "image.capabilities" in tools else None
+        route=h3(retry_read(lambda:v.call_mcp_tool(c,"video.capabilities",{}))) if "video.capabilities" in tools else None
+        return dict(tools=len(tools),missing=sorted(set(required)-tools.keys()),image=im and im["model"],
+          video=route and {k:route.get(k) for k in ["route","quality_profiles","wake_on_task","readiness","duration_seconds"]},
+          generated=False)
+    if args.command=="schema":
+        require(args.tool in TOOLS|{"video.create"},"unsupported schema")
+        return inventory(v,c)[args.tool]
+    if args.tool in ("image.create","image.edit"):
+        require(moss(retry_read(lambda:v.call_mcp_tool(c,"image.capabilities",{}))),"MOSS unavailable")
+    if args.tool=="video.preflight":
+        require(h3(retry_read(lambda:v.call_mcp_tool(c,"video.capabilities",{}))),"H3 unavailable")
+    return v.call_mcp_tool(c,args.tool,a)
+
+def main():
+    ap=argparse.ArgumentParser(description=__doc__)
+    sub=ap.add_subparsers(dest="command",required=True)
+    for name in ("doctor","roles","verify","role","shared","read","find","schema","call","project","packet","ingest","frame","check","shoot","fingerprints","compile"):
+        p=sub.add_parser(name)
+        if name in ("role","shared","read","find"):p.add_argument("role")
+        if name=="read":p.add_argument("doc")
+        if name in ("shared","read"):p.add_argument("section",nargs="?")
+        if name=="find":
+            p.add_argument("term")
+            p.add_argument("--limit",type=int,choices=[1,2,3],default=1)
+        if name in ("schema","call"):p.add_argument("tool")
+        if name=="call":p.add_argument("input",type=Path)
+        if name=="packet":
+            p.add_argument("folder",type=Path)
+            p.add_argument("unit")
+            p.add_argument("digest")
+        if name=="frame":
+            p.add_argument("project")
+            p.add_argument("result",type=Path)
+            p.add_argument("target",type=Path)
+        if name=="ingest":
+            p.add_argument("project")
+            p.add_argument("image",type=Path)
+        if name=="project":
+            p.add_argument("name")
+            p.add_argument("script",type=Path)
+        if name in ("check","shoot","fingerprints"):
+            p.add_argument("packet",type=Path)
+            p.add_argument("basis",type=Path)
+            p.add_argument("digest")
+        if name=="shoot":p.add_argument("journal",type=Path)
+        if name=="compile":
+            for opt in ("intent","template","quote","imports","index"):p.add_argument(opt,type=Path)
+        p.add_argument("--out",type=Path)
+    a=ap.parse_args()
+    if a.out:require(not a.out.exists(),"output exists, inspect prior result")
+    value=run(a)
+    if a.out:
+        save(a.out,value)
+        print("saved",a.out.name)
+    else:
+        print(value if isinstance(value,str) else json.dumps(value,ensure_ascii=False,indent=2))
+    if isinstance(value,dict) and (value.get("error") or value.get("error_code") or
+        value.get("state") in ("reconciliation_required","submission_unknown") or
+        a.command=="doctor" and (value["missing"] or not value["image"] or not value["video"])):
+        return 2
+    return 0
+
+if __name__=="__main__":
+    os.umask(0o077)
+    try:
+        sys.exit(main())
+    except Exception as exc:
+        safe=str(exc) if type(exc).__name__=="ClientError" and str(exc).startswith("Video MCP returned HTTP ") or type(exc) is ValueError or type(exc).__name__=="GateError" else "Inspect local inputs and Studio connectivity. Reconcile any in-flight task before retrying."
+        print(type(exc).__name__,safe[:190],file=sys.stderr)
+        sys.exit(1)

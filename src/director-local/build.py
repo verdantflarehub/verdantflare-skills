@@ -1,0 +1,115 @@
+"""Project one local director entry for pilot checks and the trusted Hub v4 builder."""
+from pathlib import Path
+import argparse, hashlib, json, re, subprocess, sys, zipfile
+SRC = Path(__file__).resolve().parents[1]
+SK = SRC.parent / 'skills'
+sys.path.insert(0, str(SRC / 'desktop-skill-delivery'))
+import video_projection
+sys.path.pop(0)
+NAME = 'verdantflare-director-local'
+ROLES = ['director-film','director-commercial','director-sequence','director-drama','director-episode'] + ['crew-'+s for s in
+  'story acting character storyboard camera lighting shot editing sound continuity set costume movement props dialogue style'.split()] + [
+  'craft-'+s for s in 'acting camera dialogue editing lighting sound stage'.split()]
+def sha(b):
+    return hashlib.sha256(b).hexdigest()
+def assemble(read_source=None):
+    files = {}
+    sources = {}
+    def add(name, source, change=None):
+        assert not source.is_symlink() and source.resolve().is_relative_to(SK.parent)
+        relative=source.relative_to(SK.parent).as_posix()
+        b=read_source(relative) if read_source else source.read_bytes()
+        body=change(b) if change else b
+        if re.search(rb'/(Users|home)/[A-Za-z0-9_.-]+/|-----BEGIN .*PRIVATE KEY|ghp_[A-Za-z0-9]{30,}|sk-[A-Za-z0-9]{35,}',body):
+            raise ValueError('inspect '+name)
+        if name in files: raise ValueError(name)
+        files[name]=body
+        sources[name]={'source':source.relative_to(SK.parent).as_posix(),'source_sha256':sha(b),'sha256':sha(body)}
+    def library(b):
+        # These are local reference excerpts, not additional installed skills.
+        s=re.sub(r'^---\n.*?\n---\n','',b.decode(),flags=re.S)
+        s=re.sub(r'<!--.*?-->','',s,flags=re.S)
+        # Collapse linked thumbnails before flattening ordinary links.
+        s=re.sub(r'\[!\[([^\]\n]*)\]\([^)]+\)\]\([^)]+\)',r'\1',s)
+        s=re.sub(r'!?' + r'\[([^\]\n]*)\]\([^)]+\)',r'\1',s)
+        s=re.sub(r'(?ms)^```.*?^```[^\n]*','',s)
+        return ('仅供岗位判断。执行用本包工作流，勿执行教材中的旧命令或更改渠道。\n'+s.strip()+'\n').encode()
+    root=SRC/"director-local"/NAME
+    for p in sorted(root.rglob('*')):
+        if p.is_file() and p.suffix in {'.md','.yaml','.py'} and not p.name.startswith('.'):
+            add(p.relative_to(root).as_posix(),p)
+    for role in ROLES:
+        base=SK/('verdantflare-'+role)
+        add('assets/roles/'+role+'/role.md',base/'SKILL.md',library)
+        for p in sorted((base/'references').rglob('*.md')):
+            if 'assets' in p.parts or p.name.endswith('-source.md'): continue
+            add('assets/roles/'+role+'/'+p.relative_to(base/'references').as_posix(),p,library)
+    for n in ('crew-task','crew-learning','crew-transfer','cross-shot-identity','director-project-workflow','multi-ref-video-shooting','visual-repair-consistency'):
+        add('assets/shared/'+n+'.md',SK/'_shared'/(n+'.md'),library)
+    add("assets/shared/crew_session.py",SK/"_shared/crew_session.py")
+    def blockout(b):
+        t=b.decode().replace('import argparse','import argparse\nimport re')
+        assert 'browser = p.chromium.launch(args=' in t
+        t=t.replace('browser = p.chromium.launch(args=', 'browser = p.chromium.launch(channel="chrome", args=')
+        t=t.replace("out_dir = Path(args.out_dir)", "out_dir = Path(args.out_dir).resolve()")
+        t=t.replace("out_dir.mkdir(parents=True, exist_ok=True)","out_dir.mkdir(parents=True, exist_ok=False)")
+        t=t.replace("for shot in shots:",'for shot in shots:\n            if not re.fullmatch("[a-zA-Z0-9_-]{1,64}",shot["id"]): raise ValueError("invalid shot id")')
+        return t.encode()
+    add("assets/runtime/blockout.py",SK/"verdantflare-crew-camera/scripts/render_3d_blockout.py",blockout)
+    for group, names in {
+       'crew-shot':['production_gate.py','validate_reference_reuse.py','visual-check-equivalence.json'],
+       'atomic-video':['shot_prompt.py','channel_contract.py','load_env.py','video_client.py']}.items():
+        for n in names:
+            rel='verdantflare-'+group+'/scripts/'+n
+            add('assets/runtime/'+rel,SK/rel,portable if n=='video_client.py' else None)
+    for role in ROLES:
+        prefix='assets/roles/'+role+'/'
+        assert any(n.startswith(prefix+'01.') for n in files), role
+    assert [p for p in files if Path(p).name=='SKILL.md']==['SKILL.md']
+    version=re.search(r'^  version: "([^"]+)"',files['SKILL.md'].decode(),re.M).group(1)
+    def git(*args):
+        return subprocess.check_output(['git','-C',str(SK.parent),*args]).decode().strip()
+    base=git('rev-parse','HEAD')
+    baseline={row.split('\t')[1]:row.split()[2] for row in git('ls-tree','-r',base,'--','skills').splitlines()}
+    examples=set()
+    local=[]
+    for name,meta in sources.items():
+        n=meta['source']
+        if not n.startswith('skills/'):continue
+        raw=(SK.parent/n).read_bytes()
+        if sha(raw)!=meta['source_sha256']:raise ValueError('source changed during build: '+n)
+        oid=hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()
+        if oid!=baseline.get(n):local.append(n)
+        if name.endswith('/scene-examples.md'):examples.add(n)
+    missing={n for n in baseline if n.endswith('/references/scene-examples.md')}-examples
+    if missing:raise ValueError('Missing role examples: '+str(sorted(missing)))
+    files['manifest.json']=(json.dumps(dict(id=NAME,version=version,roles=ROLES,files=sources,
+        skills_baseline=base,local_skill_inputs=sorted(local),examples=len(examples),
+        builder_sha256=sha(Path(__file__).read_bytes()),projection_sha256=sha(Path(video_projection.__file__).read_bytes())),
+        indent=2,sort_keys=True)+'\n').encode()
+    for n,b in files.items():
+        if n.endswith('.py'):compile(b,n,'exec')
+    return files
+
+def build(path):
+    files=assemble()
+    path.parent.mkdir(exist_ok=True,parents=True)
+    with zipfile.ZipFile(path,'w') as z:
+        for n,b in sorted(files.items()):
+            z.writestr(zipfile.ZipInfo(NAME+'/'+n),b,compress_type=zipfile.ZIP_DEFLATED)
+    print(len(files),'files',len(ROLES),'roles',path.stat().st_size,sha(path.read_bytes()))
+def portable(b):
+    # Only project the transport and gate dependencies, no alternate generation CLI.
+    roots,entry=video_projection.ROOTS,video_projection.ENTRY
+    try:
+        video_projection.ROOTS=('load_mcp_config','check_mcp_tools','call_mcp_tool',
+              'mcp_status','mcp_result','MCPToolError','ClientError')
+        video_projection.ENTRY=''
+        out=video_projection.project(b,sha(b))[0]
+        return out+b'\nfrom channel_contract import select_route, validate_capability, validate_tool\n'
+    finally:
+        video_projection.ROOTS,video_projection.ENTRY=roots,entry
+if __name__=='__main__':
+    ap=argparse.ArgumentParser()
+    ap.add_argument('output',type=Path)
+    build(ap.parse_args().output)

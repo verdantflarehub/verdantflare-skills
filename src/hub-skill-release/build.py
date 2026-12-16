@@ -116,13 +116,13 @@ def validate_recipe(recipe):
     return skills
 
 
-def lint_skills(root, skill_ids):
+def lint_skills(root, skill_ids, *, template_root='skills'):
     """Reject the whole release unless every selected source skill passes the repository lint."""
     failures = []
     for sid in sorted(skill_ids):
         result = subprocess.run(
             [sys.executable, '-I', '-B', '-X', 'utf8', str(root / LINTER), 'lint',
-             str(root / 'skills' / public_projection.source_id(sid)), '--style', 'numbered'],
+             str(root / template_root / public_projection.source_id(sid)), '--style', 'numbered'],
             capture_output=True, text=True, timeout=LINT_TIMEOUT)
         if result.returncode:
             failures.append(sid + ':\n' + (result.stdout + result.stderr).strip())

@@ -190,7 +190,10 @@ def build(root, recipe_name, skill_id, version, locks, *, allow_dirty=False, dep
         captured[name] = data
         return data
 
-    recipe = strict_json(source(recipe_name))
+    public = recipe_name == 'src/hub-skill-release/recipes/public.json'
+    director = public and skill_id == 'verdantflare-director-local'
+    # The composite entry is v4 only. Never add its generated files to a v3 snapshot.
+    recipe = strict_json(source('src/director-local/recipe.json' if director else recipe_name))
     common.require(isinstance(recipe, dict) and set(recipe) == {'skills'} and isinstance(recipe['skills'], list), 'invalid recipe')
     matches = [item for item in recipe['skills'] if item.get('id') == skill_id]
     common.require(len(matches) == 1, 'recipe must contain the target exactly once')
@@ -201,12 +204,29 @@ def build(root, recipe_name, skill_id, version, locks, *, allow_dirty=False, dep
     locked = dependency_locks(locks, item['requires'], skill_id)
     source('src/hub-skill-release/source_names.json')
     source(common.LINTER)
-    common.lint_skills(root, [skill_id])
-    public = recipe_name == 'src/hub-skill-release/recipes/public.json'
     payload = {}
+    if director:
+        import runpy
+        common.require(root.resolve() == Path(__file__).resolve().parents[2], 'director source root mismatch')
+        common.require(not locked and not item['requires'], 'director package must stand alone')
+        common.lint_skills(root, [skill_id], template_root='src/director-local')
+        builder = 'src/director-local/build.py'
+        source(builder)
+        source(public_projection.VIDEO_PROJECTOR)
+        projected = runpy.run_path(str(root / builder))['assemble'](source)
+        common.require(set(projected) == set(item['files']), 'director projection differs from recipe')
+        metadata = strict_json(projected['manifest.json'])
+        common.require(metadata['version'] == version and metadata['skills_baseline'] == state['commit'],
+                       'director source version mismatch')
+        common.require(allow_dirty or not metadata['local_skill_inputs'], 'uncommitted director sources')
+    else:
+        common.lint_skills(root, [skill_id])
     for name in item['files']:
         common.safe_path(name)
         common.require(not any(p.startswith('.') for p in name.split('/')), 'hidden source file rejected')
+        if director:
+            payload[skill_id + '/' + name] = projected[name]
+            continue
         key = public_projection.source_path(skill_id, name) if public else 'skills/' + public_projection.source_id(skill_id) + '/' + name
         raw = public_projection.release_names(name, source(key)) if skill_id in public_projection.SOURCE_NAMES else source(key)
         if public and name.endswith('.md'):

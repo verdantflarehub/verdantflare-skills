@@ -1,0 +1,4 @@
+interface:
+  display_name: "VF AI 导演 · 本地试用"
+  short_description: "把一两句创意拍成短片，组织剧本、关键帧、视频和审看"
+  default_prompt: "请用 $verdantflare-director-local 根据我的创意在 VF 做一支短片。"
