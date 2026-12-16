@@ -16,7 +16,7 @@ RECIPE = 'src/hub-skill-release/recipes/public.json'
 
 class DirectorRelease(unittest.TestCase):
     def test_director_delivery(self):
-        raw = v.build(ROOT, RECIPE, SID, '0.1.2', [], allow_dirty=True)
+        raw = v.build(ROOT, RECIPE, SID, '0.1.3', [], allow_dirty=True)
         with zipfile.ZipFile(io.BytesIO(raw)) as archive:
             sources = json.loads(archive.read('candidate/source-lock.json'))['files']
             data = archive.read('candidate/packages/' + SID + '.zip')

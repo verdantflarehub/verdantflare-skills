@@ -8,7 +8,8 @@ import re
 import sys
 import time
 import urllib.request
-from assemble import uuid7, packet, ingest
+from assemble import packet, ingest
+import destination
 
 ROOT = Path(__file__).resolve().parents[1]
 LIB = ROOT / "assets"
@@ -92,14 +93,9 @@ def knowledge(args,manifest):
 def config():
     # Use only a complete Studio pair from one source, never a legacy channel.
     import video_client as v
-    from load_env import _read
-    values=os.environ
-    if not any(k in values for k in ("STUDIO_MCP_URL","STUDIO_MCP_BEARER_TOKEN")):
-        values=_read(Path.cwd()/".env")
-    url=values.get("STUDIO_MCP_URL","")
-    token=values.get("STUDIO_MCP_BEARER_TOKEN","")
-    require(url.startswith("https://") and token,"Studio configuration missing. Run from the trusted project root.")
-    os.environ.update(STUDIO_MCP_URL=url,STUDIO_MCP_BEARER_TOKEN=token)
+    require(os.environ.get("STUDIO_MCP_URL","").startswith("https://") and
+            os.environ.get("STUDIO_MCP_BEARER_TOKEN","").strip(),
+            "独立脚本未接入 Studio。优先用宿主已连接的 Studio MCP，无需创建 .env。")
     return v.load_mcp_config()
 
 def retry_read(fn):
@@ -215,17 +211,31 @@ def run(args):
         return production(args)
     if args.command=="packet":
         return packet(args.folder,args.unit,args.digest,save)
-    if args.command=="project":
-        script=args.script.read_text(encoding="utf-8")
-        require(script.strip(),"empty script")
-        return dict(name=args.name,category="creative_video",entry_path="brief.md",
-                    entry_text=script,commit_id=uuid7())
+    if args.command in ("destinations","project","project-check"):
+        if args.destinations:
+            result=read(args.destinations)
+        else:
+            c=config()
+            result=retry_read(lambda:v.call_mcp_tool(c,"project.list",destination.QUERY))
+        if args.command=="destinations":
+            return destination.destinations(result)
+        if args.command=="project-check":
+            return destination.check_create(result,read(args.input))
+        return destination.draft(result,args.name,args.script.read_text(encoding="utf-8"),
+                                 args.group_id,args.personal)
     if args.command=="call":
         a=read(args.input)
         guard(args.tool,a)
         if args.tool=="project.crew_task":
             require(args.out,"save private task receipts with --out")
+    if args.command=="doctor" and not any(k in os.environ for k in ("STUDIO_MCP_URL","STUDIO_MCP_BEARER_TOKEN")):
+        return dict(state="use_host_mcp",generated=False,verified=False,
+                    next_tool="project.list",arguments=destination.QUERY,
+                    note="请用宿主的 Studio MCP 查询建项位置，脚本未检查模型或权限。")
     c=config()
+    if args.command=="call" and args.tool=="project.create":
+        fresh=retry_read(lambda:v.call_mcp_tool(c,"project.list",destination.QUERY))
+        destination.check_create(fresh,a)
     if args.command=="frame":return frame(v,c,read(args.result),args.project,args.target)
     if args.command=="ingest":
         return ingest(lambda op,data:v.call_mcp_tool(c,op,data), args.project,args.image)
@@ -234,7 +244,10 @@ def run(args):
         required="project.open project.list project.create project.commit project.commit_status artifact.read artifact.write image.create image.edit image.status image.result image.rate_content video.create video.preflight video.import_prepare video.import_chunk video.import_commit video.status video.result video.list video.rate_content project.crew_task".split()
         im=moss(retry_read(lambda:v.call_mcp_tool(c,"image.capabilities",{}))) if "image.capabilities" in tools else None
         route=h3(retry_read(lambda:v.call_mcp_tool(c,"video.capabilities",{}))) if "video.capabilities" in tools else None
-        return dict(tools=len(tools),missing=sorted(set(required)-tools.keys()),image=im and im["model"],
+        locations=None
+        if "project.list" in tools:
+            locations=destination.destinations(retry_read(lambda:v.call_mcp_tool(c,"project.list",destination.QUERY)))
+        return dict(destinations=locations,tools=len(tools),missing=sorted(set(required)-tools.keys()),image=im and im["model"],
           video=route and {k:route.get(k) for k in ["route","quality_profiles","wake_on_task","readiness","duration_seconds"]},
           generated=False)
     if args.command=="schema":
@@ -249,7 +262,7 @@ def run(args):
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
     sub=ap.add_subparsers(dest="command",required=True)
-    for name in ("doctor","roles","verify","role","shared","read","find","schema","call","project","packet","ingest","frame","check","shoot","fingerprints","compile"):
+    for name in ("doctor","roles","verify","role","shared","read","find","schema","call","destinations","project","project-check","packet","ingest","frame","check","shoot","fingerprints","compile"):
         p=sub.add_parser(name)
         if name in ("role","shared","read","find"):p.add_argument("role")
         if name=="read":p.add_argument("doc")
@@ -270,7 +283,14 @@ def main():
         if name=="ingest":
             p.add_argument("project")
             p.add_argument("image",type=Path)
+        if name in ("destinations","project","project-check"):
+            p.add_argument("--destinations",type=Path,help="current host project.list result")
+        if name=="project-check":
+            p.add_argument("input",type=Path)
         if name=="project":
+            choice=p.add_mutually_exclusive_group()
+            choice.add_argument("--group-id")
+            choice.add_argument("--personal",action="store_true")
             p.add_argument("name")
             p.add_argument("script",type=Path)
         if name in ("check","shoot","fingerprints"):
@@ -291,7 +311,7 @@ def main():
         print(value if isinstance(value,str) else json.dumps(value,ensure_ascii=False,indent=2))
     if isinstance(value,dict) and (value.get("error") or value.get("error_code") or
         value.get("state") in ("reconciliation_required","submission_unknown") or
-        a.command=="doctor" and (value["missing"] or not value["image"] or not value["video"])):
+        a.command=="doctor" and value.get("state")!="use_host_mcp" and (value["missing"] or not value["image"] or not value["video"])):
         return 2
     return 0
 

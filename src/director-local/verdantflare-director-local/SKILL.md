@@ -2,7 +2,7 @@
 name: verdantflare-director-local
 description: VF AI 导演本地试用。用户用一两句话想拍短片、连续短剧、广告、故事或返修镜头时，负责从创意到剧本、分镜图片、视频和 VF Studio 交片。只写剧本或只要图片时停在指定成果。限本地免费制作。
 metadata:
-  version: "0.1.2"
+  version: "0.1.3"
 ---
 
 # VF AI 导演
@@ -25,4 +25,6 @@ metadata:
 
 ## 3. 工具与命令
 
-从项目工作目录调用随包[检查与执行工具](scripts/vf.py)，不要切换到安装目录。下文 `VF` 代表 `python3 -B <本技能绝对目录>/scripts/vf.py`。生产前执行 `VF doctor`，方法检索用 `VF find crew-acting 等待`。仅在需要制作时读[本地执行约定](references/00.common.workflow.md)。
+从项目工作目录调用随包[检查与执行工具](scripts/vf.py)，不要切换到安装目录。下文 `VF` 代表 `python3 -B <本技能绝对目录>/scripts/vf.py`。方法检索用 `VF find crew-acting 等待`。需要制作时先读[本地执行约定](references/00.common.workflow.md)，优先使用宿主已连接的 Studio MCP，无需用户配置 .env。独立脚本没有连接时，继续用可用的宿主工具，不能据此判定模型离线。
+
+新建项目先调 `project.list`（`include_creation_groups=true`，`limit=1`）。仅在返回的可创建位置中选择，唯一位置自动用，多处按名称确认。组织项目必须在 `project.create` 传入对应 `group_id`。仅明确允许并选中个人项目时省略。没有建项权限就保留剧本和镜头单，说明所缺权限，禁止借用无关项目。

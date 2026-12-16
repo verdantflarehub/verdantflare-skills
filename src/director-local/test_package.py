@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 
 import build
@@ -55,12 +56,78 @@ class Package(unittest.TestCase):
         self.assertIn('听见',self.invoke('find','crew-acting','把等待演给对手'))
         self.assertEqual(0,json.loads(self.invoke('find','crew-shot','NO_MATCH_657'))['matches'])
         self.assertIn('岗位分工与执行',self.invoke('shared','crew-task','1.1'))
+    group_a="01974a1a-1234-7000-8000-000000000001"
+    group_b="01974a1a-1234-7000-8000-000000000002"
+    def response(self,groups=(),personal=False,**extra):
+        return dict(creation_groups=[dict(name="组"+k[-1],group_id=k) for k in groups],
+                    can_create_personal=personal,**extra)
+    def locations(self,data):
+        f=self.base/'locations.json'
+        f.write_text(json.dumps(data))
+        return str(f)
+    def project(self,data,*args,ok=True):
+        script=self.base/'new.md'
+        script.write_text('# 试片')
+        return self.invoke("project","试片",str(script),"--destinations",self.locations(data),*args,ok=ok)
     def test_new_project(self):
         script=self.base/'script.md'
         script.write_text('# 新故事\n灯熄灭了。')
-        result=json.loads(self.invoke("project","一盏灯",str(script)))
+        result=json.loads(self.invoke("project","一盏灯",str(script),"--destinations",
+                                     self.locations(self.response(personal=True))))
+        self.assertNotIn("group_id",result)
         self.assertEqual(result['entry_text'],script.read_text())
         self.assertRegex(result['commit_id'],r'^[0-9a-f-]{14}7[0-9a-f]{3}-[89ab]')
+    def test_host_member_one_group(self):
+        data=self.response([self.group_a],items=[dict(can_write=True,name="无关")])
+        result=json.loads(self.project(dict(structuredContent=data)))
+        self.assertEqual(result["group_id"],self.group_a)
+        self.assertEqual(set(result),{"name","group_id","category","entry_path","entry_text","commit_id"})
+        req=self.base/"create.json"
+        req.write_text(json.dumps(result))
+        self.assertEqual(json.loads(self.invoke("project-check",str(req),"--destinations",
+                                               self.locations(data))),result)
+        self.assertIn("停止写入",self.invoke("project-check",str(req),"--destinations",
+                     self.locations(self.response([self.group_b])),ok=False))
+    def test_member_choice(self):
+        for data in (self.response([self.group_a,self.group_b]),self.response([self.group_a],True)):
+            self.assertIn("多个",self.project(data,ok=False))
+            self.assertEqual(json.loads(self.project(data,"--group-id",self.group_a))["group_id"],self.group_a)
+        self.assertNotIn("group_id",json.loads(self.project(data,"--personal")))
+    def test_no_access_or_wrong_group(self):
+        self.assertIn("创建和编辑项目",self.project(self.response(items=[{"can_write":True}]),ok=False))
+        data=self.response([self.group_a])
+        self.assertIn("停止写入",self.project(data,"--group-id",self.group_b,ok=False))
+        self.assertIn("不能建个人",self.project(data,"--personal",ok=False))
+    def test_bad_response(self):
+        for bad in ({},self.response([self.group_a]*2),self.response(["bad"]),
+                    self.response(personal="false"),self.response([self.group_a],isError=True),
+                    self.response([self.group_a],error_code="denied")):
+            self.assertIn("回执无效",self.project(bad,ok=False))
+    def test_call_checks_current_grants_before_create(self):
+        sys.path[:0]=[str(self.root/'scripts'),str(self.root/'assets/runtime/verdantflare-atomic-video/scripts')]
+        try:
+            import vf,video_client,argparse
+            req=self.base/"member-create.json"
+            args=argparse.Namespace(command="call",tool="project.create",input=req)
+            data=self.response([self.group_a])
+            payload=json.loads(self.project(data))
+            req.write_text(json.dumps(payload))
+            with patch.object(vf,"config",return_value=object()),patch.object(video_client,"call_mcp_tool") as call:
+                call.side_effect=[data,{"project_id":"created"}]
+                self.assertEqual(vf.run(args),{"project_id":"created"})
+                self.assertEqual([x.args[1:] for x in call.call_args_list],
+                    [("project.list",{"include_creation_groups":True,"limit":1}),("project.create",payload)])
+                call.reset_mock()
+                call.side_effect=[self.response()]
+                with self.assertRaisesRegex(ValueError,"创建和编辑项目"): vf.run(args)
+                self.assertEqual(call.call_count,1)
+                call.reset_mock()
+                del payload["group_id"]
+                req.write_text(json.dumps(payload))
+                call.side_effect=[data]
+                with self.assertRaisesRegex(ValueError,"不能建个人"): vf.run(args)
+                self.assertEqual(call.call_count,1)
+        finally:del sys.path[:2]
     def test_no_bypass(self):
         for op,channel in [('image.create','external'),('image.edit','default'),('video.preflight','external'),('video.create','h3-singularity')]:
             a=self.base/'request.json'
@@ -86,7 +153,19 @@ class Package(unittest.TestCase):
             sys.path.pop(0)
 
     def test_missing_config(self):
-        self.assertIn('Studio configuration missing',self.invoke('doctor',ok=False))
+        env=self.base/'.env'
+        env.write_bytes(b'\xff')
+        try:
+            state=json.loads(self.invoke("doctor"))
+            self.assertEqual(state["state"],"use_host_mcp")
+            self.assertFalse(state["verified"])
+            self.assertEqual(state["arguments"],{"include_creation_groups":True,"limit":1})
+            self.assertIn("宿主",self.invoke("destinations",ok=False))
+            self.assertTrue(json.loads(self.project(self.response([self.group_a])))["group_id"])
+            self.assertFalse(list(self.root.rglob("load_env.py")))
+            client=next(self.root.rglob("video_client.py"))
+            self.assertNotIn("load_env",client.read_text())
+        finally:env.unlink()
     def test_integrity(self):
         f=self.root/'assets/roles/crew-shot/role.md'
         data=f.read_bytes()

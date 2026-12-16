@@ -148,7 +148,6 @@
         "assets/roles/director-sequence/scene-examples.md",
         "assets/runtime/blockout.py",
         "assets/runtime/verdantflare-atomic-video/scripts/channel_contract.py",
-        "assets/runtime/verdantflare-atomic-video/scripts/load_env.py",
         "assets/runtime/verdantflare-atomic-video/scripts/shot_prompt.py",
         "assets/runtime/verdantflare-atomic-video/scripts/video_client.py",
         "assets/runtime/verdantflare-crew-shot/scripts/production_gate.py",
@@ -169,6 +168,7 @@
         "references/03.film.entrypoint.md",
         "references/03.film.workflow.md",
         "scripts/assemble.py",
+        "scripts/destination.py",
         "scripts/vf.py"
       ]
     }

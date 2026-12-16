@@ -58,7 +58,7 @@ def assemble(read_source=None):
     add("assets/runtime/blockout.py",SK/"verdantflare-crew-camera/scripts/render_3d_blockout.py",blockout)
     for group, names in {
        'crew-shot':['production_gate.py','validate_reference_reuse.py','visual-check-equivalence.json'],
-       'atomic-video':['shot_prompt.py','channel_contract.py','load_env.py','video_client.py']}.items():
+       'atomic-video':['shot_prompt.py','channel_contract.py','video_client.py']}.items():
         for n in names:
             rel='verdantflare-'+group+'/scripts/'+n
             add('assets/runtime/'+rel,SK/rel,portable if n=='video_client.py' else None)
@@ -106,6 +106,12 @@ def portable(b):
               'mcp_status','mcp_result','MCPToolError','ClientError')
         video_projection.ENTRY=''
         out=video_projection.project(b,sha(b))[0]
+        # Both the CLI and its separate production adapter must avoid implicit file discovery.
+        for old,new in [(b'from load_env import load_env\n', b''),
+                        (b'values = load_env()', b'values = os.environ')]:
+            if out.count(old)!=1:
+                raise ValueError("unexpected Video configuration loader")
+            out=out.replace(old,new)
         return out+b'\nfrom channel_contract import select_route, validate_capability, validate_tool\n'
     finally:
         video_projection.ROOTS,video_projection.ENTRY=roots,entry
