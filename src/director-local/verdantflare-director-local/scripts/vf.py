@@ -65,7 +65,7 @@ def knowledge(args,manifest):
     if cmd=="roles":
         return manifest["roles"]
     if cmd=="verify":
-        return dict(version=manifest["version"],vf_director=manifest["vf_director"],files=len(manifest["files"]),roles=len(manifest["roles"]),examples=manifest["examples"],
+        return dict(new_project="project-start",resume="已建只打开。新建请重读当前执行约定第 2 节，用 project-start 保留原提交。",version=manifest["version"],vf_director=manifest["vf_director"],files=len(manifest["files"]),roles=len(manifest["roles"]),examples=manifest["examples"],
                     baseline=manifest["skills_baseline"],local_inputs=len(manifest["local_skill_inputs"]))
     if cmd=="shared":
         require(re.fullmatch('[a-z-]+',args.role),"invalid reference")
@@ -221,6 +221,14 @@ def run(args):
         return production(args)
     if args.command=="packet":
         return packet(args.folder,args.unit,args.digest,save)
+    if args.command=="project-start":
+        import project_start
+        call=None
+        if not (args.host or args.legacy) and all(os.environ.get(k) for k in ("STUDIO_MCP_URL","STUDIO_MCP_BEARER_TOKEN")):
+            c=config()
+            def call(request):
+                return v._mcp_json_request(c,"tools/call",dict(name="project.create",arguments=request))
+        return project_start.start(args,v.DIRECTOR_MARKER,call)
     if args.command in ("destinations","project","project-check"):
         if args.destinations:
             result=read(args.destinations)
@@ -272,7 +280,7 @@ def run(args):
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
     sub=ap.add_subparsers(dest="command",required=True)
-    for name in ("doctor","roles","verify","role","shared","read","find","schema","call","destinations","project","project-check","packet","ingest","frame","check","shoot","fingerprints","compile"):
+    for name in ("doctor","roles","verify","role","shared","read","find","schema","call","destinations","project-start","project","project-check","packet","ingest","frame","check","shoot","fingerprints","compile"):
         p=sub.add_parser(name)
         if name in ("role","shared","read","find"):p.add_argument("role")
         if name=="read":p.add_argument("doc")
@@ -297,7 +305,10 @@ def main():
             p.add_argument("--destinations",type=Path,help="current host project.list result")
         if name=="project-check":
             p.add_argument("input",type=Path)
-        if name=="project":
+        if name=="project-start":
+            p.add_argument("--legacy", action="store_true", help="resume with cached Studio tool schemas")
+            p.add_argument("--host",action="store_true",help="return exact native Studio MCP arguments")
+        if name in ("project","project-start"):
             choice=p.add_mutually_exclusive_group()
             choice.add_argument("--group-id")
             choice.add_argument("--personal",action="store_true")
@@ -319,6 +330,8 @@ def main():
         print("saved",a.out.name)
     else:
         print(value if isinstance(value,str) else json.dumps(value,ensure_ascii=False,indent=2))
+    if a.command=="project-start" and value["state"] not in ("ready","use_host_mcp"):
+        return 2
     if isinstance(value,dict) and (value.get("error") or value.get("error_code") or
         value.get("state") in ("reconciliation_required","submission_unknown") or
         a.command=="doctor" and value.get("state")!="use_host_mcp" and (value["missing"] or not value["image"] or not value["video"])):

@@ -169,6 +169,7 @@
         "references/03.film.workflow.md",
         "scripts/assemble.py",
         "scripts/destination.py",
+        "scripts/project_start.py",
         "scripts/vf.py"
       ]
     }

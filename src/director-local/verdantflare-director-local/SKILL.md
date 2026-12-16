@@ -2,7 +2,7 @@
 name: verdantflare-director-local
 description: VF AI 导演本地试用。用户用一两句话想拍短片、连续短剧、广告、故事或返修镜头时，负责从创意到剧本、分镜图片、视频和 VF Studio 交片。只写剧本或只要图片时停在指定成果。限本地免费制作。
 metadata:
-  version: "0.1.4"
+  version: "0.1.5"
 ---
 
 # VF AI 导演
@@ -29,4 +29,4 @@ metadata:
 
 本轮第一次使用 Studio 前按本地执行约定核对实际加载的包。脚本自动随调用发送版本标记。宿主直调时先运行 `VF verify`，仅在工具声明支持时把输出的 `vf_director` 原样附在本轮项目查询、打开和创建请求中。标记不进入剧本或拍摄参数，缺少上报能力不影响创作。
 
-新建项目先调 `project.list`（`include_creation_groups=true`，`limit=1`）。仅在返回的可创建位置中选择，唯一位置自动用，多处按名称确认。组织项目必须在 `project.create` 传入对应 `group_id`。仅明确允许并选中个人项目时省略。没有建项权限就保留剧本和镜头单，说明所缺权限，禁止借用无关项目。
+原会话继续时先从当前安装目录重读本节、运行 `VF verify` 并核对原项目或建项记录。已建项目只打开，旧请求结果未知先对账。确认新建才执行 `VF project-start 片名 script.md --host`，将输出 arguments 整体交宿主 `project.create` 一次。旧会话工具缺 vf_destination 时按 §2 使用同一命令的 --legacy 模式。受控脚本直连时去掉 --host。不要自己拼参数、逐步猜权限、要求用户重开会话或配置 .env。只有 ready 且可写才继续。多个位置只问归属，按[执行约定 §2](references/00.common.workflow.md)恢复。

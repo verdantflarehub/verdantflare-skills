@@ -25,6 +25,12 @@ class Package(unittest.TestCase):
             assert sum(Path(k).name=="SKILL.md" for k in z.namelist())==1
             z.extractall(cls.base)
         cls.root=cls.base/build.NAME
+        # Coverage imports the source CLI. Package tests must import only the
+        # extracted CLI even when both suites share the unittest process.
+        for key in ("vf","assemble","destination","project_start"):
+            previous=sys.modules.pop(key,None)
+            cls.addClassCleanup(lambda k=key,old=previous:
+                sys.modules.pop(k,None) if old is None else sys.modules.__setitem__(k,old))
     def invoke(self,*args,ok=True):
         p=subprocess.run([sys.executable,'-B',str(self.root/'scripts/vf.py'),*args],cwd=self.base,env={},
                          capture_output=True,text=True)
@@ -69,6 +75,47 @@ class Package(unittest.TestCase):
         script=self.base/'new.md'
         script.write_text('# 试片')
         return self.invoke("project","试片",str(script),"--destinations",self.locations(data),*args,ok=ok)
+    def test_project_start_reuses_host_commit(self):
+        with tempfile.TemporaryDirectory(dir=self.base) as folder:
+            src=Path(folder)/"script.md"
+            src.write_text("广告")
+            def invoke(*extra):
+                return subprocess.run([sys.executable,"-B",str(self.root/"scripts/vf.py"),
+                    "project-start","广告",str(src),*extra],env={},cwd=folder,capture_output=True,text=True)
+            first=json.loads(invoke("--host").stdout)
+            self.assertEqual(first["state"],"use_host_mcp")
+            self.assertEqual(first["next_tool"],"project.create")
+            a=first["arguments"]
+            self.assertEqual(a["vf_destination"],"auto")
+            self.assertNotIn("group_id",a)
+            self.assertTrue(a["vf_director"].startswith("0.1.5:"))
+            b=json.loads(invoke().stdout)["arguments"]
+            self.assertNotEqual(a["vf_director"],b["vf_director"])
+            self.assertEqual(a["commit_id"],b["commit_id"])
+            c=json.loads(invoke("--group-id",self.group_a).stdout)["arguments"]
+            self.assertEqual(c["group_id"],self.group_a)
+            self.assertEqual(c["commit_id"],a["commit_id"])
+            self.assertNotIn("广告",(Path(folder)/".vf-project-start.json").read_text())
+            def reply(step,value):
+                (Path(folder)/step["save_as"]).write_text(json.dumps(value))
+            query=json.loads(invoke("--legacy").stdout)
+            self.assertEqual(query["arguments"],{"limit":1,"include_creation_groups":True})
+            reply(query,self.response([self.group_a]))
+            create=json.loads(invoke("--legacy").stdout)
+            self.assertEqual(create["next_tool"],"project.create")
+            self.assertEqual(create["arguments"]["group_id"],self.group_a)
+            self.assertEqual(create["arguments"]["commit_id"],a["commit_id"])
+            self.assertNotIn("vf_destination",create["arguments"])
+            receipt=dict(project_id=self.group_b,revision_id=a["commit_id"])
+            reply(create,receipt)
+            opened=json.loads(invoke("--legacy").stdout)
+            self.assertEqual(opened["arguments"],dict(project_id=self.group_b,require_write=True))
+            reply(opened,dict(receipt,can_write=False))
+            self.assertEqual(json.loads(invoke("--legacy").stdout)["state"],"readback_failed")
+            reply(opened,dict(receipt,can_write=True))
+            self.assertEqual(json.loads(invoke("--legacy").stdout)["state"],"ready")
+            src.write_text("different")
+            self.assertNotEqual(invoke().returncode,0)
     def test_new_project(self):
         script=self.base/'script.md'
         script.write_text('# 新故事\n灯熄灭了。')
@@ -137,7 +184,7 @@ class Package(unittest.TestCase):
             import vf, video_client, production_gate
             evidence=json.loads(self.invoke("verify"))
             digest=hashlib.sha256((self.root/"manifest.json").read_bytes()).hexdigest()
-            prefix="0.1.4:"+digest+":"
+            prefix="0.1.5:"+digest+":"
             self.assertRegex(evidence["vf_director"],"^"+re.escape(prefix)+"[0-9a-f]{32}$")
             self.assertNotEqual(evidence["vf_director"],json.loads(self.invoke("verify"))["vf_director"])
             req=self.base/"diagnostic.json"
