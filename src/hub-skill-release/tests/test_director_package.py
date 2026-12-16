@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -12,11 +13,12 @@ import version_build as v
 
 SID = 'verdantflare-director-local'
 RECIPE = 'src/hub-skill-release/recipes/public.json'
+VERSION = '0.1.4'
 
 
 class DirectorRelease(unittest.TestCase):
     def test_director_delivery(self):
-        raw = v.build(ROOT, RECIPE, SID, '0.1.4', [], allow_dirty=True)
+        raw = v.build(ROOT, RECIPE, SID, VERSION, [], allow_dirty=True)
         with zipfile.ZipFile(io.BytesIO(raw)) as archive:
             sources = json.loads(archive.read('candidate/source-lock.json'))['files']
             data = archive.read('candidate/packages/' + SID + '.zip')
@@ -32,8 +34,20 @@ class DirectorRelease(unittest.TestCase):
                 self.assertEqual(plan['files'][SID+'/'+name]['sha256'], entry['sha256'])
             self.assertIn('src/director-local/recipe.json', sources)
             self.assertIn('src/director-local/build.py', sources)
+            self.assertIn('src/director-local/knowledge_coverage.py', sources)
             self.assertIn('src/desktop-skill-delivery/video_projection.py', sources)
 
     def test_wrong_version_rejected(self):
         with self.assertRaisesRegex(ValueError, 'director source version mismatch'):
             v.build(ROOT, RECIPE, SID, '0.0.0', [], allow_dirty=True)
+
+    def test_final_zip_missing_knowledge_rejected(self):
+        pack = v.common.zip_bytes
+        name = SID + '/assets/roles/crew-movement/scene-examples.md'
+
+        def lose_page(files):
+            return pack({k: data for k, data in files.items() if k != name})
+
+        with patch.object(v.common, 'zip_bytes', side_effect=lose_page):
+            with self.assertRaisesRegex(ValueError, 'package inventory mismatch.*crew-movement/scene-examples'):
+                v.build(ROOT, RECIPE, SID, VERSION, [], allow_dirty=True)

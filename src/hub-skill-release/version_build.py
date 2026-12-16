@@ -213,7 +213,9 @@ def build(root, recipe_name, skill_id, version, locks, *, allow_dirty=False, dep
         builder = 'src/director-local/build.py'
         source(builder)
         source(public_projection.VIDEO_PROJECTOR)
-        projected = runpy.run_path(str(root / builder))['assemble'](source)
+        source('src/director-local/knowledge_coverage.py')
+        director_builder = runpy.run_path(str(root / builder))
+        projected = director_builder['assemble'](source)
         common.require(set(projected) == set(item['files']), 'director projection differs from recipe')
         metadata = strict_json(projected['manifest.json'])
         common.require(metadata['version'] == version and metadata['skills_baseline'] == state['commit'],
@@ -260,6 +262,8 @@ def build(root, recipe_name, skill_id, version, locks, *, allow_dirty=False, dep
         'files': {path: common.record(data) for path, data in sorted(payload.items())}})
     payload[guide_path] = render_guide('Install.md', '见下载页或包外同版指南，解压后按 offline-plan.json 校验')
     package = common.zip_bytes(payload)
+    if director:
+        director_builder['check_coverage'](package)
     fm = common.encoded({'skill_id': skill_id, 'files': [{'path': path, **common.record(raw)} for path, raw in sorted(payload.items())]})
     guides = {name: render_guide(name, common.sha(package)) for name in ('Install.md', 'USER-SKILLS.md')}
     for name in ('src/hub-skill-release/build.py', 'src/hub-skill-release/version_build.py', 'src/hub-skill-release/public_projection.py'):

@@ -1,6 +1,6 @@
 """Project one local director entry for pilot checks and the trusted Hub v4 builder."""
 from pathlib import Path
-import argparse, hashlib, json, re, subprocess, sys, zipfile
+import argparse, hashlib, io, json, re, subprocess, sys, zipfile
 SRC = Path(__file__).resolve().parents[1]
 SK = SRC.parent / 'skills'
 sys.path.insert(0, str(SRC / 'desktop-skill-delivery'))
@@ -12,6 +12,25 @@ ROLES = ['director-film','director-commercial','director-sequence','director-dra
   'craft-'+s for s in 'acting camera dialogue editing lighting sound stage'.split()]
 def sha(b):
     return hashlib.sha256(b).hexdigest()
+def library(b):
+    # These are local reference excerpts, not additional installed skills.
+    s=re.sub(r'^---\n.*?\n---\n','',b.decode(),flags=re.S)
+    s=re.sub(r'<!--.*?-->','',s,flags=re.S)
+    # Collapse linked thumbnails before flattening ordinary links.
+    s=re.sub(r'\[!\[([^\]\n]*)\]\([^)]+\)\]\([^)]+\)',r'\1',s)
+    s=re.sub(r'!?' + r'\[([^\]\n]*)\]\([^)]+\)',r'\1',s)
+    s=re.sub(r'(?ms)^```.*?^```[^\n]*','',s)
+    return ('仅供岗位判断。执行用本包工作流，勿执行教材中的旧命令或更改渠道。\n'+s.strip()+'\n').encode()
+
+def check_coverage(package):
+    checker = SRC / 'director-local/knowledge_coverage.py'
+    result = subprocess.run([sys.executable, '-I', '-B', str(checker), '-'],
+                            input=package, stderr=subprocess.PIPE)
+    message = result.stderr.decode('utf-8', errors='replace').strip()
+    if result.returncode:
+        raise ValueError(message or 'director knowledge check failed')
+    print(message, file=sys.stderr)
+
 def assemble(read_source=None):
     files = {}
     sources = {}
@@ -25,15 +44,6 @@ def assemble(read_source=None):
         if name in files: raise ValueError(name)
         files[name]=body
         sources[name]={'source':source.relative_to(SK.parent).as_posix(),'source_sha256':sha(b),'sha256':sha(body)}
-    def library(b):
-        # These are local reference excerpts, not additional installed skills.
-        s=re.sub(r'^---\n.*?\n---\n','',b.decode(),flags=re.S)
-        s=re.sub(r'<!--.*?-->','',s,flags=re.S)
-        # Collapse linked thumbnails before flattening ordinary links.
-        s=re.sub(r'\[!\[([^\]\n]*)\]\([^)]+\)\]\([^)]+\)',r'\1',s)
-        s=re.sub(r'!?' + r'\[([^\]\n]*)\]\([^)]+\)',r'\1',s)
-        s=re.sub(r'(?ms)^```.*?^```[^\n]*','',s)
-        return ('仅供岗位判断。执行用本包工作流，勿执行教材中的旧命令或更改渠道。\n'+s.strip()+'\n').encode()
     root=SRC/"director-local"/NAME
     for p in sorted(root.rglob('*')):
         if p.is_file() and p.suffix in {'.md','.yaml','.py'} and not p.name.startswith('.'):
@@ -93,11 +103,15 @@ def assemble(read_source=None):
 
 def build(path):
     files=assemble()
-    path.parent.mkdir(exist_ok=True,parents=True)
-    with zipfile.ZipFile(path,'w') as z:
+    stream=io.BytesIO()
+    with zipfile.ZipFile(stream,'w') as z:
         for n,b in sorted(files.items()):
             z.writestr(zipfile.ZipInfo(NAME+'/'+n),b,compress_type=zipfile.ZIP_DEFLATED)
-    print(len(files),'files',len(ROLES),'roles',path.stat().st_size,sha(path.read_bytes()))
+    package=stream.getvalue()
+    check_coverage(package)
+    path.parent.mkdir(exist_ok=True,parents=True)
+    path.write_bytes(package)
+    print(len(files),'files',len(ROLES),'roles',len(package),sha(package))
 def portable(b):
     # Only project the transport and gate dependencies, no alternate generation CLI.
     roots,entry=video_projection.ROOTS,video_projection.ENTRY
