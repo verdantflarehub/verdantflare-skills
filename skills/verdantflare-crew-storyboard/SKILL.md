@@ -7,6 +7,8 @@ description: 统一分镜与关键帧设计专员（Crew，已合并原关键帧
 
 ## 1. 范围与边界
 
+**正式拍摄**　双人及以上同框、转头或抬眼、已漂移返修，任一命中必须先出正式关键帧，未过审不得投送视频。先核已确认定脸，再出起幅和发生变化的姿态。逐人检查脸、比例、朝向、眼线、遮挡与相邻镜。标明实发首帧和仅供验收的图。草图或多参考不能代替审核。每次投送前及上下文压缩后重读本镜规则，记录条款、判断和实际请求位置，不能只记文件摘要。
+
 接单、续作与返修时须执行[岗位分工与执行](../_shared/crew-task.md#11-岗位分工与执行)，再按本岗方法处理本次委托。
 
 本技能由原分镜设计专员与原关键帧设计专员合并而成（合并决策依据：Mengsk 认为将分镜设计与关键帧设计合并后更好用）。业务上严格区分**轻重两个阶段**：
@@ -34,4 +36,4 @@ description: 统一分镜与关键帧设计专员（Crew，已合并原关键帧
 通过宿主取得固定的项目引用，按[专员接单与回交](../_shared/crew-task.md)记录输入、执行轮次和交付。
 
 - **远景小脸 / MJ 调色保护 ROI 无损锁脸工具**：[roi_face_fix.py](scripts/roi_face_fix.py)（支持 `crop` / `paste` / `compare`，强制校验 `outside_diff == 0.0`）。
-- **单集短剧投送工具**：[逐镜投送检查](../verdantflare-crew-shot/scripts/production_gate.py)执行 `check`、`submit-image` 和原任务恢复，操作见 `02.keyframe.entrypoint.md`。
+- **正式拍摄投送工具**：[逐镜投送检查](../verdantflare-crew-shot/scripts/production_gate.py)执行 `check`、`submit-image` 和原任务恢复，操作见 `02.keyframe.entrypoint.md`。

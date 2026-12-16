@@ -253,7 +253,7 @@ def reviewed_shot(unit, basis_root):
     return shot
 
 
-def check_shot_inputs(shot, request, imports, base):
+def check_shot_inputs(shot, request, imports, base, review_only=None):
     if "references" in request and "video_capability" in shot:
         channel = shot["video_capability"]
         require((request.get("route"), request.get("model")) == (channel["route"], channel["model"]),
@@ -285,6 +285,10 @@ def check_shot_inputs(shot, request, imports, base):
             if record['artifact_id'] == opening_id:
                 require(record['sha256'] not in boards, 'body_board_used_as_opening_frame')
     for key, asset in shot['references'].items():
+        if review_only and key in review_only:
+            require(key not in images and review_only[key]['sha256'] == asset['sha256'],
+                    'review_source_changed:' + key)
+            continue
         record = images.get(key, {})
         require(record.get('sha256') == asset['sha256'], 'shot_image_missing_or_changed:' + key)
     # Studio Video separates media by kind. A valid file receipt alone cannot
@@ -326,6 +330,42 @@ def check_shot_inputs(shot, request, imports, base):
                         'shot_import_media_slot_mismatch:' + key)
 
 
+def check_rule_reads(request, unit, semantics):
+    """Verify recorded decisions against actual slots, not claims of comprehension."""
+    sessions = unit.get('sessions', {})
+    roles = ('director', 'submitter', 'identity')
+    require(isinstance(sessions, dict) and all(isinstance(sessions.get(k), str)
+            and sessions[k].strip() == sessions[k] and sessions[k] for k in roles),
+            'production_sessions_missing')
+    require(len({sessions[k] for k in roles}) == 3, 'production_sessions_not_independent')
+    reads = semantics.get('rule_reads')
+    require(isinstance(reads, list) and reads, 'shot_rule_reads_missing')
+    phases = set()
+    for entry in reads:
+        require(entry.get('session') == sessions['submitter'] and entry.get('shot_id') == unit['shot_id']
+                and entry.get('idempotency_key') == request['idempotency_key'], 'shot_rule_read_wrong_take')
+        require(all(isinstance(entry.get(k), str) and entry[k].strip()
+                    for k in ('rule', 'decision', 'field'))
+                and not re.fullmatch(r'(sha256:)?[a-fA-F0-9]{64}', entry['rule'].strip()),
+                'shot_rule_decision_missing')
+        parts = entry['field'].split('.')
+        require(parts[0] not in ('title', 'idempotency_key', 'project_id'), 'shot_rule_field_invalid')
+        value = request
+        for part in parts:
+            if isinstance(value, list) and part.isdecimal() and int(part) < len(value):
+                value = value[int(part)]
+            else:
+                require(isinstance(value, dict) and part in value, 'shot_rule_field_invalid')
+                value = value[part]
+        require('value' in entry and entry['value'] is not None and
+                refs.request_digest(entry['value']) == refs.request_digest(value), 'shot_rule_value_mismatch')
+        phases.add(entry.get('phase'))
+    require('before_submit' in phases, 'before_submit_read_missing')
+    require(isinstance(unit.get('after_compaction'), bool), 'context_state_missing')
+    if unit['after_compaction']:
+        require('after_compaction' in phases, 'after_compaction_read_missing')
+
+
 def check_preparation_evidence(request, unit, data, base, fingerprints):
     """Check scope and binding of observations; never infer visual truth from files."""
     checks = data['semantics']['checks']
@@ -341,12 +381,42 @@ def check_preparation_evidence(request, unit, data, base, fingerprints):
             verified(evidence, base)
         return item
 
-    if request.get('image_guidance') == 'first_frame':
-        quality = observation('input_quality')
+    review = unit.get('review_requirements', {})
+    video = 'references' in request
+    if video:
+        require(all(isinstance(review.get(k), bool) for k in ('identity_drift', 'turn_or_gaze')),
+                'shot_risk_declaration_missing')
+    actors = review.get('actors', {})
+    identity = video and (len(actors) >= 2 or review['identity_drift'])
+    keyframe = identity or (video and review['turn_or_gaze'])
+    if keyframe and local_h3(request):
+        require(request.get('image_guidance') == 'first_frame', 'h3_keyframe_guidance_required')
+    if keyframe or request.get('image_guidance') == 'first_frame':
         images = request.get('references', {}).get('images', [])
         require(bool(images), 'quality_first_frame_missing')
         imported = [x for x in data['imports'] if x.get('artifact_id') == images[0]['artifact_id']]
         require(len(imported) == 1, 'quality_first_frame_ambiguous')
+        if identity:
+            require(bool(actors), 'identity_cast_missing')
+            item = checks.get('identity')
+            require(isinstance(item, dict), 'identity_review_missing')
+            require(item.get('subject_sha256') == imported[0]['sha256']
+                    and item.get('artifact_id') == images[0]['artifact_id'], 'identity_first_frame_changed')
+            require(item.get('reviewer') == unit['sessions']['identity'], 'identity_reviewer_not_independent')
+            observation('identity')
+            people = item.get('actors')
+            require(isinstance(people, dict) and people.keys() == actors.keys(), 'identity_roster_mismatch')
+            for name, actor in actors.items():
+                person = people[name]
+                require(person.get('original_identity') == actor['original_identity']
+                        and person.get('outcome') == 'pass' and isinstance(person.get('observation'), str)
+                        and person['observation'].strip(), 'identity_actor_unverified:' + name)
+        quality = observation('input_quality')
+        if keyframe:
+            require(quality['reviewer'] == unit['sessions']['director'], 'director_keyframe_review_missing')
+            source = next(r for r in data['audit']['references'] if r['key'] == imported[0]['key'])
+            approval = strict_load(verified(source['source_review'], base))
+            require(approval.get('decision') == 'approved', 'keyframe_not_approved')
         require(quality.get('subject_sha256') == imported[0]['sha256'], 'quality_wrong_input')
         require(quality.get('inspection_scale') == 'native_pixels', 'quality_native_review_missing')
         require(bool(quality.get('source_lineage')), 'quality_lineage_missing')
@@ -402,6 +472,36 @@ def prompt_mapping(preflight, request):
     return sorted(result, key=lambda row: row[:3])
 
 
+def local_h3(request):
+    if request.get('route') not in ('h3-fasth3', 'h3-singularity'):
+        return False
+    require(request.get('model') == 'minimax-h3-ref2va', 'local_h3_model_required')
+    return True
+
+
+def check_h3_preflight(request, quote):
+    # Both H3 routes validate inputs without starting a GPU or issuing a price quote.
+    error = 'service_preflight_not_ready'
+    require(isinstance(quote, dict) and quote.get('status') == 'validated'
+            and quote.get('can_submit', True) is True
+            and not quote.get('error') and not quote.get('blocked_reason'), error)
+    require(isinstance(quote.get('prompt'), str) and isinstance(request.get('prompt'), str)
+            and quote['prompt'].strip() and quote['prompt'].strip() == request['prompt'].strip(),
+            'preflight_prompt_differs_from_request')
+    output = quote.get('resolved_output')
+    require(isinstance(quote.get('input_digest'), str)
+            and re.fullmatch(r'sha256:[0-9a-f]{64}', quote['input_digest'])
+            and isinstance(output, dict)
+            and all(type(output.get(k)) is int and output[k] > 0 for k in ('frames', 'width', 'height'))
+            and quote.get('image_guidance') == request.get('image_guidance'), error)
+    if 'runtime_readiness' in quote:
+        require(quote['runtime_readiness'] == 'operator_managed'
+                and quote.get('operator_app_id') == 'video-engine-cluster'
+                and quote.get('wake_on_task') is True, error)
+    if request.get('audio_guidance') == 'timeline':
+        check_timeline_audio(quote)
+
+
 def check_compiled_prompt(request, unit, basis_root, shot, imports, preflight):
     dialect = (request.get('route'), request.get('model'))
     if dialect[0] == 'grok':
@@ -412,7 +512,7 @@ def check_compiled_prompt(request, unit, basis_root, shot, imports, preflight):
         compiled = grok_shot.render(data, dialect[1])
         require(all(request.get(k) == val for k, val in compiled.items()), 'grok_request_changed')
         return None
-    h3 = dialect == ('h3-fasth3', 'minimax-h3-ref2va')
+    h3 = local_h3(request)
     if not h3 and dialect != ('fal', 'bytedance-seedance-2.0-reference-to-video'):
         return None
     require('prompt_intent' in unit, 'director_prompt_intent_required')
@@ -432,6 +532,8 @@ def check_compiled_prompt(request, unit, basis_root, shot, imports, preflight):
         raise GateError('shot_prompt_compile_failed:' + str(exc)) from exc
     require(actual['references'] == request.get('references'), 'reference_purposes_differ_from_director_compilation')
     require(actual['prompt'] == request.get('prompt'), 'prompt_differs_from_director_compilation')
+    if h3:
+        check_h3_preflight(request, preflight)
     return mapping
 
 
@@ -442,10 +544,18 @@ def required_semantic_checks(unit):
     return required
 
 
-def fingerprint_report(unit, checks, fingerprints):
+def fingerprint_report(unit, checks, fingerprints, request=None):
     """List recorded input binding gaps only. Full review still runs through check."""
     pending = {}
-    for key, domain in required_semantic_checks(unit).items():
+    required = required_semantic_checks(unit)
+    if request and 'references' in request:
+        review = unit['review_requirements']
+        if len(review['actors']) >= 2 or review.get('identity_drift'):
+            required['identity'] = 'visual'
+        if ('identity' in required or review.get('turn_or_gaze')
+                or request.get('image_guidance') == 'first_frame'):
+            required['input_quality'] = 'visual'
+    for key, domain in required.items():
         if domain not in fingerprints:
             pending[key] = 'missing_input_domain'
         elif key not in checks:
@@ -470,7 +580,21 @@ def check(packet_path, basis_path, basis_sha256):
     require(not errors, 'request_reference_check:' + '|'.join(errors))
     basis_root = Path(basis_path).parent
     shot = reviewed_shot(unit, basis_root)
-    check_shot_inputs(shot, request, d['imports'], base)
+    check_rule_reads(request, unit, d['semantics'])
+    review_only = None
+    if local_h3(request):
+        require('references' in request, 'h3_reference_request_required')
+        require('prompt_intent' in unit, 'director_prompt_intent_required')
+        intent = strict_load(verified(unit['prompt_intent'], basis_root))
+        if 'review_only' in intent:
+            review_only = intent['review_only']
+            require(request.get('image_guidance') == 'first_frame' and isinstance(review_only, dict)
+                    and review_only.keys() <= shot['references'].keys(), 'review_only_requires_first_frame')
+            for source in review_only.values():
+                verified(source, basis_root)
+            require({row['key'] for row in d['imports']} ==
+                    {row['key'] for row in unit['required_references']}, 'unsigned_first_frame_input')
+    check_shot_inputs(shot, request, d['imports'], base, review_only)
     audit = refs.validate(d['imports'], d['audit'], base, target)
     require(not audit['errors'], 'reference_provenance_check:' + '|'.join(audit['errors']))
     provenance = {r['key']: r for r in d['audit']['references']}
@@ -502,6 +626,9 @@ def check(packet_path, basis_path, basis_sha256):
                 'previous_core_sha256_required')
     mapping = check_compiled_prompt(request, unit, basis_root, shot, d['imports'], d.get('prompt_preflight'))
     return {'unit': packet['unit'], 'crew_binding': unit.get('crew_task'), 'prompt_mapping': mapping, 'record_check_passed': True, 'visual_quality_verified': False,
+            'expected_digest': d['prompt_preflight']['input_digest'] if mapping is not None else None,
+            'review_record': {'sessions': unit['sessions'], 'semantics_sha256': packet['semantics']['sha256'],
+                              'rule_reads': d['semantics']['rule_reads']},
             'request_sha256': refs.request_digest(d['request']), 'core_sha256': core_sha256, 'fingerprints': fingerprints,
             'request': d['request'], 'warnings': audit['warnings']}
 
@@ -621,11 +748,14 @@ def submit(packet, basis, basis_sha256, journal, adapter):
     project = frozen.get('arguments', frozen)['project_id']
     check_crew_clock(checked['crew_binding'], project, adapter)
     service = adapter.preflight(copy.deepcopy(frozen))
+    if checked.get('expected_digest'):
+        require(service.get('input_digest') == checked['expected_digest'], 'preflight_input_digest_changed')
     if checked.get('prompt_mapping') is not None:
         require(prompt_mapping(service, frozen.get('arguments', frozen)) == checked['prompt_mapping'],
                 'prompt_service_mapping_changed')
     again = check(packet, basis, basis_sha256)
     require(again['fingerprints'] == checked['fingerprints'] and
+            again.get('review_record') == checked.get('review_record') and
             again['request_sha256'] == frozen_hash, 'input_changed_during_preflight')
     record = {'state': 'submission_unknown', 'request': frozen, 'request_sha256': frozen_hash,
               'shot_inputs_checked': True, 'unit': again['unit'],
@@ -633,6 +763,8 @@ def submit(packet, basis, basis_sha256, journal, adapter):
               'core_sha256': checked['core_sha256']}
     if again['crew_binding'] is not None:
         record['crew_binding'] = again['crew_binding']
+    if 'review_record' in again:
+        record['review_record'] = again['review_record']
     input_digest = service.get('input_digest') if isinstance(service, dict) else None
     if isinstance(input_digest, str) and re.fullmatch(r'sha256:[0-9a-f]{64}', input_digest):
         record['preflight_input_digest'] = input_digest
@@ -789,25 +921,12 @@ class MCPAdapter:
                     and args.get('idempotency_key') and approval.get('service_sha256'),
                     'grok_authorized_attempt_required')
             c.grok_shot.check_quote(args, quote, selected, approval['service_sha256'])
-        # Local H3 returns validated+resolved_output; priced channels may return can_submit.
-        ready = quote.get('can_submit') is True
-        if (args.get('route'), args.get('model')) == ('h3-fasth3', 'minimax-h3-ref2va'):
-            require(isinstance(quote.get('prompt'), str)
-                    and quote['prompt'].strip() == args.get('prompt', '').strip(),
-                    'preflight_prompt_differs_from_request')
-            output = quote.get('resolved_output')
-            ready = (quote.get('status') == 'validated'
-                     and isinstance(quote.get('input_digest'), str)
-                     and re.fullmatch(r'sha256:[0-9a-f]{64}', quote['input_digest']) is not None
-                     and isinstance(output, dict)
-                     and all(type(output.get(k)) is int and output[k] > 0
-                             for k in ('frames', 'width', 'height'))
-                     and quote.get('image_guidance') == args.get('image_guidance')
-                     and quote.get('can_submit', True) is True)
-        require(ready and not quote.get('error') and not quote.get('blocked_reason'),
-                'service_preflight_not_ready')
-        if args.get('route') in {'h3-fasth3', 'h3-singularity'} and args.get('audio_guidance') == 'timeline':
-            check_timeline_audio(quote)
+        if local_h3(args):
+            check_h3_preflight(args, quote)
+        else:
+            require(isinstance(quote, dict) and quote.get('can_submit') is True
+                    and not quote.get('error') and not quote.get('blocked_reason'),
+                    'service_preflight_not_ready')
         self.admitted_digest = refs.request_digest(saved)
         return quote
 
@@ -876,7 +995,8 @@ def main():
     try:
         if args.command == 'fingerprints':
             _, _, unit, inputs, fingerprints = load_inputs(args.packet, args.basis, args.basis_sha256)
-            result = fingerprint_report(unit, inputs['semantics'].get('checks', {}), fingerprints)
+            request = inputs['request'].get('arguments', inputs['request'])
+            result = fingerprint_report(unit, inputs['semantics'].get('checks', {}), fingerprints, request)
         elif args.command == 'check':
             result = check(args.packet, args.basis, args.basis_sha256)
             result.pop('request')

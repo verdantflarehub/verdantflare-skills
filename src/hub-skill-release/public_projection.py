@@ -10,6 +10,7 @@ import re
 from urllib.parse import unquote
 
 RESOURCES = {
+    'references/common-cross-shot-identity.md': 'skills/_shared/cross-shot-identity.md',
     'references/common-connection.md': 'src/desktop-skill-delivery/public-docs/common-connection.md',
     'references/common-project-world.md': 'src/desktop-skill-delivery/public-docs/common-project-world.md',
     'references/common-workspace.md': 'src/hub-skill-release/guides/workspace.md',
@@ -18,6 +19,7 @@ RESOURCES = {
     'references/common-crew-transfer.md': 'skills/_shared/crew-transfer.md',
 }
 REBASE = {
+    'skills/_shared/cross-shot-identity.md': 'references/common-cross-shot-identity.md',
     'skills/ENVIRONMENT.md': 'references/common-connection.md',
     'skills/_shared/project-world.md': 'references/common-project-world.md',
     'skills/_shared/project-world-client.md': 'references/common-workspace.md',

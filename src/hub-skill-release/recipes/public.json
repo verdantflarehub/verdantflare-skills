@@ -239,6 +239,8 @@
         "references/08.asset-intake.entrypoint.md",
         "references/09.project-audit.entrypoint.md",
         "references/10.casting.entrypoint.md",
+        "references/scene-examples.md",
+        "references/common-cross-shot-identity.md",
         "references/11.three-views.entrypoint.md",
         "references/12.face-closeup.entrypoint.md",
         "scripts/audit_character_project.py"
@@ -461,6 +463,7 @@
       "files": [
         "SKILL.md",
         "references/01.design-story.entrypoint.md",
+        "references/scene-examples.md",
         "references/02.character-biography.entrypoint.md",
         "references/03.develop-revise.entrypoint.md",
         "references/common-crew-learning.md",

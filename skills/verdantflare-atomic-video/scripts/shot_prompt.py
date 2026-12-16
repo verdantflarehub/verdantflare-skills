@@ -98,11 +98,12 @@ def compile_request(shot, template, preflight, imports, scene_index):
     envelope = copy.deepcopy(template)
     request = envelope.get("arguments", envelope)
     route = (request["route"], request["model"])
-    h3 = route == ("h3-fasth3", "minimax-h3-ref2va")
+    profile = {"h3-fasth3": "fasth3-nvfp4", "h3-singularity": "du-0"}.get(request["route"])
+    h3 = profile is not None and request["model"] == "minimax-h3-ref2va"
     if not h3 and route != ("fal", "bytedance-seedance-2.0-reference-to-video"):
         raise ValueError("no verified prompt dialect for selected route/model")
-    if h3 and request.get("quality_profile") != "fasth3-nvfp4":
-        raise ValueError("local production requires the FastH3 Omni NVFP4 profile")
+    if h3 and request.get("quality_profile") != profile:
+        raise ValueError(f"{request['route']} production requires the {profile} profile")
     if not h3:
         incompatible = request.keys() & {"audio_guidance", "image_guidance", "image_guides", "quality_profile"}
         if incompatible or request.get("mode", "reference_to_video") != "reference_to_video":
@@ -237,8 +238,16 @@ def compile_request(shot, template, preflight, imports, scene_index):
     missing_notes = notes.keys() - used_keys
     if missing_notes:
         raise ValueError("reference notes have no input slot: " + ", ".join(sorted(missing_notes)))
-    if not expected.keys() <= used_keys:
-        raise ValueError("missing scene inputs: " + ", ".join(sorted(expected.keys() - used_keys)))
+    missing = expected.keys() - used_keys
+    if "review_only" in shot:
+        # Explicitly signed H3 first-frame shots may keep the design sources
+        # in the review packet. Never label them as model inputs.
+        reviewed = shot["review_only"]
+        if (not first or not h3 or not isinstance(reviewed, dict) or reviewed.keys() != missing
+                or any(reviewed[k].get("sha256") != expected[k]["sha256"] for k in missing)):
+            raise ValueError("first-frame review sources differ from signed scene inputs")
+    elif missing:
+        raise ValueError("missing scene inputs: " + ", ".join(sorted(missing)))
     used_ids = {record["artifact_id"] for record in imports if record["key"] in used_keys}
     if h3 and {item["artifact_id"] for item in mapping} != used_ids:
         raise ValueError("preflight and request reference identities differ")
