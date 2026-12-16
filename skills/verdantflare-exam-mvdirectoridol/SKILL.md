@@ -11,7 +11,7 @@ description: 仅在明确指定本实验技能时，按 HappyWan 女团 MV 分�
 
 ## 2. 能力清单与按任务读取
 
-先读[原始总纲](resources/source/original-guide.md)，再按[女团 MV 分镜](references/01.storyboard.entrypoint.md)选择阶段资料。包内六份参考来自 HappyWan 女团 MV 分镜导演，总纲仅改文件名以避免重复发现。原文中的平台能力须结合实际环境核实。
+先按[MV 创作文档与拍摄剪辑交接](references/00.common.workflow.md)确定本次交付范围。新片策划从 `01.Treatment.md` 开始。阅读[原始总纲](resources/source/original-guide.md)后，按[女团 MV 分镜](references/01.storyboard.entrypoint.md)选择阶段资料。包内六份参考来自 HappyWan 女团 MV 分镜导演，总纲仅改文件名以避免重复发现。原文中的平台能力须结合实际环境核实。
 
 ## 3. 工具与命令
 
