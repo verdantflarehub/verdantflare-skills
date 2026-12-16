@@ -1,0 +1,278 @@
+"""Offline, single-shot kinematic fit. Axes: right, up, toward camera."""
+
+import argparse
+from pathlib import Path
+
+import numpy as np
+import torch
+from scipy.ndimage import gaussian_filter1d
+
+
+def unit(x):
+    return x / np.maximum(np.linalg.norm(x, axis=-1, keepdims=True), 1e-8)
+
+
+def clean(points, seconds, max_gap=0.20):
+    """Fill only short gaps for initialization, never promote their confidence."""
+    q = np.array(points, dtype=float, copy=True)
+    t = np.asarray(seconds, dtype=float)
+    if q.shape != (len(t), 17, 3) or len(t) < 4 or not np.isfinite(t).all():
+        raise ValueError("Expected time and COCO [frames,17,3] for one shot")
+    if np.any(np.diff(t) <= 0) or np.max(np.diff(t)) > max_gap:
+        raise ValueError("Nonmonotonic or discontinuous time; split the track")
+    ok = np.isfinite(q).all(2) & (q[:, :, 2] >= 0.25)
+    for j in range(17):
+        ids = np.flatnonzero(ok[:, j])
+        if not len(ids) and j < 5:
+            q[:, j] = 0
+            continue
+        if not len(ids) or (
+            j >= 5
+            and max(
+                t[ids[0]] - t[0],
+                t[-1] - t[ids[-1]],
+                np.max(np.diff(t[ids]), initial=0) - np.median(np.diff(t)),
+            )
+            > max_gap + 1e-8
+        ):
+            raise ValueError(f"Split track or correct missing joint {j}")
+        for k in range(2):
+            q[:, j, k] = np.interp(t, t[ids], q[ids, j, k])
+    q[~ok, 2] = 0
+    return q, ok
+
+
+def align_sides(points, facing):
+    """Choose the cheaper left/right assignment for each chain over a whole shot.
+
+    facing is the expected screen projection of the body's left axis, e.g.
+    +1 for frontal, 0 in profile and -1 for back. Preserve crossing wrists.
+    """
+    q = np.array(points, dtype=float, copy=True)
+    facing = np.broadcast_to(np.asarray(facing, float), (len(q),))
+    if not np.isfinite(facing).all() or (np.abs(facing) > 1).any():
+        raise ValueError("Expected signed facing in [-1,1]")
+    size = np.nanmedian(np.linalg.norm(q[:, 5, :2] - q[:, 11, :2], axis=1))
+    if not np.isfinite(size) or size < 8:
+        raise ValueError("Missing scale reference")
+    swaps = np.zeros((len(q), 2), bool)
+    for group, start in enumerate((5, 11)):
+        x = q[:, start : start + 6]
+        paths = np.stack((x, x[:, [1, 0, 3, 2, 5, 4]]), axis=1)
+        valid = np.isfinite(paths).all(-1) & (paths[..., 2] >= 0.25)
+        xy = np.nan_to_num(paths[..., :2]) / size
+        width = xy[:, :, 0, 0] - xy[:, :, 1, 0]
+        cost = 4 * np.maximum(0, -width * facing[:, None]) * valid[:, :, :2].all(-1)
+        cost[:, 1] += 0.012
+        back = np.zeros_like(cost, dtype=int)
+        for k in range(1, len(q)):
+            e = np.linalg.norm(xy[k - 1, :, None] - xy[k, None], axis=-1)
+            keep = valid[k - 1, :, None] & valid[k, None]
+            trans = (np.minimum(e, 0.85) ** 2 * keep).sum(-1) + 0.035 * (1 - np.eye(2))
+            total = cost[k - 1, :, None] + trans
+            back[k] = total.argmin(0)
+            cost[k] += total.min(0)
+        state = int(cost[-1].argmin())
+        for k in range(len(q) - 1, -1, -1):
+            swaps[k, group] = state
+            x[k] = paths[k, state]
+            state = back[k, state]
+    return q, swaps
+
+
+def solve(points, seconds, depth=None, contacts=None, yaw=None):
+    """Fit a single persistent identity. Depth hints in proxy pixels, relative to hips."""
+    q, seen = clean(points, seconds)
+    t = np.asarray(seconds, dtype=float)
+    n = len(t)
+    xy = q[:, :, :2]
+    hip = xy[:, 11:13].mean(1)
+    trunk = xy[:, 5:7].mean(1) - hip
+    body = np.linalg.norm(trunk, axis=1)
+    if np.median(body) < 8:
+        raise ValueError("Insufficient trunk resolution")
+    leg = np.linalg.norm(xy[:, 13:17] - xy[:, 11:15], axis=-1)
+    # Stable camera scale, no frame-by-frame stretching of limbs.
+    scale = max(
+        np.percentile(body, 70) / 0.49,
+        np.percentile(leg[:, :2] + leg[:, 2:], 85) / 0.815,
+    )
+    origin = np.array(
+        [np.median(hip[:, 0]), np.percentile(xy[:, 15:17, 1], 85) + 0.077 * scale]
+    )
+    screen = (xy - origin) * [1.0, -1.0] / scale
+    z = np.zeros((n, 17))
+    if depth is not None:
+        z = np.array(depth, dtype=float, copy=True)
+        if z.shape != (n, 17) or not np.isfinite(z).all():
+            raise ValueError("Bad depth hints")
+        z -= z[:, 11:13].mean(1)[:, None]
+        z = gaussian_filter1d(z / scale, 1.1, axis=0)
+    ref = np.dstack((screen, z))
+
+    def smooth(x):
+        return gaussian_filter1d(x, 0.8, axis=0, mode="nearest")
+
+    unit_side = []
+    for l in [11, 5]:
+        side = smooth(ref[:, l] - ref[:, l + 1])
+        side[:, 2] = np.clip(side[:, 2], -0.36, 0.36)
+        unit_side.append(unit(side))
+    side = np.stack(unit_side, axis=1)
+    if yaw is not None:
+        yaw = np.asarray(yaw, float)
+        if yaw.shape != (n,) or not np.isfinite(yaw).all():
+            raise ValueError("Expected one heading in radians per sample")
+        heading = np.column_stack((np.cos(yaw), np.zeros(n), -np.sin(yaw)))
+        side = unit(0.3 * side + 0.7 * heading[:, None])
+    spine = unit(smooth(ref[:, 5:7].mean(1) - ref[:, 11:13].mean(1)))
+    directions = smooth(
+        ref[:, [13, 14, 15, 16, 7, 8, 9, 10]] - ref[:, [11, 12, 13, 14, 5, 6, 7, 8]]
+    )
+    directions[:, :2, 2] += 0.11
+    directions[:, 2:4, 2] -= 0.10
+    directions[:, 6:, 2] += 0.10
+    root = smooth(ref[:, 11:13].mean(1))
+    if contacts is None:
+        feet = screen[:, 15:17]
+        speed = np.linalg.norm(np.gradient(smooth(feet), t, axis=0), axis=2)
+        contact = (speed < 0.58) & (feet[:, :, 1] < 0.16) & seen[:, 15:17]
+    else:
+        if np.shape(contacts) != (n, 2) or not np.isin(contacts, [0, 1]).all():
+            raise ValueError("Expected left and right contact flags")
+        contact = np.asarray(contacts, dtype=bool)
+    tensor = lambda x: torch.as_tensor(x, dtype=torch.float64)
+    variables = [
+        tensor(v).clone().requires_grad_()
+        for v in (root, side, spine, unit(directions))
+    ]
+    norm = lambda x: torch.nn.functional.normalize(x, dim=-1)
+    target = tensor(ref[:, 5:])
+    weight = tensor(np.clip(q[:, 5:, 2] / 0.62, 0, 1))[:, :, None]
+    planted = tensor(contact)
+    pair = planted[1:] * planted[:-1]
+    holds = []
+    for foot in range(2):
+        changes = np.diff(np.r_[0, contact[:, foot], 0])
+        holds.extend(
+            (foot, a, b)
+            for a, b in zip(np.flatnonzero(changes == 1), np.flatnonzero(changes == -1))
+            if b - a > 2
+        )
+    dt = tensor(np.diff(t) * 24)
+    sign = tensor([1.0, -1.0])[None, :, None]
+
+    def forward():
+        r, transverse, up, limb = variables
+        transverse, up, limb = map(norm, (transverse, up, limb))
+        pelvis = r[:, None] + 0.098 * sign * transverse[:, 0:1]
+        shoulder = r[:, None] + 0.49 * up[:, None] + 0.167 * sign * transverse[:, 1:2]
+        elbow = shoulder + 0.287 * limb[:, 4:6]
+        wrist = elbow + 0.247 * limb[:, 6:]
+        knee = pelvis + 0.405 * limb[:, :2]
+        ankle = knee + 0.400 * limb[:, 2:4]
+        return (
+            torch.cat([shoulder, elbow, wrist, pelvis, knee, ankle], 1),
+            transverse,
+            up,
+            limb,
+        )
+
+    def diff(a):
+        return torch.diff(a, dim=0) / dt.reshape((-1,) + (1,) * (a.ndim - 1))
+
+    def sq(a):
+        return a.square().sum()
+
+    optimizer = torch.optim.LBFGS(
+        variables, max_iter=165, line_search_fn="strong_wolfe"
+    )
+
+    def closure():
+        optimizer.zero_grad()
+        p, transverse, up, limb = forward()
+        delta = (p - target) * weight
+        # Robust reprojection. Keep valid velocity peaks, damp sudden reversals.
+        e = delta[:, :, :2]
+        loss = 8 * (0.12**2) * (torch.sqrt(1 + (e / 0.12) ** 2) - 1).sum()
+        loss += (0.13 if depth is not None else 0.025) * sq(delta[:, :, 2])
+        for seq, w in [(p, 0.59), (limb, 0.095), (up, 0.17), (transverse, 0.14)]:
+            velocity = diff(seq)
+            loss += w * sq(torch.diff(velocity, dim=0)) + 0.085 * w * sq(velocity)
+        loss += 0.85 * sq(
+            torch.relu(torch.linalg.vector_norm(diff(limb), dim=-1) - 0.51)
+        )
+        ankle = p[:, 10:12]
+        loss += 85 * sq(diff(ankle) * pair[:, :, None])
+        for foot, a, b in holds:
+            support = ankle[a:b, foot]
+            loss += 25 * sq(support - support.mean(0))
+        loss += 14 * sq((ankle[:, :, 1] - 0.077) * planted)
+        loss += 28 * sq(torch.relu(0.076 - ankle[:, :, 1]))
+        if yaw is not None:
+            loss += 0.14 * sq(transverse - tensor(heading[:, None]))
+        loss += 5 * sq(
+            torch.relu(0.115 - torch.linalg.vector_norm(p[:, 8] - p[:, 9], dim=1))
+        )
+        loss += 4 * sq(
+            torch.relu(
+                0.12 - torch.linalg.vector_norm(ankle[:, 0] - ankle[:, 1], dim=1)
+            )
+        )
+        loss += 0.38 * sq((transverse * up[:, None]).sum(2))
+        loss += 0.055 * sq(transverse[:, 0] - transverse[:, 1])
+        front = norm(torch.linalg.cross(transverse[:, 0], up))
+        # Protect proximal thigh clearance even when projected knee centres cross.
+        mid = 0.5 * (p[:, 6] - p[:, 7] + p[:, 8] - p[:, 9])
+        loss += 48 * sq(torch.relu(0.181 - torch.linalg.vector_norm(mid, dim=-1)))
+        loss += 4 * sq(
+            torch.relu(0.11 - ((p[:, 8] - p[:, 9]) * transverse[:, 0]).sum(-1))
+        )
+        bend = (limb[:, :2] - limb[:, 2:4]) * front[:, None]
+        loss += 1.2 * sq(torch.relu(-bend.sum(-1)))
+        loss += 0.5 * sq(torch.relu(-0.86 - (limb[:, :2] * limb[:, 2:4]).sum(-1)))
+        loss += 0.15 * sq(variables[0][:, 2])
+        loss.backward()
+        return loss
+
+    optimizer.step(closure)
+    p, axes, up, limb = [x.detach().numpy() for x in forward()]
+    if not np.isfinite(p).all() or any(
+        np.min(np.linalg.norm(a, axis=-1)) < 0.99 for a in (axes, up, limb)
+    ):
+        raise ValueError("Nonfinite fit")
+    err = np.linalg.norm(p[:, :, :2] - screen[:, 5:], axis=2) * scale
+    err[~seen[:, 5:]] = np.nan
+    return {
+        "time": t,
+        "points": p,
+        "root": variables[0].detach().numpy(),
+        "axes": axes,
+        "spine": up,
+        "directions": limb,
+        "contact": contact,
+        "observed": seen,
+        "origin": origin,
+        "pixels_per_unit": np.array(scale),
+        "error_px": err,
+    }
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("input", type=Path)
+    parser.add_argument("output", type=Path)
+    args = parser.parse_args()
+    torch.set_num_threads(1)
+    with np.load(args.input, allow_pickle=False) as src:
+        q = src["points"]
+        yaw = src.get("yaw")
+        if yaw is not None:
+            q, swaps = align_sides(q, np.cos(yaw))
+        result = solve(q, src["time"], src.get("depth"), src.get("contact"), yaw)
+        if yaw is not None:
+            result["swaps"] = swaps
+        if "head_pitch" in src:
+            result["head_pitch"] = src["head_pitch"]
+    with args.output.open("xb") as out:
+        np.savez_compressed(out, **result)

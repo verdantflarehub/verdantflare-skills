@@ -1,4 +1,4 @@
 interface:
-  display_name: "VF 本地随乐编舞"
-  short_description: "从现成音频提取拍点并选排已有三维动作，离线导出角色预演"
-  default_prompt: "用 $x-verdantflare-motion-capture 从本地音频和已解算动作库编排一段舞，检查落拍和衔接。"
+  display_name: "VF 本地动捕与随乐编舞"
+  short_description: "按镜头提取人体动作、解算三维骨架并导出角色预演，也可随乐编排已有动作"
+  default_prompt: "用 $x-verdantflare-motion-capture 按镜头提取舞者动作，导出三维预演，回读检查膝踝位置与支撑稳定性。"
