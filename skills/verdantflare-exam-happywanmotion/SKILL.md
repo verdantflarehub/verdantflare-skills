@@ -7,7 +7,7 @@ description: 仅在明确指定本实验技能时，用 HappyWan 验证四人女
 
 ## 1. 范围与边界
 
-从已有四人舞蹈原片迁移动作、队形和镜头。实验依据为设计仓库的 `docs/guides/HappyWan-girl-group-motion-transfer-guide.md`。分段预处理、舞台照绑定和同模分拍的实测结果单独记入项目工作 MD。
+从已有四人舞蹈原片迁移动作、队形和镜头。先做纯白人偶，按需追加四色对照。实验依据为设计仓库的 `docs/guides/HappyWan-girl-group-motion-transfer-guide.md`。分段预处理、舞台照绑定和同模分拍的实测结果单独记入项目工作 MD。
 
 ## 2. 能力清单与按任务读取
 
