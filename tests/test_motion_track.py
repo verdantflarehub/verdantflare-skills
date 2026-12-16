@@ -13,7 +13,7 @@ sys.path.insert(
         / "skills/x-verdantflare-motion-capture/scripts"
     ),
 )
-from solve_track import align_sides, clean, solve
+from solve_track import align_sides, clean, floor_shift, hand_directions, solve
 
 
 class TrackTests(unittest.TestCase):
@@ -78,6 +78,32 @@ class TrackTests(unittest.TestCase):
         wrist = result["points"][:, 4, 1] * result["pixels_per_unit"]
         self.assertEqual(wrist.argmax(), 11)
         self.assertGreater(np.ptp(wrist), 15.0)
+
+    def test_stationary_floor(self):
+        q = self.q.copy()
+        q[:, :, 1] += np.arange(len(q))[:, None]
+        q[7:11, 15, 1] -= 25
+        delta = floor_shift(q, self.t)
+        np.testing.assert_allclose(delta[4:-4], np.arange(4, 20) - 11.5, atol=0.02)
+        self.assertEqual(q[7, 15, 1], 151)
+
+    def test_hand_fallback(self):
+        r = solve(self.q, self.t)
+        h = np.zeros((24, 2, 21, 3))
+        h[0, 0, 0, 0] = np.nan
+        axis, w = hand_directions(h, self.q[:, 9:11], r)
+        np.testing.assert_allclose(axis, r["directions"][:, 6:8])
+        self.assertEqual(w.max(), 0)
+
+    def test_match_palms(self):
+        r = solve(self.q, self.t)
+        h = np.repeat(self.q[:, 9:11, None, :], 21, axis=2)
+        h[:, :, 1:, 1] -= 7
+        expected, w = hand_directions(h, self.q[:, 9:11], r)
+        axis, _ = hand_directions(h[:, ::-1], self.q[:, 9:11], r)
+        self.assertGreater(w.min(), 0.9)
+        np.testing.assert_allclose(axis, expected)
+        np.testing.assert_allclose(np.linalg.norm(axis, axis=-1), 1)
 
     def test_shoulder_chain(self):
         self.q[:, 5:11, 0] += 12

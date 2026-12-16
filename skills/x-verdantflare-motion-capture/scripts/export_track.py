@@ -31,6 +31,9 @@ def rotations(track):
     history = {}
     up = track["spine"]
     direction = track["directions"]
+    hands = np.asarray(track.get("hand_axis", direction[:, 6:8]))
+    if hands.shape != (len(up), 2, 3) or not np.isfinite(hands).all():
+        raise ValueError("Expected two hand axes per sample")
     pitch = np.asarray(track.get("head_pitch", np.zeros(len(up))))
     roll = np.asarray(track.get("head_roll", np.zeros(len(up))))
     if roll.shape != (len(up),) or not np.isfinite(roll).all():
@@ -74,7 +77,7 @@ def rotations(track):
                 mat = basis(axis, history.get(name + k, start))
                 history[name + k] = mat[:, 1]
                 result[name + k] = mat
-            result["hand" + k] = result["fore" + k]
+            result["hand" + k] = basis(hands[f, i] * s, result["fore" + k][:, 1])
             angle = feet[f, i]
             side = np.array([np.cos(angle), 0, -np.sin(angle)])
             tilt = np.clip((track["points"][f, 10 + i, 1] - 0.12) * 2.25, 0, 1.15)

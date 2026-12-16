@@ -40,8 +40,10 @@ def pose(session, frame, box):
     rgb = cv2.warpAffine(frame, affine, (192, 256))[:, :, ::-1]
     img = (rgb / 255.0 - [0.485, 0.456, 0.406]) / [0.229, 0.224, 0.225]
     tensor = np.ascontiguousarray(img.transpose(2, 0, 1)[None], np.float32)
-    heat = session.run(None, {session.get_inputs()[0].name: tensor})[0][0, :17]
-    if heat.shape != (17, 64, 48) or not np.isfinite(heat).all():
+    heat = session.run(None, {session.get_inputs()[0].name: tensor})[0][0]
+    if len(heat) != 133:
+        heat = heat[:17]
+    if heat[:17].shape != (17, 64, 48) or not np.isfinite(heat).all():
         raise ValueError("Expected 17 COCO heatmaps at 64 by 48")
     peaks = []
     for h in heat:
@@ -81,12 +83,16 @@ def capture(video, model, keys, fps):
     for (stamp, image), box in zip(samples(video, ticks), boxes, strict=True):
         source.append(stamp)
         points.append(pose(session, image, box))
-    return {
+    points = np.array(points)
+    result = {
         "time": ticks,
         "source_seconds": np.array(source),
-        "points": np.array(points),
+        "points": points[:, :17],
         "boxes": boxes,
     }
+    if points.shape[1] == 133:
+        result["hands"] = points[:, 91:].reshape(len(points), 2, 21, 3)
+    return result
 
 
 if __name__ == "__main__":

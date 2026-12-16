@@ -80,11 +80,25 @@ def align_sides(points, facing):
     return q, swaps
 
 
-def solve(points, seconds, depth=None, contacts=None, yaw=None):
+def floor_shift(points, seconds):
+    """Grounded shots only. Return a reversible vertical camera correction."""
+    q, seen = clean(points, seconds)
+    y = np.where(seen[:, 15:17], q[:, 15:17, 1], -np.inf).max(1)
+    ids = np.flatnonzero(np.isfinite(y))
+    if not len(ids):
+        raise ValueError("No foot observations")
+    y = np.interp(seconds, np.asarray(seconds)[ids], y[ids])
+    floor = gaussian_filter1d(y, 0.84, mode="nearest")
+    return floor - np.median(floor)
+
+
+def solve(points, seconds, depth=None, contacts=None, yaw=None, grounded=False):
     """Fit a single persistent identity. Depth hints in proxy pixels, relative to hips."""
     q, seen = clean(points, seconds)
     t = np.asarray(seconds, dtype=float)
     n = len(t)
+    shift = floor_shift(points, t) if grounded else np.zeros(n)
+    q[:, :, 1] -= shift[:, None]
     xy = q[:, :, :2]
     hip = xy[:, 11:13].mean(1)
     trunk = xy[:, 5:7].mean(1) - hip
@@ -163,6 +177,19 @@ def solve(points, seconds, depth=None, contacts=None, yaw=None):
     sign = tensor([1.0, -1.0])[None, :, None]
     reliability = tensor(np.clip((q[:, 5:, 2] - 0.35) / 0.45, 0, 1))[:, :, None]
     pair_weight = torch.minimum(reliability[1:], reliability[:-1])
+    steps = torch.diff(target[:, :, :2], dim=0)
+    sign_change = steps[:-1] * steps[1:] < 0
+    turn = torch.zeros_like(target[:, :, :2])
+    turn[1:-1] = sign_change * torch.minimum(pair_weight[1:], pair_weight[:-1])
+    # A local reversal should remain an extremum relative to its neighbours.
+    turns = []
+    for k in range(1, min(4, n)):
+        movement = target[k:, :, :2] - target[:-k, :, :2]
+        valid = torch.minimum(reliability[k:], reliability[:-k])
+        emphasis = torch.maximum(turn[:-k], turn[k:]) * valid
+        # A planted shoe can have detector jitter without any actual reversal.
+        emphasis[:, 10:12] *= (1 - torch.maximum(planted[k:], planted[:-k]))[:, :, None]
+        turns.append((k, movement.sign(), movement.abs().clamp(max=0.026), emphasis))
 
     def project_up(x, y):
         return norm(y - (x * y).sum(-1, keepdim=True) * x)
@@ -209,16 +236,24 @@ def solve(points, seconds, depth=None, contacts=None, yaw=None):
         # Match signed displacements at source time. A low-confidence endpoint
         # disables this term so a gap cannot pull the next reliable frame.
         dv = diff((p - target)[:, :, :2]) * pair_weight
-        loss += 2.4 * 0.08**2 * (torch.sqrt(1 + (dv / 0.08) ** 2) - 1).sum()
+        loss += 15 * 0.05**2 * (torch.sqrt(1 + (dv / 0.05) ** 2) - 1).sum()
+        # Avoid rounding off a change of direction across a short accent.
+        # Preserve signed two-frame motion on either side of a reliable sample.
+        span = (p - target)[2:, :, :2] - (p - target)[:-2, :, :2]
+        span *= torch.minimum(pair_weight[1:], pair_weight[:-1])
+        loss += 8 * 0.06**2 * (torch.sqrt(1 + (span / 0.06) ** 2) - 1).sum()
+        for k, sense, margin, emphasis in turns:
+            progress = (p[k:, :, :2] - p[:-k, :, :2]) * sense
+            loss += 24 * sq(torch.relu(margin - progress) * emphasis)
         loss += (0.13 if depth is not None else 0.025) * sq(delta[:, :, 2])
         for seq, w in [(p, 0.59), (limb, 0.095), (up, 0.17), (transverse, 0.14)]:
             velocity = diff(seq)
             loss += w * sq(torch.diff(velocity, dim=0)) + 0.085 * w * sq(velocity)
-        loss += 0.85 * sq(
+        loss += 1.8 * sq(
             torch.relu(torch.linalg.vector_norm(diff(limb), dim=-1) - 0.51)
         )
         ankle = p[:, 10:12]
-        loss += 355 * sq(diff(ankle) * pair[:, :, None])
+        loss += 510 * sq(diff(ankle) * pair[:, :, None])
         for foot, a, b in holds:
             support = ankle[a:b, foot]
             loss += 100 * sq(support - support.mean(0))
@@ -269,14 +304,66 @@ def solve(points, seconds, depth=None, contacts=None, yaw=None):
         "observed": seen,
         "origin": origin,
         "pixels_per_unit": np.array(scale),
+        "floor_shift": shift,
         "error_px": err,
     }
+
+
+def hand_directions(hands, wrists, result):
+    """Match palm landmarks by wrist position, fading to forearm in occlusions."""
+    n = len(wrists)
+    if np.shape(hands) != (n, 2, 21, 3):
+        raise ValueError("Expected left and right 21-point hands")
+    h = np.array(hands, float, copy=True)
+    h[~np.isfinite(h).all(-1)] = 0
+    scale = float(result["pixels_per_unit"])
+    dist = np.linalg.norm(wrists[:, :, :2] - h[:, :, 0, :2], axis=2)
+    rev = np.linalg.norm(wrists[:, :, :2] - h[:, ::-1, 0, :2], axis=2)
+    change = np.minimum(rev, 0.22 * scale).sum(1) < np.minimum(dist, 0.22 * scale).sum(
+        1
+    )
+    h[change] = h[change, ::-1]
+    base = h[:, :, 0]
+    palm = np.median(h[:, :, [5, 9, 13, 17]], axis=2)
+    error = np.linalg.norm(base[:, :, :2] - wrists[:, :, :2], axis=2)
+    length = np.linalg.norm(palm[:, :, :2] - base[:, :, :2], axis=2)
+    weight = np.clip((np.minimum(base[:, :, 2], palm[:, :, 2]) - 0.42) / 0.38, 0, 1)
+    weight *= np.clip(1 - error / (0.115 * scale), 0, 1)
+    weight *= (
+        (length > 0.022 * scale)
+        & (length < 0.135 * scale)
+        & (wrists[:, :, 2] > 0.3)
+        & np.isfinite(error)
+    )
+    weight = np.nan_to_num(weight)
+    fore = result["directions"][:, 6:8]
+    xy = (palm[:, :, :2] - base[:, :, :2]) * [1, -1] / (0.072 * scale)
+    desired = unit(np.dstack([xy, fore[:, :, 2]]))
+    # Limit wrist deflection to avoid flipping the hand on noisy measurements.
+    correction = gaussian_filter1d((desired - fore) * weight[:, :, None], 0.8, axis=0)
+    correction /= np.maximum(
+        1, np.linalg.norm(correction, axis=2, keepdims=True) / 0.72
+    )
+    axis = unit(fore + correction)
+    # Symmetric filtering of fast hand changes, preserving wrist joint positions.
+    blend = np.clip(
+        (np.linalg.norm(np.gradient(axis, axis=0), axis=2) - 0.28) * 2, 0, 0.85
+    )
+    blend *= gaussian_filter1d(weight, 0.8, axis=0) > 0.05
+    return unit(
+        axis + blend[:, :, None] * (gaussian_filter1d(axis, 0.93, axis=0) - axis)
+    ), weight
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument(
+        "--grounded",
+        action="store_true",
+        help="Compensate vertical framing in a verified grounded shot",
+    )
     args = parser.parse_args()
     torch.set_num_threads(1)
     with np.load(args.input, allow_pickle=False) as src:
@@ -284,7 +371,13 @@ if __name__ == "__main__":
         yaw = src.get("yaw")
         if yaw is not None:
             q, swaps = align_sides(q, np.cos(yaw))
-        result = solve(q, src["time"], src.get("depth"), src.get("contact"), yaw)
+        result = solve(
+            q, src["time"], src.get("depth"), src.get("contact"), yaw, args.grounded
+        )
+        if "hands" in src:
+            result["hand_axis"], result["hand_weight"] = hand_directions(
+                src["hands"], q[:, 9:11], result
+            )
         if yaw is not None:
             result["swaps"] = swaps
         for name in ("head_pitch", "head_roll", "foot_yaw"):
