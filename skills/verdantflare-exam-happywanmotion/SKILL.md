@@ -1,13 +1,13 @@
 ---
 name: verdantflare-exam-happywanmotion
-description: 仅在明确指定本实验技能时，用 HappyWan 验证五人女团动作迁移。支持编制项目工作 MD、剪辑原片、转换白模、分组生成视频和剪辑成片，交付预览及同步对比片。
+description: 仅在明确指定本实验技能时，用 HappyWan 验证四人女团动作迁移。支持编制项目工作 MD、剪辑原片、转换白模、分组生成视频和剪辑成片，交付预览及同步对比片。
 ---
 
 # HappyWan 女团动作迁移实验
 
 ## 1. 范围与边界
 
-从已有五人舞蹈原片迁移动作、队形和镜头。实验依据为设计仓库的 `docs/guides/HappyWan-girl-group-motion-transfer-guide.md`。分段预处理、舞台照绑定和同模分拍的实测结果单独记入项目工作 MD。
+从已有四人舞蹈原片迁移动作、队形和镜头。实验依据为设计仓库的 `docs/guides/HappyWan-girl-group-motion-transfer-guide.md`。分段预处理、舞台照绑定和同模分拍的实测结果单独记入项目工作 MD。
 
 ## 2. 能力清单与按任务读取
 
