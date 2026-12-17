@@ -366,6 +366,60 @@ def check_rule_reads(request, unit, semantics):
         require('after_compaction' in phases, 'after_compaction_read_missing')
 
 
+EXECUTION_RULE = '一个镜头只写当下能发生的变化'
+
+
+def execution_conflicts(prompt):
+    """Conservative tripwires supplement the signed visual review."""
+    text = re.sub(r'\s+', '', prompt)
+    if (re.search(r'闭口|闭嘴|唇.{0,4}(?:合拢|轻合|紧闭)|不(?:开口|说话)|全程无言', text)
+            and re.search(r'(?<!不)(?<!禁止)(?<!不要)(?:准备|即将|将要|正要)(?:开口|接话|回答|回应|说话)', text)):
+        yield 'closed_lips_and_reply'
+    down = (r'(?:先.{0,8}(?:低头|垂眼|看向?右下|视线下移|眼球向右下)|'
+            r'(?:眼神|视线|目光)从.{1,12}(?:落到|落向|移向).{0,6}(?:下方|桌面|账本|登记簿))')
+    if re.search(down + r'.{0,100}(?:再|随后|才|然后|之后|抬眼看回).{0,8}(?:抬眼|抬头|回视|看回|抬起下巴)', text):
+        yield 'down_then_up'
+    if re.search(r'(?:滑动|移动).{0,40}(?:停住|停下).{0,50}(?:前探|探身|前倾)', text):
+        yield 'hand_then_lean'
+
+
+def check_execution(request, unit, data, fingerprints):
+    direction = unit.get('execution')
+    require(isinstance(direction, dict), 'execution_missing')
+    sem = data['semantics']
+    review = sem.get('execution')
+    require(isinstance(review, dict) and review.get('reviewer') == unit['sessions']['director']
+            and review.get('fingerprint') == fingerprints['visual'], 'execution_review_stale')
+    images = request['references'].get('images', [])
+    if request.get('image_guidance') == 'first_frame':
+        require(images, 'execution_opening_missing')
+    if images:
+        first = [r for r in data['imports'] if r['artifact_id'] == images[0]['artifact_id']]
+        require(len(first) == 1 and review.get('first_frame_sha256') == first[0]['sha256'],
+                'execution_wrong_opening')
+    for field in ('opening_ready', 'prompt_consistent', 'single_change'):
+        require(review.get(field) is True, 'execution_failed:' + field)
+    require(review.get('conflicts') == [] and set(review) <= {
+        'reviewer', 'fingerprint', 'first_frame_sha256', 'opening_ready',
+        'prompt_consistent', 'single_change', 'conflicts'}, 'execution_unresolved')
+    for item in sem.get('checks', {}).values():
+        require(not item.get('remaining_defects') and not item.get('conflicts'), 'execution_unresolved')
+    changes = direction.get('changes')
+    require(isinstance(changes, list) and len(changes) == 1, 'execution_change_count')
+    prompt = request.get('prompt', '')
+    pieces = [direction.get('opening'), changes[0], direction.get('ending')]
+    require(all(isinstance(p, str) and len(p.strip()) >= 2 and p in prompt for p in pieces),
+            'execution_prompt_mismatch')
+    require(pieces[0].strip() != pieces[2].strip(), 'execution_already_finished')
+    require(len(set(piece.strip() for piece in pieces)) == 3, 'execution_indistinct_steps')
+    for conflict in execution_conflicts(prompt):
+        raise GateError('execution_conflict:' + conflict)
+    phases = {'before_submit', 'after_compaction'} if unit['after_compaction'] else {'before_submit'}
+    observed = {e['phase'] for e in sem['rule_reads'] if e['field'] == 'prompt'
+                and e['value'] == prompt and e['rule'] == EXECUTION_RULE and changes[0] in e['decision']}
+    require(phases <= observed, 'execution_rule_missing')
+
+
 def check_preparation_evidence(request, unit, data, base, fingerprints):
     """Check scope and binding of observations; never infer visual truth from files."""
     checks = data['semantics']['checks']
@@ -607,6 +661,8 @@ def check(packet_path, basis_path, basis_sha256):
     check_events(d['action'], unit, signed_events)
     check_camera(d['camera'], unit, base)
     check_preparation_evidence(request, unit, d, base, fingerprints)
+    if 'references' in request:
+        check_execution(request, unit, d, fingerprints)
     core = {k: v for k, v in request.items() if k not in {'seed', 'idempotency_key', 'title'}}
     core_sha256 = refs.request_digest(core)
     if unit.get('repeat_defect'):
@@ -628,7 +684,8 @@ def check(packet_path, basis_path, basis_sha256):
     return {'unit': packet['unit'], 'crew_binding': unit.get('crew_task'), 'prompt_mapping': mapping, 'record_check_passed': True, 'visual_quality_verified': False,
             'expected_digest': d['prompt_preflight']['input_digest'] if mapping is not None else None,
             'review_record': {'sessions': unit['sessions'], 'semantics_sha256': packet['semantics']['sha256'],
-                              'rule_reads': d['semantics']['rule_reads']},
+                              'rule_reads': d['semantics']['rule_reads'],
+                              'execution': d['semantics'].get('execution')},
             'request_sha256': refs.request_digest(d['request']), 'core_sha256': core_sha256, 'fingerprints': fingerprints,
             'request': d['request'], 'warnings': audit['warnings']}
 

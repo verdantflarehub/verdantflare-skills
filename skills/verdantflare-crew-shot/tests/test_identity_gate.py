@@ -32,7 +32,7 @@ class IdentityGateTests(unittest.TestCase):
         self.journal = self.root / 'journal.json'
         self.build()
 
-    def build(self, opening='K01', cast=('A', 'B'), drift=False, turn=False, add_faces=False):
+    def build(self, opening='K01', cast=('A', 'B'), drift=False, turn=False, add_faces=False, beat='stop'):
         binding = dict(camera_id='side', space_sha256='a'*64)
         review = {}
         assets = {}
@@ -72,7 +72,7 @@ class IdentityGateTests(unittest.TestCase):
                               source=image, source_review=approved))
             slots.append(dict(artifact_id=record['artifact_id'], purpose=key))
             mapping.append(dict(artifact_id=record['artifact_id'], role='images', tag=f'<Picture {n}>'))
-        intent = dict(id='S', book_sha256=index['book_sha256'], summary='listen', beats=['stop'],
+        intent = dict(id='S', book_sha256=index['book_sha256'], summary='listen', beats=[beat],
                       sound='shop', music='none', first_frame_sha256=imports[0]['sha256'], review_only=review)
         model = dict(route='h3-singularity', model='minimax-h3-ref2va', quality_profile='du-0')
         req = dict(model, project_id='P', idempotency_key='take', image_guidance='first_frame',
@@ -93,6 +93,7 @@ class IdentityGateTests(unittest.TestCase):
                     required_events=['stop'], required_references=[dict(x, basis='signed') for x in imports],
                     camera=dict(id='side', blend_sha256='a'*64, parameters={'lens':35}, checkpoints=['start']),
                     review_requirements=dict(actors=people, identity_drift=drift, turn_or_gaze=turn))
+        unit['execution'] = dict(opening='listen', changes=['stop'], ending='hold')
         self.sha = self.write('basis.json', dict(project_id='P', units={'S':unit}))['sha256']
         actual, _ = gate.refs.input_slots(request)
         locks = dict(project_id='P', request_sha256=gate.refs.request_digest(request),
@@ -103,11 +104,13 @@ class IdentityGateTests(unittest.TestCase):
                                 checkpoints=dict(start=dict(outcome='pass', observation='visible', evidence=[evidence]))))
         self.data = dict(unit='S', basis_sha256=self.sha, **{k:self.write(k+'.json',v) for k,v in docs.items()})
         self.semantics = dict(checks={}, rule_reads=[
-            dict(shot_id='S', session='shot', idempotency_key='take', phase=phase, rule='shot §1 opening',
-                 decision='use approved first frame', field='references.images.0.artifact_id', value=imports[0]['artifact_id'])
+            dict(shot_id='S', session='shot', idempotency_key='take', phase=phase, rule=gate.EXECUTION_RULE,
+                 decision='stop', field='prompt', value=request['prompt'])
             for phase in ('after_compaction','before_submit')])
         self.save()
         fp = gate.load_inputs(self.packet, self.basis, self.sha)[4]['visual']
+        self.semantics['execution'] = dict(reviewer='dir', fingerprint=fp, first_frame_sha256=imports[0]['sha256'],
+                                           opening_ready=True, prompt_consistent=True, single_change=True, conflicts=[])
         common = dict(outcome='pass', remaining_defects=[], observation='synthetic review',
                       subject_sha256=imports[0]['sha256'], fingerprint=fp, evidence=[evidence])
         self.semantics['checks']['input_quality'] = dict(common, reviewer='dir', source_lineage=[inputs[opening]],
@@ -235,3 +238,33 @@ class IdentityGateTests(unittest.TestCase):
         result = gate.fingerprint_report(unit, {}, fp, docs['request'])
         self.assertEqual(result['observation_binding_issues'],
                          dict(input_quality='missing_observation', identity='missing_observation'))
+
+    def test_execution_each_failure_blocks_creation(self):
+        for field in ('opening_ready', 'prompt_consistent', 'single_change'):
+            with self.subTest(field=field):
+                self.semantics['execution'][field] = False
+                self.reject('execution_failed:' + field)
+                self.semantics['execution'][field] = True
+
+    def test_execution_unresolved_despite_pass(self):
+        self.semantics['execution']['conflicts'] = ['已提前完成']
+        self.reject('execution_unresolved')
+
+    def test_execution_missing_rule_after_compaction(self):
+        self.semantics['rule_reads'][0]['rule'] = '只读了创作方法'
+        self.reject('execution_rule_missing')
+
+    def test_conflict_still_blocks_despite_three_positive_answers(self):
+        for prompt in ('唇保持合拢，吸气准备接话', '先有眼球向右下的运动，头微低。核对完毕才抬眼'):
+            with self.subTest(prompt=prompt):
+                self.build(beat=prompt)
+                self.reject('execution_conflict:' + next(gate.execution_conflicts(prompt)))
+
+    def test_execution_hides_no_open_defects(self):
+        self.semantics['checks']['acting'] = dict(outcome='pass', remaining_defects=['仍有抢话风险'])
+        self.reject('execution_unresolved')
+
+    def test_execution_conflict_patterns(self):
+        for prompt in ('双唇轻合，吸气准备接话', '先低头，再抬眼', '手指滑动，停住，向前探'):
+            self.assertTrue(list(gate.execution_conflicts(prompt)))
+        self.assertFalse(list(gate.execution_conflicts('低头起幅，闭口，只抬眼一次')))

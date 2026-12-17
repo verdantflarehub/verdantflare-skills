@@ -6,7 +6,11 @@ import re
 STAGES = {"story": "story", "board": "storyboard", "frame": "camera",
           "shoot": "shot", "edit": "editing"}
 # issue -> symptom, owner, consultant, candidate title, consultant title
+EXECUTION = "一个镜头只写当下能发生的变化"
 ISSUES = {
+    "execution": (r"(?:首帧|起幅|首图).{0,16}(?:冲突|矛盾|已完成|已经|不符|不匹配)|"
+                  r"动作.{0,5}(过多|太多|太满|塞满)|一镜多动作|提前开口|抢先开口|抢话|单镜执行",
+                  "shot", "", "", ""),
     "drift": (r"纹理.{0,5}(漂|游移|闪)|静帧.{0,8}视频.{0,6}(变|漂)|穿帮|跳轴|手.{0,4}跳了位置",
               "continuity", "editing", "", ""),
     "identity": (r"换脸|脸漂|不像本人|人物.{0,4}(漂移|不一致)", "character", "", "", ""),
@@ -23,7 +27,7 @@ ISSUES = {
              "acting", "acting", "台词还没轮到自己", "反应从哪一刻开始"),
     "acting": (r"低头|争取|被拒|等.{0,3}答复|改口|情绪|表演|听答",
                "acting", "acting", "把等待演给对手", "看懂表情却不明动机"),
-    "space": (r"空间|站位|机位|景别|桌子|越轴|同框|构图|比例",
+    "space": (r"空间|站位|机位|景别|越轴|同框|构图|比例",
               "camera", "camera", "", ""),
     "move": (r"运镜|推镜|跟拍|转焦|移动镜头", "movement", "camera", "", ""),
     "light": (r"光影|逆光|光线|窗光|照明", "lighting", "lighting", "", ""),
@@ -54,6 +58,72 @@ def topics(lib, role):
         if match and not match[1].startswith(("作品分析｜", "待验证方法。")):
             title = re.split(r"（| · |。", match[1], maxsplit=1)[0].strip()
             yield title, number, line
+
+
+def affirmative(part):
+    return re.sub(r"(?:不要|无需|不改|不用|没有|并非|不是|保持原)[^，,。；;\n]*", "", part)
+
+
+LATE = (r"(?:最后|结尾|结局|到头来|后来|末尾|末镜|片尾|收尾|末段).{0,12}"
+        r"(?:明白|揭|懂|认出|知道|发现|看清|改判|看出|恍然|原来|意识到)|延迟揭示|晚揭|重新理解|才发现原来")
+TIMING = r"何时|哪一(?:镜|格|刻)|什么时候|时点|视点|揭示|揭晓|改判|误以为|何处揭|泄底|揭穿|过早暴露|真正用意|先猜|起疑|看破|首次辨认"
+
+
+def intent(stage, kind, parts):
+    """Rank a viewer's change of mind over props, only for the current question."""
+    problem = parts[0]
+    if stage not in ("story", "board") or kind != "film":
+        return None
+    question = affirmative(problem)
+    # A board can ask for the boundary between a clue and proof without
+    # specifying that the answer occurs at the end of the film.
+    clues = question or " ".join(map(affirmative, parts[1:]))
+    boundary = (stage == "board" and re.search(r"起疑|怀疑|猜到|猜测|线索|察觉|暗示|疑问", clues)
+                and re.search(r"确认|确证|坐实|证实|答案|看懂|看明白|真相|证据|揭晓", clues))
+    if problem:
+        if not boundary and not re.search(TIMING + "|" + LATE, question):
+            return None
+        if re.search(r"转焦|切近|剪点|演早|抢拍|跳轴|过曝|听不清|首帧", question):
+            return None
+    raw = " ".join(parts)
+    if re.search(r"(?:不必|不想|不要|不用|无需|禁止|避免).{0,6}(?:反转|误导|误会|误解|误以为|晚揭|改判)|"
+                 r"(?:一开始|开头|首镜|第一镜|开场).{0,9}就.{0,6}(?:知道|看清|明白|揭示|交代)", raw):
+        return None
+    goal = " ".join(map(affirmative, parts))
+    if not boundary and not re.search(LATE, goal):
+        return None
+    if stage == "board":
+        return "crew-storyboard", "先给疑问还是先给答案"
+    if re.search(r"以为|误认|误会|改判|误解|看似|先猜|重新理解", goal):
+        return "director-film", "让开头的构图在片尾改变含义"
+    return None
+
+
+def difficulty(stage, parts, reveal):
+    """One proposed question, separate from the creative method and its owner."""
+    if stage not in ("story", "board"):
+        return None
+    problem, shot, script, brief = map(affirmative, parts)
+    # Don't import a remote risk from the synopsis into an unrelated shot.
+    local = " ".join((problem, shot, script))
+    text = (local + " " + brief) if reveal or not local.strip() else local
+    distance = r"隔街|对面|隔着|跨街|跨过|远处|对岸|彼岸|隔窗|另一侧|遮挡|挡住|入影|遮光|投到"
+    light_action = r"留灯|让光|借光|照亮|熄灯|灯灭|复亮|挡光|遮光|入影|光.{0,5}投到"
+    light_test = r"(?:靠|借|凭).{0,6}(?:光|灯|影子|倒影)|光路|复亮|让光|能否照到|照不照得"
+    if re.search(distance, text) and (re.search(light_test, text) or
+                                      (reveal and re.search(light_action, text))):
+        return ("lighting", "跨空间或遮挡下的明暗变化可能无法交代动作因果",
+                "从光源到受光处有哪些阻挡？若变化看不清，怎样保住观众改判的依据？")
+    if (re.search(r"先听|声先|画外声|只听|声源", text)
+            and re.search(r"暴露|穿帮|泄底|认出|盖住|听不清|误认", text)):
+        return ("sound", "声音需可辨又可能提前泄露来源",
+                "哪一声要听清，何时才能认出声源？比较延后和保留的损失。")
+    if (re.search(r"转焦|切近|推近|特写", text)
+            and re.search(r"漏掉|错过|丢失|看不到|看不清|同时看清", text)
+            and re.search(r"反应|表情|眼神|目光", text)):
+        return ("camera", "局部细节与同步反应争夺可见时刻",
+                "保持同框和单独切入各漏掉什么？哪一刻不能丢？")
+    return None
 
 
 def route(data, lib, manifest):
@@ -89,12 +159,26 @@ def route(data, lib, manifest):
         if issue:
             break
         # An explicit problem takes precedence over scenery and older context.
-        text = re.sub(r"(?:不要|无需|不改|不用|没有|并非|不是|保持原)[^，,。；;\n]*", "", part)
+        text = affirmative(part)
         issue = next((key for key, spec in ISSUES.items() if re.search(spec[0], text)), "")
         if problem:
             break
-    _, owner, expert, title, advice = ISSUES.get(issue, ("", STAGES[stage], "", "", ""))
+    pick = None if data.get("issue") or data.get("topic") or consult else intent(stage, kind, parts)
+    if pick:
+        issue = "reveal"
+    primary_issue = issue
     focus = problem or " ".join(parts)
+    if stage == "shoot" and primary_issue == "execution":
+        # Keep execution as the reported problem. Recover one creative question
+        # from this shot only, without inferring it from the whole script.
+        for part in (problem, data.get("shot", "")):
+            text = affirmative(part)
+            creative = next((k for k, spec in ISSUES.items()
+                             if k != "execution" and re.search(spec[0], text)), None)
+            if creative:
+                issue, focus = creative, text
+                break
+    _, owner, expert, title, advice = ISSUES.get(issue, ("", STAGES[stage], "", "", ""))
     if issue == "acting":
         if "低头" in focus:
             title, advice = "", "同样低头，行动已变"
@@ -121,13 +205,16 @@ def route(data, lib, manifest):
     if issue == "cut" and stage == "board":
         owner, title = "storyboard", ""
     crew = list(dict.fromkeys("crew-" + r for r in [STAGES[stage], owner] if r not in locked))
-    if kind == "film" and stage == "board" and re.search("对话|对白|正反打|多镜|调度", " ".join(parts)):
+    if kind == "film" and stage == "board" and re.search(
+            r"(?<!无)(?:对话|对白)|正反打|多镜|调度|换视点", " ".join(map(affirmative, parts))):
         crew.insert(0, "director-sequence")
     advisor = "craft-" + expert if consult and expert and owner not in locked else None
     role = data.get("role") or (advisor if advisor and advice else "crew-" + owner)
-    if "role" in data and (not data.get("topic") or role not in manifest["roles"] or
-                           role.startswith("craft-") and not consult):
-        raise ValueError("route: invalid role or missing consultation reason")
+    if "role" in data:
+        if not data.get("topic", "").strip():
+            raise ValueError("route: role requires topic. 自动派单请省略 role 和 topic，精确指定请用 VF find 查到题名后同时提供两项。")
+        if role not in manifest["roles"] or role.startswith("craft-") and not consult:
+            raise ValueError("route: invalid role or missing consultation reason")
     if role.startswith("director-") and role not in [director, *crew]:
         raise ValueError("route: choose the appointed director")
     if role.startswith("craft-"):
@@ -135,8 +222,10 @@ def route(data, lib, manifest):
     elif role.startswith("crew-") and role[5:] not in locked and role not in crew:
         crew.append(role)
     target = data.get("topic") or (advice if advisor == role else title)
+    if pick:
+        role, target = pick
     result = dict(version=manifest["version"], stage=stage, shot_id=data.get("shot_id"),
-                  source=digest(data), director=director, crew=crew, issue=issue or "basic",
+                  source=digest(data), director=director, crew=crew, issue=primary_issue or "basic",
                   expert=advisor, candidate=None)
     if owner in locked or (stage != "frame" and STAGES[stage] in locked) or role.removeprefix("crew-") in locked:
         result.update(expert=None, blocked="保留锁定项，改选能动的岗位或重排")
@@ -148,6 +237,32 @@ def route(data, lib, manifest):
                 break
         if not result["candidate"]:
             result["missing"] = target
+    if not result.get("blocked") and not advisor:
+        risk = difficulty(stage, parts, pick)
+        if risk:
+            field, trigger, question = risk
+            if field in locked:
+                result["risk"] = trigger + "。该岗已锁定，保留原项，另选可行表达。"
+            elif "craft-" + field in manifest["roles"]:
+                result["expert"] = "craft-" + field
+                result["consultation"] = dict(status="proposed", trigger=trigger, question=question)
+            else:
+                result["risk"] = trigger + "。包内缺少对应专家。"
+    if stage == "shoot" or issue == "execution":
+        # Independent of the creative choice. Never substitute another page.
+        result["execution"] = None
+        if "shot" in locked:
+            result["blocked"] = "单镜已锁定，不可执行"
+        else:
+            for name, number, line in topics(lib, "crew-shot"):
+                if name == EXECUTION:
+                    result["execution"] = dict(role="crew-shot", topic=name, line=number,
+                                               revision=digest(line), text=line)
+                    break
+            if result["execution"] is None:
+                result["blocked"] = "缺少单镜执行规则，停止投送"
+            elif result["candidate"] and result["candidate"]["topic"] == EXECUTION:
+                result["candidate"] = None
     result["plan_sha256"] = digest(result)
     return result
 
@@ -180,6 +295,7 @@ def verify_choice(unit, semantics, request, lib, manifest):
     if phases - actual:
         raise ValueError("routing: reread rule and bind decision to prompt before submission")
     return dict(shot_id=unit["shot_id"], plan_sha256=plan["plan_sha256"],
+                execution_sha256=plan["execution"]["revision"],
                 version=plan["version"], director=plan["director"], crew=plan["crew"],
                 expert=plan["expert"], issue=plan["issue"], decision=decision,
                 method=candidate["revision"] if candidate else None, cue_sha256=digest(cue),

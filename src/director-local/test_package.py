@@ -59,6 +59,76 @@ class Package(unittest.TestCase):
         self.assertIn("blocked", self.routed(problem="外缘融进桌面",locked="lighting"))
         self.assertIsNone(self.routed(problem="不要改光线，保持原轮廓")["candidate"])
 
+    def test_intent_before_scenery_and_independent_consultation(self):
+        brief = ("凌晨，小面馆已经打烊，老板却在反复擦同一张干净的桌子。想拍一段没有对白的小戏，"
+                 "起先让人以为他在等最后一位客人，到最后才明白，他是在给街对面独自等车的夜班女工留灯。")
+        for question in ("", "如何让观众最后才知道老板一直在给谁留灯"):
+            plan = self.routed(stage="story", brief=brief, problem=question)
+            self.assertEqual(plan["issue"], "reveal")
+            self.assertEqual(plan["crew"], ["crew-story"])
+            self.assertEqual(plan["candidate"]["role"], "director-film")
+            self.assertEqual(plan["candidate"]["topic"], "让开头的构图在片尾改变含义")
+            self.assertEqual(plan["expert"], "craft-lighting")
+            self.assertEqual(plan["consultation"]["status"], "proposed")
+        board = self.routed(stage="board", brief=brief, shot_id="S04-S08",
+                            script="提起椅子又留座，重擦桌。见女工偏腕，老板侧身让光，等她上车车门合拢才熄灯。",
+                            shot="从面馆换到站牌这一侧，女工手腕入影又复亮，车停在光外。",
+                            problem="分镜在何时换视点才让观众看懂光和人的空间关系")
+        self.assertEqual(board["candidate"]["topic"], "先给疑问还是先给答案")
+        self.assertIn("遮挡", board["consultation"]["trigger"])
+        self.assertIn("director-sequence", board["crew"])
+        followup = self.routed(stage="board", brief=brief,
+                               problem="分镜怎样安排观众最早起疑和确认留灯的两格，保住前镜的等客误会")
+        self.assertEqual(followup["candidate"], board["candidate"])
+        locked = self.routed(stage="story", brief=brief, locked="lighting")
+        self.assertIsNone(locked["expert"])
+        self.assertIn("锁定", locked["risk"])
+        self.assertEqual(locked["candidate"], plan["candidate"])
+        other = self.routed(stage="board", brief=brief, problem="眼神看向哪边")
+        self.assertEqual(other["issue"], "gaze")
+        self.assertIsNone(other["expert"])
+
+    def test_intent_transfer_and_exclusions(self):
+        story = "起初以为他每天在给妻子写信，片尾才发现他在练自己的名字。"
+        plan = self.routed(stage="story", brief=story)
+        self.assertEqual(plan["issue"], "reveal")
+        self.assertIsNone(plan["expert"])
+        clue = self.routed(stage="board", brief="门卫认出一个戴口罩的人。",
+                           problem="先让人怀疑，再用什么证据坐实身份")
+        self.assertEqual(clue["candidate"]["topic"], "先给疑问还是先给答案")
+        self.assertIsNone(clue["expert"])
+        for brief in (story+"改成开头就让观众知道。", story+"不要反转。", "对面灯光很暖，桌子很干净。"):
+            plan = self.routed(stage="story", brief=brief)
+            self.assertIsNone(plan["candidate"])
+            self.assertIsNone(plan["expert"])
+        self.assertEqual(self.routed(stage="story", brief=story, kind="ad")["director"], "director-commercial")
+        self.assertIsNone(self.routed(stage="story", brief=story, kind="ad")["candidate"])
+        for problem, expert in (("靠灯光能否照到对岸的信号牌", "lighting"),
+                                ("先听画外声会提前暴露身份", "sound"),
+                                ("切近信纸会漏掉他的反应", "camera")):
+            plan = self.routed(stage="board", brief=story, problem=problem)
+            self.assertEqual(plan["expert"], "craft-"+expert)
+            self.assertIn("question", plan["consultation"])
+        for text in ("没有对白的小戏", "无对白的小戏", "最后一刻她终于出门"):
+            simple = self.routed(stage="board", brief=text)
+            self.assertIsNone(simple["expert"])
+            self.assertIsNone(simple["candidate"])
+            self.assertNotIn("director-sequence", simple["crew"])
+        check = self.routed(stage="board", brief=story, problem="靠灯光能否照到对岸的信号牌", consult="conflict")
+        self.assertEqual(check["expert"], "craft-lighting")
+        self.assertEqual(self.routed(stage="board", brief=story,
+                                    problem="何时转焦才不会错过反应")["issue"], "move")
+
+    def test_exact_outline_numbers_and_title_lookup(self):
+        for number, heading in (("2","## 2. 试作与质检"), ("2.","## 2. 试作与质检"),
+                                ("1.1.1","#### 1.1.1 导演选择工艺专家"),
+                                ("导演审稿","### 1.2 导演审稿与回交")):
+            self.assertEqual(self.invoke("shared","crew-task",number).splitlines()[0], heading)
+        self.assertIn("section not found", self.invoke("shared","crew-task","1.3",ok=False))
+        section = self.invoke("read","crew-storyboard","01.storyboard.workflow.md","2")
+        self.assertEqual(section.splitlines()[0], "## 2. 先放机位，再试焦段")
+        self.assertNotIn("## 3.", section)
+
     def test_route_stage_and_exact_topic(self):
         self.assertIn("crew-story", self.routed(stage="story",script="先落笔才答应")["crew"])
         scene = self.routed(stage="board", brief="两人对白", shot="低头", consult="conflict",
@@ -73,6 +143,31 @@ class Package(unittest.TestCase):
         self.assertEqual(move["director"], "director-episode")
         self.assertEqual(move["candidate"]["role"], "crew-movement")
         self.assertIsNone(self.routed(topic="不存在的题目")["candidate"])
+
+    def test_execution_route_keeps_original_creative_question(self):
+        samples = [{'brief': '《交班前》店员阿遥已买车票，仍想争取半天假。', 'stage': 'shoot', 'shot_id': 'D06', 'script': '店长：上午做完，下午还得交。', 'shot': '左侧阿遥听右前景虚背的店长，手仍在包带上，留住她下一次开口的意图。', 'problem': '争取中等对方说出限制再有反应，避免提前泄气'}, {'brief': '阿遥要亲眼确认店长已经登记，才愿意承担明天的工作。', 'stage': 'shoot', 'shot_id': 'D12', 'shot': '阿遥在左，右前景店长肩背。先看右下账本再回视右侧店长。', 'problem': '眼神路线怎样让观众知道她确认过记录才等店长答复'}]
+        for data, role in zip(samples, ('crew-acting', 'crew-storyboard')):
+            plan = self.routed(**data)
+            self.assertEqual(plan['candidate']['role'], role)
+            self.assertEqual(plan['execution']['role'], 'crew-shot')
+            self.assertEqual(plan['execution']['topic'], '一个镜头只写当下能发生的变化')
+        for problem in ('首帧与动作冲突', '一镜动作过多', '提前开口'):
+            plan = self.routed(stage='shoot', problem=problem)
+            self.assertEqual(plan['issue'], 'execution')
+            self.assertIn('crew-shot', plan['crew'])
+            self.assertTrue(plan['execution']['revision'])
+        self.assertNotIn('execution', self.routed(stage='story', brief='饮品广告'))
+
+    def test_shoot_execution_does_not_hide_creative_question(self):
+        for fields, role in [
+            (dict(problem="阿遥等店长答复时提前开口"), "crew-acting"),
+            (dict(issue="execution", problem="一镜动作过多", shot="视线从簿上回到店长"), "crew-storyboard"),
+        ]:
+            plan = self.routed(stage="shoot", **fields)
+            self.assertEqual(plan["issue"], "execution")
+            self.assertIn(role, plan["crew"])
+            self.assertEqual(plan["candidate"]["role"], role)
+            self.assertEqual(plan["execution"]["role"], "crew-shot")
 
     def test_routing_binds_real_prompt_and_basis(self):
         import argparse
@@ -172,6 +267,44 @@ class Package(unittest.TestCase):
         self.assertIn('听见',self.invoke('find','crew-acting','把等待演给对手'))
         self.assertEqual(0,json.loads(self.invoke('find','crew-shot','NO_MATCH_657'))['matches'])
         self.assertIn('岗位分工与执行',self.invoke('shared','crew-task','1.1'))
+    def test_training_role_selection_and_recovery(self):
+        p = self.base / "training.json"
+        for role in ("crew-acting", "craft-acting"):
+            fields = dict(brief="她在等答复", stage="story", role=role,
+                          problem="听答是否演早" if role == "craft-acting" else "听答表演")
+            if role == "craft-acting":
+                fields["consult"] = "conflict"
+            p.write_text(json.dumps(fields))
+            self.assertIn("role requires topic", self.invoke("route", str(p), ok=False))
+            del fields["role"]
+            auto = self.routed(**fields)["candidate"]
+            self.assertEqual(auto["role"], role)
+            selected = self.routed(**fields, role=role, topic=auto["topic"])
+            self.assertEqual(selected["candidate"], auto)
+            if role == "craft-acting":
+                del fields["consult"]
+                p.write_text(json.dumps(dict(fields, role=role, topic=auto["topic"])))
+                self.assertIn("consultation reason", self.invoke("route", str(p), ok=False))
+
+    def test_rehearsal_and_feedback_from_packaged_entry(self):
+        rules = (self.root/'references/00.common.rules.md').read_text()
+        self.assertIn('纸面就停在文字', rules)
+        self.assertIn('VF shared crew-learning 4.1', rules)
+        phases = self.invoke('shared', 'crew-learning', '4')
+        for mode in ('日常创作', '岗位练习', '专项验证'):
+            self.assertIn(mode, phases)
+        feedback = self.invoke('shared', 'crew-learning', '4.1')
+        self.assertIn(feedback.strip(), phases)
+        for cue in ('问题未理解', '观感未评价', '看不懂剧情', '无感知差异'):
+            self.assertIn(cue, feedback)
+        self.assertNotIn('专项验证', feedback)
+        for role, rule in [('director-film','动作结束后人和物的状态'),
+                           ('crew-acting','无实声交剪辑待对位'),
+                           ('craft-acting','产生猜测和确认结果')]:
+            entry = json.loads(self.invoke('role', role))['entry']
+            self.assertIn(rule, entry)
+            self.assertNotIn('父女电话', entry)
+
     group_a="01974a1a-1234-7000-8000-000000000001"
     group_b="01974a1a-1234-7000-8000-000000000002"
     def response(self,groups=(),personal=False,**extra):

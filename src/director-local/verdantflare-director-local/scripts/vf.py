@@ -93,7 +93,14 @@ def knowledge(args,manifest):
     lines=f.read_text().splitlines()
     if not args.section:
         return [l for l in lines if l.startswith("#")]
-    start=next((n for n,l in enumerate(lines) if l.startswith('#') and args.section in l),None)
+    section=args.section.strip()
+    # Match the full outline number, never a suffix (1.2) or prefix (2.1).
+    if re.fullmatch(r"[0-9]+(?:\.[0-9]+)*[.、]?",section):
+        number=re.escape(section.rstrip(".、"))
+        heading=re.compile(r"^#{1,6}\s+"+number+r"(?=\s|$|[.、](?![0-9]))")
+        start=next((n for n,l in enumerate(lines) if heading.match(l)),None)
+    else:
+        start=next((n for n,l in enumerate(lines) if l.startswith('#') and section and section in l),None)
     require(start is not None,"section not found")
     depth=len(lines[start].split()[0])
     stop=next((i for i in range(start+1,len(lines)) if re.match(r'^#{1,'+str(depth)+r'} ',lines[i])),len(lines))
