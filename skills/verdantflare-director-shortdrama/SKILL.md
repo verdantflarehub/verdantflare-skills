@@ -9,6 +9,8 @@ metadata:
 
 ## 1. 适用范围
 
+**仅在 VF 服务端制作。** 用户电脑只做文字编排、查回执和 Studio 在线审看。禁止下载、中转、缓存制作素材，禁止本机预演、抽帧、剪辑、混音或渲染，也不能委托其他岗位或脚本代做。按本次最终交付目标，在首次生成前、换项目或目标、恢复拍摄时核实 VF 全程可用。多镜须有服务端素材交接、剪辑、所需声轨及交片能力。缺项交回已有成果与具体缺口，禁止拆成单镜绕过。
+
 接单、续作与返修时须执行[岗位分工与执行](../_shared/crew-task.md#11-岗位分工与执行)，再按本岗方法处理本次委托。
 
 <!-- image-routing:start -->
@@ -45,9 +47,7 @@ metadata:
 文字设计可独立完成。脚本需Python 3.10+，相对于本技能目录运行：
 
 - 分镜结构：`python3 scripts/validate_plan.py <plan.json>`。
-- 离线实际输入检查：`python3 scripts/production_gate.py check --packet <packet.json> --basis <basis.json> --basis-sha256 <上游摘要>`。
-- 影视镜头关键帧、视频和局部返修统一使用[执行入口](references/production/execution-gate.md)的 `submit-image` 或 `submit-video`。从固定分镜索引核对逐人三视图、原身份、机位和导入回执后发送原请求。
-- 参考／产物专项：`validate_reference_reuse.py`、`validate_visual_review.py`，详见[返修证据](references/performance/rework-evidence.md)。
+- 正式投送沿用[执行入口](references/production/execution-gate.md)的审核条件。由 VF 校验固定分镜、原身份、逐人三视图、机位、首帧与真实请求。依赖用户电脑读图、算摘要或传输媒体的旧命令只供研发，不在正式委托执行。未接通等价校验就退回原岗。
 
 Image／Video／Speech／Music负责真实能力、参数及媒体调用；Blender负责指定实例与空间／相机证据；Project／Artifact负责归档传输。遵循当前用户授权及限制，不增加审批，不以Token取消用户的次数、渠道或上传限制。本机拆解仅在明确要求且Ollama及模型已可用时运行，不自动下载。专项可独立安装；缺少专项时沿本包兼容入口完成其已有能力。
 

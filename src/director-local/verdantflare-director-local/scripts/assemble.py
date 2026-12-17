@@ -1,6 +1,4 @@
 """Build file bindings from actual evidence, never invent observations or approvals."""
-import base64
-import hashlib
 import json
 import time
 import uuid
@@ -9,31 +7,6 @@ from pathlib import Path
 def uuid7():
     return str(uuid.UUID(int=((time.time_ns()//1000000)<<80) | (7<<76) |
                      (uuid.uuid4().int & ((1<<76)-1))))
-
-def ingest(call,project,path):
-    data=path.read_bytes()
-    sha=lambda b:hashlib.sha256(b).hexdigest()
-    spec=dict(project_id=project,idempotency_key="vf-local-"+sha(data)[:32],filename=path.name,
-              size=len(data),sha256=sha(data),purpose="reference")
-    def invoke(name,args):
-        out=call("video.import_"+name,args)
-        if out.get("error") or out.get("error_code"):
-            raise ValueError("import "+name+" rejected, reconcile import_status")
-        return out
-    result=invoke("prepare",spec)
-    if result.get("status")!="committed":
-        key=dict(project_id=project,import_id=result["import_id"])
-        pos=int(result.get("offset",0))
-        if not 0<=pos<=len(data):raise ValueError("invalid offset")
-        while pos<len(data):
-            chunk=data[pos:pos+220000]
-            invoke("chunk",dict(key,offset=pos,content_base64=base64.b64encode(chunk).decode(),sha256=sha(chunk)))
-            pos+=len(chunk)
-        result=invoke("commit",key)
-    media=result["artifact"]
-    if media["sha256"]!=spec["sha256"] or media["project_id"]!=project or not media.get("artifact_id"):
-        raise ValueError("import mismatch")
-    return result
 
 def packet(folder,unit,digest,save):
     import validate_reference_reuse as refs

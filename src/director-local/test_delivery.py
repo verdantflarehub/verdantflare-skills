@@ -1,4 +1,4 @@
-"""The shipping skill must complete a shot without a sibling skill or manual REST calls."""
+"""The shipping skill may collect Studio receipts but never shuttle media."""
 import json
 from pathlib import Path
 import subprocess
@@ -30,20 +30,29 @@ class Delivery(unittest.TestCase):
         with self.assertRaises(ValueError):
             d.image_request(start,"glass","adaptive","S01")
 
-    def test_project_binding_and_original_content_path(self):
-        result = dict(status="succeeded",project_id="p",route="h3-singularity",video_task_id="v",
-                      artifact_id="art_1",download_path="https://example.invalid/forbidden")
+    def test_original_task_is_metadata_only(self):
+        result = dict(status="succeeded",project_id="p",route="h3-singularity",task_id="v",
+                      video_task_id="v",artifact_id="art_1",download_path="https://example.invalid/forbidden",
+                      thumbnail="data:image/png;base64,FAKE")
         journal = dict(task_id="v",request=dict(project_id="p"))
-        out = self.base/"test.mp4"
-        with patch.object(d,"request",return_value=b"0000ftyp0000moov0000mdat") as read:
-            with self.assertRaises(ValueError):
-                d.movie(None,None,dict(result,project_id="other"),journal,out)
-            read.assert_not_called()
-            receipt = d.movie(None,None,result,journal,out)
-            read.assert_called_once_with(None,None,"/artifacts/art_1/content")
-            self.assertEqual(receipt["local_sha256"],d.digest(out.read_bytes()))
-            with self.assertRaises(ValueError):
-                d.movie(None,None,dict(result,media=dict(size=5)),journal,out)
+        (self.base/"journal.json").write_text(json.dumps(journal))
+        (self.base/"start.json").write_text(json.dumps({"project_id":"p"}))
+        with self.assertRaises(ValueError):
+            d.movie(dict(result,project_id="other"),journal)
+        with self.assertRaises(ValueError):
+            d.movie(dict(result,video_task_id="other"),journal)
+        calls=[]
+        def call(name, args):
+            calls.append(name)
+            self.assertEqual(args, {"video_task_id":"v"})
+            return result
+        receipt=d.collect(call,self.base,"video")
+        self.assertEqual(calls,["video.status","video.result"])
+        self.assertFalse(receipt["delivered"] or receipt["playback_verified"])
+        self.assertEqual(receipt["artifact_id"], "art_1")
+        self.assertFalse({"download_path","thumbnail","local_sha256"} & receipt.keys())
+        self.assertFalse(list(self.base.glob("*.mp4")))
+        self.assertFalse(hasattr(d,"request") or hasattr(d,"deliver"))
 
     def test_interrupted_commit_reuses_original_key_and_rejects_changed_payload(self):
         sent = []
@@ -53,7 +62,7 @@ class Delivery(unittest.TestCase):
             if len(sent)==1:
                 raise TimeoutError
             return {"revision_id":"rev2"}
-        sync = d.Sync(self.base,"p",call,None)
+        sync = d.Sync(self.base,"p",call)
         with self.assertRaises(TimeoutError):
             sync.commit("media","rev1",set_run_refs=[])
         for _ in range(2):
@@ -63,16 +72,11 @@ class Delivery(unittest.TestCase):
         self.assertEqual(len(sent),2)
         self.assertEqual(sent[0],sent[1])
 
-    def test_refuse_changed_head_and_bad_upload_target(self):
-        def call(tool, params):
-            if tool=="project.open":
-                return {"project_id":"p","revision_id":"other"}
-            return {"upload":{"upload_id":"abc","content_path":"https://example.invalid/abc"}}
-        sync = d.Sync(self.base,"p",call,lambda *args:self.fail("must not PUT"))
+    def test_refuse_changed_head_and_no_binary_upload(self):
+        sync = d.Sync(self.base,"p",lambda *a: {"project_id":"p","revision_id":"other"})
         with self.assertRaises(ValueError):
             sync.open("old")
-        with self.assertRaises(ValueError):
-            sync.upload("test",b"frame","image/png")
+        self.assertFalse(hasattr(sync,"upload"))
 
     def test_bundled_crew_dispatch(self):
         root = self.base/build.NAME

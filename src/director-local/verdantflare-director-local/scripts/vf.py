@@ -8,8 +8,7 @@ from pathlib import Path
 import re
 import sys
 import time
-import urllib.request
-from assemble import packet, ingest
+from assemble import packet
 import destination
 import delivery
 
@@ -26,12 +25,55 @@ PROFILE = "du-0"
 TOOLS = set("""
 project.list project.open project.create project.commit project.commit_status
 project.crew_task project.crew_task_list project.crew_task_opinions project.use_asset
-project.review_open project.review_append project.review_status artifact.read artifact.write
+project.review_open project.review_append project.review_status artifact.read
 image.capabilities image.status image.result image.rate_content image.create image.edit
 video.capabilities video.preflight video.status video.result video.list video.rate_content
 """.split())
-for prefix in ("image.", "video."):
-    TOOLS.update(prefix+t for t in ("import_prepare","import_status","import_chunk","import_commit"))
+# Only the metadata and creative work is local. Edit names are discovery
+# hints, not permission to submit an unimplemented server protocol.
+EDIT = set("edit.capabilities edit.inspect edit.validate edit.render edit.status edit.result".split())
+IMAGE = set("image.capabilities image.status image.result image.rate_content".split())
+VIDEO_TOOLS = set("video.capabilities video.preflight video.create video.status video.result video.rate_content".split())
+PROJECT = set("project.open project.list project.commit project.commit_status artifact.read".split())
+GOALS = ("film", "edit", "shot", "image")
+RETIRED = {"frame", "ingest", "deliver"}
+LOCAL_GATE = {"check", "fingerprints", "shoot"}
+
+
+def readiness(goal, tools, image=None, video=None, operation="image.create"):
+    required = PROJECT.copy()
+    gaps = []
+    if goal in ("film", "edit"):
+        required.update(EDIT)
+        gaps.append("尚未接通 VF 剪辑工程、声轨、成片归档与播放核验")
+    if goal in ("film", "shot"):
+        required.update(VIDEO_TOOLS)
+        if not video:
+            gaps.append("未确认免费 H3 能力")
+        gaps.append("缺 VF 服务端原图审核、首帧交接与单镜归档适配，不能跳过身份审核")
+    if goal in ("film", "image"):
+        required.update(IMAGE, [operation])
+        if not image:
+            gaps.append("未确认免费 MOSS 能力")
+    missing = sorted(required.difference(tools))
+    return dict(goal=goal, media_location="vf", missing=missing, blockers=gaps,
+                state="blocked" if gaps or missing else "available",
+                generated=False, delivery_verified=False)
+
+
+def reject_transfer(value):
+    if isinstance(value, dict):
+        for key, child in value.items():
+            require(not re.search(r"(?:^|_)(?:base64|bytes|blob|data_uri|local_path|url|file_path)$",
+                                  key, re.I), "禁止在用户端中转媒体")
+            reject_transfer(child)
+    elif isinstance(value, list):
+        for item in value:
+            reject_transfer(item)
+    elif isinstance(value, str):
+        require(not re.match(r"(?i)^(?:data:|file:|https?://|[a-z]:[\\/]|[~/]|\.{1,2}/)", value.strip()),
+                "仅可传 VF 素材编号，不能传媒体或路径")
+
 
 def require(test, why):
     if not test:
@@ -136,7 +178,8 @@ def inventory(v,c):
 def moss(caps):
     return next((x for x in caps.get("engines",[]) if x.get("engine")==ENGINE and
         x.get("enabled") is True and x.get("provider")=="self-hosted" and x.get("model")==IMAGE_MODEL
-        and not x.get("budget_limit_required") and not x.get("requires_channel_account")),None)
+        and not x.get("budget_limit_required") and not x.get("requires_channel_account")
+        and not x.get("paid") and not x.get("channel") and x.get("can_submit",True) is True),None)
 
 def h3(caps):
     # Running adapters may return live runtime data in place of operator_managed.
@@ -161,7 +204,16 @@ def h3(caps):
 
 def guard(tool,a):
     require(tool in TOOLS,"not an allowed studio operation")
+    if tool=="project.commit":
+        for item in a.get("changes",{}).get("upsert_files",[]):
+            if item.get("mime","").startswith(("image/","audio/","video/")):
+                require("text" not in item and item.get("content_ref"),"媒体仅允许 VF 固定引用")
+            require(not re.search(r"(?i)data:(?:image|audio|video)/",item.get("text","")),
+                    "禁止把媒体嵌入文档")
+    if tool=="artifact.read":
+        require(a.get("mode") in ("metadata","text"), "仅允许 VF 元数据或文字")
     if tool in ("image.create","image.edit","video.preflight"):
+        reject_transfer(a)
         require(a.get("project_id") and not any(k in a for k in
                 ("channel_account_id","budget_limit","price_ceiling","provider","fallback","api_key")),
                 "project required, no external channels or spending parameters")
@@ -172,21 +224,6 @@ def guard(tool,a):
             require((a.get("route"),a.get("model"),a.get("quality_profile"))==(ROUTE,MODEL,PROFILE)
                     and a.get("mode")=="reference_to_video" and a.get("image_guidance")=="first_frame"
                     and a.get("references",{}).get("images"),"local H3 first frame required")
-
-def frame(client,c,result,project,target):
-    # Download only a single Studio image. No arbitrary URLs or cross-origin redirects.
-    art=result["artifact_id"]
-    require(result["project_id"]==project and re.fullmatch(r"art[-_][A-Za-z0-9_-]+",art),"image binding mismatch")
-    require(c.url.endswith("/mcp") and target.suffix.lower() in {".png",".jpg",".jpeg",".webp"},"unsupported output")
-    url=c.url[:-4]+"/apps/image/artifacts/"+art+"/content"
-    req=urllib.request.Request(url,headers={"Authorization":"Bearer "+c.token})
-    with client._mcp_opener().open(req,timeout=60) as r:
-        data=r.read(32*1024*1024+1)
-    require(0<len(data)<=32*1024*1024 and hashlib.sha256(data).hexdigest()==result["sha256"],"image digest mismatch")
-    require(data.startswith((bytes.fromhex("89504e47"),bytes.fromhex("ffd8"))) or data[8:12]==b"WEBP","unexpected image format")
-    target.parent.mkdir(parents=True,exist_ok=True)
-    with target.open("xb") as f:f.write(data)
-    return {"verified":target.name,"sha256":result["sha256"]}
 
 def routed_take(gate, args, manifest, frozen):
     import routing
@@ -230,7 +267,7 @@ def production(args, manifest):
             return super().create(saved)
     config()
     a=Local(VIDEO/"video_client.py")
-    a.client.DIRECTOR_MARKER=v.DIRECTOR_MARKER
+    a.client.DIRECTOR_MARKER=manifest["vf_director"]
     r=gate.submit(packet,basis,digest,args.journal,a)
     out = {k:r[k] for k in ("state","task_id","request_sha256","recovery","status","reference_receipt_error") if k in r}
     if a.evidence:
@@ -239,6 +276,11 @@ def production(args, manifest):
 
 def run(args):
     manifest=verify()
+    goal=getattr(args,"goal","film")
+    require(goal in GOALS, "未知交付目标")
+    require(args.command not in RETIRED, "仅限 VF 服务端制作。旧媒体传输命令已停用，请在 Studio 查原任务")
+    if args.command in LOCAL_GATE:
+        raise ValueError("旧单镜门禁需要本机原图，已停用。缺 VF 服务端原图验证与交接；已有任务用 collect 查原号")
     if args.command == "frame-request":
         return delivery.image_request(read(args.start),args.prompt.read_text(encoding="utf-8"),
                                       args.ratio,args.shot)
@@ -250,7 +292,7 @@ def run(args):
     sys.path[:0]=[str(SHOT),str(VIDEO)]
     import video_client as v
     v.DIRECTOR_MARKER=manifest["vf_director"]
-    if args.command in ("check","shoot","fingerprints","compile"):
+    if args.command=="compile":
         return production(args, manifest)
     if args.command=="packet":
         return packet(args.folder,args.unit,args.digest,save)
@@ -277,10 +319,12 @@ def run(args):
     if args.command=="call":
         a=read(args.input)
         guard(args.tool,a)
+        if args.tool in ("image.create","image.edit"):
+            require(goal=="image", "整片或单镜未通过 VF 全程预检。仅用户独立委托图片时可选 --goal image")
         if args.tool=="project.crew_task":
             require(args.out,"save private task receipts with --out")
     if args.command=="doctor" and not any(k in os.environ for k in ("STUDIO_MCP_URL","STUDIO_MCP_BEARER_TOKEN")):
-        return dict(state="use_host_mcp",generated=False,verified=False,
+        return dict(state="use_host_mcp",goal=goal,media_location="vf",generated=False,verified=False,delivery_verified=False,
                     next_tool="project.list",arguments=destination.QUERY,
                     note="请用宿主的 Studio MCP 查询建项位置，脚本未检查模型或权限。")
     c=config()
@@ -299,37 +343,40 @@ def run(args):
             raise ValueError(str(exc) if str(exc).startswith(name+" HTTP ") else name+" 请求失败，保留原任务核对") from exc
 
     if args.command=="collect":
-        return delivery.collect(v,c,invoke,args.folder,args.kind)
-    if args.command=="deliver":
-        return delivery.deliver(args.folder,invoke,
-            lambda path,data,mime:delivery.request(v,c,path,data,mime),c.url[:-4])
+        return delivery.collect(invoke,args.folder,args.kind)
     if args.command=="call" and args.tool=="project.create":
         fresh=retry_read(lambda:v.call_mcp_tool(c,"project.list",destination.QUERY))
         destination.check_create(fresh,a)
-    if args.command=="frame":return frame(v,c,read(args.result),args.project,args.target)
-    if args.command=="ingest":
-        return ingest(lambda op,data:v.call_mcp_tool(c,op,data), args.project,args.image)
     if args.command=="doctor":
         tools=inventory(v,c)
-        required="project.open project.list project.create project.commit project.commit_status artifact.read artifact.write image.create image.edit image.status image.result image.rate_content video.create video.preflight video.import_prepare video.import_chunk video.import_commit video.status video.result video.list video.rate_content project.crew_task".split()
-        im=moss(retry_read(lambda:v.call_mcp_tool(c,"image.capabilities",{}))) if "image.capabilities" in tools else None
-        route=h3(retry_read(lambda:v.call_mcp_tool(c,"video.capabilities",{}))) if "video.capabilities" in tools else None
+        im=moss(retry_read(lambda:v.call_mcp_tool(c,"image.capabilities",{}))) if goal in ("film","image") and "image.capabilities" in tools else None
+        route=h3(retry_read(lambda:v.call_mcp_tool(c,"video.capabilities",{}))) if goal in ("film","shot") and "video.capabilities" in tools else None
         locations=None
         if "project.list" in tools:
             locations=destination.destinations(retry_read(lambda:v.call_mcp_tool(c,"project.list",destination.QUERY)))
         guidance = destination.DENIED if locations and not (
             locations["creation_groups"] or locations["can_create_personal"]) else None
-        return dict(destinations=locations,creation_guidance=guidance,tools=len(tools),missing=sorted(set(required)-tools.keys()),image=im and im["model"],
+        return dict(readiness(goal,tools,im,route),destinations=locations,creation_guidance=guidance,tools=len(tools),image=im and im["model"],
           video=route and {k:route.get(k) for k in ["route","quality_profiles","wake_on_task","readiness","duration_seconds"]},
           generated=False)
     if args.command=="schema":
         require(args.tool in TOOLS|{"video.create"},"unsupported schema")
         return inventory(v,c)[args.tool]
     if args.tool in ("image.create","image.edit"):
-        require(moss(retry_read(lambda:v.call_mcp_tool(c,"image.capabilities",{}))),"MOSS unavailable")
+        tools=inventory(v,c)
+        im=moss(invoke("image.capabilities",{})) if "image.capabilities" in tools else None
+        check=readiness(goal,tools,im,operation=args.tool)
+        require(check["state"]=="available", "VF 图片预检失败 "+str(check["missing"]+check["blockers"]))
+        project=invoke("project.open",dict(project_id=a["project_id"],require_write=True))
+        require(project.get("project_id")==a["project_id"] and project.get("can_write") is True
+                and project.get("revision_id"), "须核实同一 VF 项目及可写修订")
     if args.tool=="video.preflight":
         require(h3(retry_read(lambda:v.call_mcp_tool(c,"video.capabilities",{}))),"H3 unavailable")
     result=invoke(args.tool,a)
+    if args.tool in ("image.result","video.result") and not (result.get("error") or result.get("error_code")):
+        expected=a.get("video_task_id") or a.get("task_id")
+        require(expected and result.get("task_id")==expected,"返回的任务号不匹配")
+        return delivery.receipt(result)
     if args.tool=="video.preflight" and a.get("aspect_ratio")!="adaptive":
         specs=result.get("resolved_output") or {}
         if specs:
@@ -342,6 +389,8 @@ def main():
     sub=ap.add_subparsers(dest="command",required=True)
     for name in ("frame-request","collect","deliver","doctor","route","roles","verify","role","shared","read","find","schema","call","destinations","project-start","project","project-check","packet","ingest","frame","check","shoot","fingerprints","compile"):
         p=sub.add_parser(name)
+        if name in ("doctor","call"):
+            p.add_argument("--goal",choices=GOALS,default="film")
         if name in ("role","shared","read","find"):p.add_argument("role")
         if name=="read":p.add_argument("doc")
         if name in ("shared","read"):p.add_argument("section",nargs="?")
@@ -403,7 +452,7 @@ def main():
         return 2
     if isinstance(value,dict) and (value.get("error") or value.get("error_code") or
         value.get("state") in ("reconciliation_required","submission_unknown") or
-        a.command=="doctor" and value.get("state")!="use_host_mcp" and (value["missing"] or not value["image"] or not value["video"])):
+        a.command=="doctor" and value.get("state")=="blocked"):
         return 2
     return 0
 

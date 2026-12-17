@@ -147,7 +147,6 @@
         "assets/roles/director-sequence/01.sequence-cut.entrypoint.md",
         "assets/roles/director-sequence/role.md",
         "assets/roles/director-sequence/scene-examples.md",
-        "assets/runtime/blockout.py",
         "assets/runtime/verdantflare-atomic-video/scripts/channel_contract.py",
         "assets/runtime/verdantflare-atomic-video/scripts/shot_prompt.py",
         "assets/runtime/verdantflare-atomic-video/scripts/video_client.py",

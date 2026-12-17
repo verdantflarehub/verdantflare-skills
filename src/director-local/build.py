@@ -57,21 +57,25 @@ def assemble(read_source=None):
     for n in ('crew-task','crew-learning','crew-transfer','cross-shot-identity','director-project-workflow','multi-ref-video-shooting','visual-repair-consistency'):
         add('assets/shared/'+n+'.md',SK/'_shared'/(n+'.md'),library)
     add("assets/shared/crew_session.py",SK/"_shared/crew_session.py")
-    def blockout(b):
-        t=b.decode().replace('import argparse','import argparse\nimport re')
-        assert 'browser = p.chromium.launch(args=' in t
-        t=t.replace('browser = p.chromium.launch(args=', 'browser = p.chromium.launch(channel="chrome", args=')
-        t=t.replace("out_dir = Path(args.out_dir)", "out_dir = Path(args.out_dir).resolve()")
-        t=t.replace("out_dir.mkdir(parents=True, exist_ok=True)","out_dir.mkdir(parents=True, exist_ok=False)")
-        t=t.replace("for shot in shots:",'for shot in shots:\n            if not re.fullmatch("[a-zA-Z0-9_-]{1,64}",shot["id"]): raise ValueError("invalid shot id")')
-        return t.encode()
-    add("assets/runtime/blockout.py",SK/"verdantflare-crew-camera/scripts/render_3d_blockout.py",blockout)
+    # The source gate still hashes raw media on disk. Keep its rule checks,
+    # never ship the standalone submission CLI or local evidence reader.
+    def gate_library(b):
+        body, sep, _ = b.partition(b'\ndef main():')
+        if not sep or body.count(b'def load_inputs(') != 1:
+            raise ValueError('review updated production gate')
+        return body + b"""
+def _requires_remote_evidence(*args, **kwargs):
+    raise GateError("VF server evidence required; local media disabled")
+load_inputs = check = submit = _requires_remote_evidence
+if __name__ == '__main__':
+    raise SystemExit("Use the VF director entry. Local media disabled.")
+"""
     for group, names in {
        'crew-shot':['production_gate.py','validate_reference_reuse.py','visual-check-equivalence.json'],
        'atomic-video':['shot_prompt.py','channel_contract.py','video_client.py']}.items():
         for n in names:
             rel='verdantflare-'+group+'/scripts/'+n
-            add('assets/runtime/'+rel,SK/rel,portable if n=='video_client.py' else None)
+            add('assets/runtime/'+rel,SK/rel,{'video_client.py':portable, 'production_gate.py':gate_library}.get(n))
     for role in ROLES:
         prefix='assets/roles/'+role+'/'
         assert any(n.startswith(prefix+'01.') for n in files), role

@@ -7,6 +7,8 @@ description: 音乐 MV 总导演按舞台演唱、舞蹈、剧情叙事或舞台
 
 ## 1. 范围与边界
 
+**仅在 VF 服务端制作。** 用户电脑只做文字编排、查回执和 Studio 在线审看。禁止下载、中转、缓存制作素材，禁止本机预演、抽帧、剪辑、混音或渲染，也不能委托其他岗位或脚本代做。按本次最终交付目标，在首次生成前、换项目或目标、恢复拍摄时核实 VF 全程可用。多镜须有服务端素材交接、剪辑、所需声轨及交片能力。缺项交回已有成果与具体缺口，禁止拆成单镜绕过。
+
 首轮按[导演共享规范](../_shared/director-project-workflow.md#11-首轮镜头设计)沿母带定观看视点和切点，再委托分镜。项目建库、冻结归档、四区及岗位 Session 遵循同一规范。
 
 接单、续作与返修时须执行[岗位分工与执行](../_shared/crew-task.md#11-岗位分工与执行)，再按本岗方法处理本次委托。
@@ -59,6 +61,6 @@ description: 音乐 MV 总导演按舞台演唱、舞蹈、剧情叙事或舞台
 
 人工选片由导演在当前对话呈现候选、接收回复并按范围回写原 Studio 审核记录。材料、版本与接收方按[剧组交接](../_shared/crew-task.md#3-汇报与停止)核对。
 
-本技能经宿主 Studio MCP 调度 Project / Artifact / Image / Video / Music 工具链；本地环境加载辅助脚本见 [load_env.py](scripts/load_env.py)，各单元确定性拼图与切片脚本位于项目内 `units/<Block_ID>/source/build/`（如 `compose_inputs.go`、`split_wav.go`）。JSON 机器契约样例见 [schemas.md](references/schemas.md)。
+本技能经宿主 Studio MCP 调度 Project、Artifact、Image、Video、Music 和所需后期服务。拼图、母带切片均须 VF 执行。字段参考 [schemas.md](references/schemas.md)。
 
-收全长或节选工作片时，按[母带与工作片检查](scripts/check_master_cut.py)比对 Studio 固定母带、该版应覆盖的采样区间和画面结束位置。用法见[段落回收](references/00.common.rules.md#6-段落派单与粗剪回收)。
+收全长或节选工作片时，依据 VF 检测报告比对 Studio 固定母带、该版应覆盖的采样区间和画面结束位置。见[段落回收](references/00.common.rules.md#6-段落派单与粗剪回收)。

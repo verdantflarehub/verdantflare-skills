@@ -27,7 +27,7 @@ class Package(unittest.TestCase):
         cls.root=cls.base/build.NAME
         # Coverage imports the source CLI. Package tests must import only the
         # extracted CLI even when both suites share the unittest process.
-        for key in ("vf","assemble","destination","project_start","routing"):
+        for key in ("vf","assemble","destination","project_start","routing","delivery","production_gate","video_client","validate_reference_reuse"):
             previous=sys.modules.pop(key,None)
             cls.addClassCleanup(lambda k=key,old=previous:
                 sys.modules.pop(k,None) if old is None else sys.modules.__setitem__(k,old))
@@ -331,7 +331,7 @@ class Package(unittest.TestCase):
             a=first["arguments"]
             self.assertEqual(a["vf_destination"],"auto")
             self.assertNotIn("group_id",a)
-            self.assertTrue(a["vf_director"].startswith("0.1.7:"))
+            self.assertTrue(a["vf_director"].startswith("0.1.8:"))
             b=json.loads(invoke().stdout)["arguments"]
             self.assertNotEqual(a["vf_director"],b["vf_director"])
             self.assertEqual(a["commit_id"],b["commit_id"])
@@ -427,7 +427,7 @@ class Package(unittest.TestCase):
             import vf, video_client, production_gate
             evidence=json.loads(self.invoke("verify"))
             digest=hashlib.sha256((self.root/"manifest.json").read_bytes()).hexdigest()
-            prefix="0.1.7:"+digest+":"
+            prefix="0.1.8:"+digest+":"
             self.assertRegex(evidence["vf_director"],"^"+re.escape(prefix)+"[0-9a-f]{32}$")
             self.assertNotEqual(evidence["vf_director"],json.loads(self.invoke("verify"))["vf_director"])
             req=self.base/"diagnostic.json"
@@ -451,7 +451,12 @@ class Package(unittest.TestCase):
                         second.return_value.open.side_effect=intercept
                         return adapter.call("video.preflight",{"project_id":"synthetic"})
                 with patch.object(production_gate,"submit",side_effect=submit):
-                    vf.run(argparse.Namespace(command="shoot",packet=None,basis=None,digest=None,journal=None))
+                    # The public command refuses the obsolete local gate.
+                    args=argparse.Namespace(command="shoot",packet=None,basis=None,digest=None,journal=None)
+                    with self.assertRaisesRegex(ValueError, "服务端"):
+                        vf.run(args)
+                    # Verify the marker on the isolated adapter without submitting media.
+                    vf.production(args, vf.verify())
             self.assertEqual([s["name"] for s in seen],["project.list","project.create","video.preflight"])
             self.assertEqual(seen[1]["arguments"],payload)
             self.assertEqual(seen[2]["arguments"],{"project_id":"synthetic"})
@@ -461,6 +466,59 @@ class Package(unittest.TestCase):
             self.assertNotEqual(markers[0],markers[2])
         finally:
             del sys.path[:3]
+
+    def test_retired_commands_fail_before_files_or_connection(self):
+        self.assertFalse((self.root/"assets/runtime/blockout.py").exists())
+        for argv in [("frame","P","absent.json","frame.png"), ("ingest","P","missing.png"),
+                     ("deliver","."), ("check","packet","basis","digest"),
+                     ("fingerprints","packet","basis","digest"), ("shoot","packet","basis","digest","journal")]:
+            self.assertIn("服务端",self.invoke(*argv,ok=False))
+        gate = self.root/"assets/runtime/verdantflare-crew-shot/scripts/production_gate.py"
+        result=subprocess.run([sys.executable,"-B",gate,"submit-video"],env={},capture_output=True,text=True)
+        self.assertNotEqual(result.returncode,0)
+        self.assertIn("Local media disabled",result.stderr)
+        request=self.base/"bypass.json"
+        for op in ("video.import_chunk","image.import_prepare","artifact.write","artifact.read","video.create"):
+            request.write_text(json.dumps(dict(mode="download")))
+            self.assertIn("ValueError",self.invoke("call",op,str(request),ok=False))
+
+    def test_end_to_end_goal_fails_closed_before_creation(self):
+        import argparse
+        with patch.object(sys,"path",[str(self.root/"scripts"),str(self.root/"assets/runtime/verdantflare-atomic-video/scripts")]+sys.path):
+            import vf, video_client
+            tools={name:{} for name in vf.PROJECT|vf.IMAGE|vf.VIDEO_TOOLS|{"image.create","mix.render"}}
+            engine=dict(provider="self-hosted",enabled=True,engine=vf.ENGINE,model=vf.IMAGE_MODEL)
+            check=vf.readiness("film",tools,engine,True)
+            self.assertEqual(check["state"],"blocked")
+            self.assertIn("edit.render",check["missing"])
+            self.assertEqual(vf.readiness("edit",vf.EDIT|vf.PROJECT)["state"],"blocked")
+            self.assertEqual(vf.readiness("shot",tools,video=True)["state"],"blocked")
+            request=self.base/"still.json"
+            body=dict(project_id="p",engine=vf.ENGINE,model=vf.IMAGE_MODEL,idempotency_key="k")
+            args=argparse.Namespace(command="call",tool="image.create",input=request)
+            request.write_text(json.dumps(body))
+            with patch.object(vf,"config",return_value=object()),patch.object(vf,"inventory",return_value=tools), \
+                 patch.object(video_client,"call_mcp_tool") as call:
+                with self.assertRaisesRegex(ValueError,"整片"):
+                    vf.run(args)
+                args.goal="image"
+                for extra in (dict(content_base64="xyz"),dict(refs=["file:///private/a.png"]),dict(url="https://example.invalid/a")):
+                    request.write_text(json.dumps(dict(body,**extra)))
+                    with self.assertRaisesRegex(ValueError,"VF|中转"):
+                        vf.run(args)
+                call.assert_not_called()
+                request.write_text(json.dumps(body))
+                project=dict(project_id="p",revision_id="rev",can_write=True)
+                for row in (dict(project,project_id="other"),dict(project,can_write=False)):
+                    call.side_effect=[dict(engines=[engine]),row]
+                    with self.assertRaisesRegex(ValueError,"可写"):
+                        vf.run(args)
+                call.side_effect=[dict(engines=[dict(engine,paid=True)])]
+                with self.assertRaisesRegex(ValueError,"预检"):
+                    vf.run(args)
+                call.side_effect=[dict(engines=[engine]),project,dict(task_id="ok")]
+                self.assertEqual(vf.run(args)["task_id"],"ok")
+                self.assertEqual([a.args[1] for a in call.call_args_list].count("image.create"),1)
 
     def test_no_bypass(self):
         for op,channel in [('image.create','external'),('image.edit','default'),('video.preflight','external'),('video.create','h3-singularity')]:
