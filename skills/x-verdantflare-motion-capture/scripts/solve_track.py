@@ -360,11 +360,18 @@ if __name__ == "__main__":
     parser.add_argument("input", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument(
+        "--refine",
+        action="store_true",
+        help="Refine visible reversals and planted feet in a grounded shot",
+    )
+    parser.add_argument(
         "--grounded",
         action="store_true",
         help="Compensate vertical framing in a verified grounded shot",
     )
     args = parser.parse_args()
+    if args.refine and not args.grounded:
+        parser.error("--refine requires --grounded (no airborne frames)")
     torch.set_num_threads(1)
     with np.load(args.input, allow_pickle=False) as src:
         q = src["points"]
@@ -378,6 +385,10 @@ if __name__ == "__main__":
             result["hand_axis"], result["hand_weight"] = hand_directions(
                 src["hands"], q[:, 9:11], result
             )
+        if args.refine:
+            from refine_track import refine_grounded
+
+            result = refine_grounded(result, q)
         if yaw is not None:
             result["swaps"] = swaps
         for name in ("head_pitch", "head_roll", "foot_yaw"):

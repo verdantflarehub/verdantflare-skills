@@ -21,6 +21,8 @@ python scripts/solve_track.py observed.npz solved.npz
 python scripts/export_track.py solved.npz neutral.blend take.glb
 ```
 
+已确认全程至少一脚着地时，可改用 `python scripts/solve_track.py observed.npz refined.npz --grounded --refine`，再以 `python scripts/export_track.py refined.npz neutral.blend refined.glb --grounded` 导出。精修按原采样时刻约束可见关节的局部转向、脚踝与大腿间距。腾空片段使用基础解算。复核时保留旧版同一组峰值，分别查看相邻动作、遮挡和支撑脚抖动。未参与解算的画面另行复测，禁止用拟合残差代替真实三维精度。
+
 采集需要 OpenCV、ONNX Runtime 和本地已获准的 ViTPose 模型，输入 RGB 256×192，输出前 17 张 COCO 热图为 64×48。已有关节可跳过采集。解算用 CPU PyTorch 和 SciPy。输入 NPZ 包含递增秒数 `time[N]` 和 `points[N,17,3]`，每点按像素 x、y、置信度排列。镜头明显运动时先另存校正副本，保留反变换。缺测超过 0.20 秒就拆轨。短缺测保留 `observed` 掩码。可选 `yaw[N]` 为朝向弧度，正面为零、向画面右为正，用于修复左右跳变。可选 `depth[N,17]` 为已核准左右归属的相对深度，单位为像素，朝镜头为正。`contact[N,2]` 依次为左右脚支撑标记，`head_pitch[N]` 为仰头弧度。
 
 输出肩、肘、腕、髋、膝、踝共 12 点，依次左右，坐标向右、向上、朝镜头。尺度按模板估算。导出用独立 bpy 进程和第 3 节的中性 T 姿模板。仅确定全程有脚接地时加 `--grounded`。检查导出的鞋底、膝位、躯干和遮挡侧手臂，按原速及半速对照。单目深度和遮挡补点保留估计标志。画面投影偏差不能证明三维精度。导出帧率随输入，供第 3 节使用时选择 30 fps。
