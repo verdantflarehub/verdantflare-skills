@@ -1,6 +1,6 @@
 ---
 name: verdantflare-atomic-worldassets
-description: 通过 Studio MCP 查询、查重、收录和正式登记 World 人物文字资产，按版本分别取回人物与妆造提示词，支持中断恢复。
+description: 通过 Studio MCP 查询、查重、收录和正式登记 World 人物图文资产，按版本分别取回人物与妆造提示词，支持中断恢复。
 ---
 
 # 世界资产
