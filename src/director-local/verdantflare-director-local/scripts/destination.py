@@ -4,7 +4,7 @@ from assemble import uuid7
 
 QUERY = {"include_creation_groups": True, "limit": 1}
 ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
-DENIED = "当前账号没有可新建项目的位置。请管理员在组织权限管理中授予“创建和编辑项目”。"
+DENIED = "当前账号没有可新建项目的位置。请 Studio 管理员进入「账号与设置 → 组织权限管理 → 目标组织 → 组织成员」，添加已激活成员，选择「创建和编辑项目」。仅可编辑不能建项。授权后在原目录继续。"
 INVALID = "建项权限回执无效。请用当前 Studio 连接重新调用 project.list，并传 include_creation_groups=true。"
 
 

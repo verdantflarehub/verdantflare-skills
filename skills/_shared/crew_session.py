@@ -88,11 +88,23 @@ def check(data):
     if not re.fullmatch(r"verdantflare-(crew|director|craft)-[a-z0-9-]+", skill):
         raise ValueError("expected one specific role skill")
     entry = ROOT / skill / "SKILL.md"
+    bundled = ROOT.name == "assets" and ROOT.parent.name == "verdantflare-director-local"
+    if bundled:
+        import hashlib
+        relative = "assets/roles/" + skill.removeprefix("verdantflare-") + "/role.md"
+        entry = ROOT.parent / relative
+        manifest = json.loads((ROOT.parent / "manifest.json").read_text(encoding="utf-8"))
+        item = manifest["files"].get(relative, {})
+        if (manifest.get("id") != ROOT.parent.name or
+                item.get("source") != "skills/" + skill + "/SKILL.md" or
+                not entry.resolve().is_relative_to(ROOT) or
+                hashlib.sha256(entry.read_bytes()).hexdigest() != item.get("sha256")):
+            raise ValueError("bundled role mismatch")
     if not entry.is_file():
         raise ValueError("role skill not installed")
     source = entry.read_text(encoding="utf-8")
     heading = re.search(r"^# (.+)$", source, re.M)
-    if not heading or not re.search(rf"^name: {re.escape(skill)}$", source, re.M):
+    if not heading or not bundled and not re.search(rf"^name: {re.escape(skill)}$", source, re.M):
         raise ValueError("role entry mismatch")
     label = heading[1].split("（verdantflare-")[0].strip() + "｜" + order["title"]
     previous = data.get("previous")

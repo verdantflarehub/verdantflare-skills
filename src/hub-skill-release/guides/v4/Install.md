@@ -2,6 +2,8 @@
 
 本指南属于此固定技能版本，不表示已安装、已获得业务权限或客户端已验收。
 
+从 Hub 下载时，以当前账号取得的安装计划和固定版本摘要为准。`release-manifest.json` 中的 `integration-candidate`、`installable: false` 描述送审构建，不代表 Hub 的当前发行状态。单独拿到送审清单不能授权安装。包摘要不符时停止。
+
 ## 1. 固定身份
 
 - 技能：`{{skill_id}}`

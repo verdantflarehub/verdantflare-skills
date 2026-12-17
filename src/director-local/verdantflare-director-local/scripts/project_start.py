@@ -3,7 +3,7 @@ import hashlib
 import json
 from pathlib import Path
 from assemble import uuid7
-from destination import ID, QUERY, destinations, select
+from destination import DENIED, ID, QUERY, destinations, select
 
 
 def valid_id(value):
@@ -48,7 +48,9 @@ def start(args, marker, call):
     state = result.get("state")
     if state=="choose_destination":
         return dict(state=state, **destinations(result))
-    if state in ("no_destination","destination_denied","invalid_request","invalid_locations",
+    if state in ("no_destination","destination_denied"):
+        return dict(state=state, verified=False, guidance=DENIED)
+    if state in ("invalid_request","invalid_locations",
                  "create_unknown","readback_failed"):
         return dict(state=state, verified=False)
     if not (state=="ready" and envelope.get("isError") is False and
@@ -86,7 +88,7 @@ def legacy(request, args):
         if n>1:
             return dict(state="choose_destination",**places)
         if not n:
-            return dict(state="no_destination",verified=False)
+            return dict(state="no_destination",verified=False,guidance=DENIED)
     target = select(places, args.group_id, args.personal)
     request.pop("vf_destination")
     request.update(target)

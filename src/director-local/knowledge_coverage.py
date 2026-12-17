@@ -132,23 +132,43 @@ def changed_inputs(changes, role):
                    and '/assets/' not in n and not n.endswith('-source.md')))
 
 
-def inspect(package, baseline=None):
+def head_roles():
+    """Read the committed inventory without touching a collaborator's working files."""
+    files = git("ls-tree", "-r", "--name-only", "HEAD", "--", "skills").splitlines()
+    for name in files:
+        match = re.fullmatch(r"skills/verdantflare-([^/]+)/(SKILL.md|references/(.+[.]md))", name)
+        if not match:
+            continue
+        role, _, doc = match.groups()
+        if role not in director.ROLES:
+            require(doc != PAGE, f"example page outside package roles: {role}")
+            continue
+        if doc and ("assets" in Path(doc).parts or doc.endswith("-source.md")):
+            continue
+        yield role, doc or "role.md", ROOT / name
+
+
+def inspect(package, baseline=None, committed=False):
     base = comparison(baseline)
-    changes = set(git('diff', '--no-renames', '--name-only', base, '--', 'skills').splitlines()) if base else set()
+    changes = set(git('diff', '--no-renames', '--name-only', base, *(['HEAD'] if committed else []), '--', 'skills').splitlines()) if base else set()
     report = {}
     with TemporaryDirectory() as tmp:
         folder = Path(tmp).resolve()
         manifest = unpack(package, folder)
-        if base:
+        if committed:
+            require(manifest['skills_baseline'] == git('rev-parse', 'HEAD')
+                    and not manifest['local_skill_inputs'], 'expected clean package built from HEAD')
+        if base and not committed:
             changes.update(git('ls-files', '--others', '--exclude-standard', '--', 'skills').splitlines())
         inventory = set()
         routes = {}
-        for role, name, src in role_sources():
+        for role, name, src in (head_roles() if committed else role_sources()):
             info = report.setdefault(role, dict(sections=[], topics={}))
             key = PREFIX + role + '/' + name
             inventory.add(key)
             source = src.relative_to(ROOT).as_posix()
-            raw = src.read_bytes()
+            raw = (subprocess.check_output(['git', '-C', ROOT, 'show', 'HEAD:' + source])
+                   if committed else src.read_bytes())
             meta = manifest['files'].get(key, {})
             require(meta.get('source') == source and meta.get('source_sha256') == director.sha(raw),
                     f'missing or outdated role source: {source}')
@@ -177,10 +197,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('archive', help='director ZIP or - for stdin')
     parser.add_argument('--baseline', help='compare role inputs against a skills Git commit')
+    parser.add_argument('--committed', action='store_true', help='compare a release to HEAD, ignoring local edits')
     parser.add_argument('--report', type=Path, help='write detailed JSON outside the package')
     args = parser.parse_args()
     package = sys.stdin.buffer.read() if args.archive == '-' else Path(args.archive).read_bytes()
-    result = inspect(package, args.baseline)
+    result = inspect(package, args.baseline, args.committed)
     if args.report:
         args.report.write_text(json.dumps(result, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     roles = result['roles']

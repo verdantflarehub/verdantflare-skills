@@ -27,7 +27,7 @@ class Package(unittest.TestCase):
         cls.root=cls.base/build.NAME
         # Coverage imports the source CLI. Package tests must import only the
         # extracted CLI even when both suites share the unittest process.
-        for key in ("vf","assemble","destination","project_start"):
+        for key in ("vf","assemble","destination","project_start","routing"):
             previous=sys.modules.pop(key,None)
             cls.addClassCleanup(lambda k=key,old=previous:
                 sys.modules.pop(k,None) if old is None else sys.modules.__setitem__(k,old))
@@ -36,6 +36,211 @@ class Package(unittest.TestCase):
                          capture_output=True,text=True)
         self.assertEqual(p.returncode==0,ok,p.stderr)
         return p.stdout if ok else p.stderr
+    def routed(self, **data):
+        path = self.base / "in.json"
+        path.write_text(json.dumps(dict({"brief":"复古巧克力广告","stage":"frame"}, **data)))
+        result = self.invoke("route", str(path))
+        self.assertLess(len(result.encode()), 3600)
+        return json.loads(result)
+
+    def test_route_problem_not_object(self):
+        self.assertIsNone(self.routed()["candidate"])
+        edge = self.routed(problem="外缘融进深色桌面", locked="camera")
+        self.assertEqual(edge["director"], "director-commercial")
+        self.assertEqual(edge["crew"], ["crew-lighting"])
+        self.assertIsNone(edge["expert"])
+        self.assertIn("《CAR》", edge["candidate"]["text"])
+        white = self.routed(problem="轮廓清楚但表面全白", consult="failed")
+        self.assertEqual(white["candidate"]["topic"], "材质读不出来先查光")
+        self.assertEqual(white["expert"], "craft-lighting")
+        motion = self.routed(stage="edit", problem="静帧没事，视频纹理游移")
+        self.assertEqual(motion["crew"], ["crew-editing","crew-continuity"])
+        self.assertIsNone(motion["candidate"])
+        self.assertIn("blocked", self.routed(problem="外缘融进桌面",locked="lighting"))
+        self.assertIsNone(self.routed(problem="不要改光线，保持原轮廓")["candidate"])
+
+    def test_intent_before_scenery_and_independent_consultation(self):
+        brief = ("凌晨，小面馆已经打烊，老板却在反复擦同一张干净的桌子。想拍一段没有对白的小戏，"
+                 "起先让人以为他在等最后一位客人，到最后才明白，他是在给街对面独自等车的夜班女工留灯。")
+        for question in ("", "如何让观众最后才知道老板一直在给谁留灯"):
+            plan = self.routed(stage="story", brief=brief, problem=question)
+            self.assertEqual(plan["issue"], "reveal")
+            self.assertEqual(plan["crew"], ["crew-story"])
+            self.assertEqual(plan["candidate"]["role"], "director-film")
+            self.assertEqual(plan["candidate"]["topic"], "让开头的构图在片尾改变含义")
+            self.assertEqual(plan["expert"], "craft-lighting")
+            self.assertEqual(plan["consultation"]["status"], "proposed")
+        board = self.routed(stage="board", brief=brief, shot_id="S04-S08",
+                            script="提起椅子又留座，重擦桌。见女工偏腕，老板侧身让光，等她上车车门合拢才熄灯。",
+                            shot="从面馆换到站牌这一侧，女工手腕入影又复亮，车停在光外。",
+                            problem="分镜在何时换视点才让观众看懂光和人的空间关系")
+        self.assertEqual(board["candidate"]["topic"], "先给疑问还是先给答案")
+        self.assertIn("遮挡", board["consultation"]["trigger"])
+        self.assertIn("director-sequence", board["crew"])
+        followup = self.routed(stage="board", brief=brief,
+                               problem="分镜怎样安排观众最早起疑和确认留灯的两格，保住前镜的等客误会")
+        self.assertEqual(followup["candidate"], board["candidate"])
+        locked = self.routed(stage="story", brief=brief, locked="lighting")
+        self.assertIsNone(locked["expert"])
+        self.assertIn("锁定", locked["risk"])
+        self.assertEqual(locked["candidate"], plan["candidate"])
+        other = self.routed(stage="board", brief=brief, problem="眼神看向哪边")
+        self.assertEqual(other["issue"], "gaze")
+        self.assertIsNone(other["expert"])
+
+    def test_intent_transfer_and_exclusions(self):
+        story = "起初以为他每天在给妻子写信，片尾才发现他在练自己的名字。"
+        plan = self.routed(stage="story", brief=story)
+        self.assertEqual(plan["issue"], "reveal")
+        self.assertIsNone(plan["expert"])
+        clue = self.routed(stage="board", brief="门卫认出一个戴口罩的人。",
+                           problem="先让人怀疑，再用什么证据坐实身份")
+        self.assertEqual(clue["candidate"]["topic"], "先给疑问还是先给答案")
+        self.assertIsNone(clue["expert"])
+        for brief in (story+"改成开头就让观众知道。", story+"不要反转。", "对面灯光很暖，桌子很干净。"):
+            plan = self.routed(stage="story", brief=brief)
+            self.assertIsNone(plan["candidate"])
+            self.assertIsNone(plan["expert"])
+        self.assertEqual(self.routed(stage="story", brief=story, kind="ad")["director"], "director-commercial")
+        self.assertIsNone(self.routed(stage="story", brief=story, kind="ad")["candidate"])
+        for problem, expert in (("靠灯光能否照到对岸的信号牌", "lighting"),
+                                ("先听画外声会提前暴露身份", "sound"),
+                                ("切近信纸会漏掉他的反应", "camera")):
+            plan = self.routed(stage="board", brief=story, problem=problem)
+            self.assertEqual(plan["expert"], "craft-"+expert)
+            self.assertIn("question", plan["consultation"])
+        for text in ("没有对白的小戏", "无对白的小戏", "最后一刻她终于出门"):
+            simple = self.routed(stage="board", brief=text)
+            self.assertIsNone(simple["expert"])
+            self.assertIsNone(simple["candidate"])
+            self.assertNotIn("director-sequence", simple["crew"])
+        check = self.routed(stage="board", brief=story, problem="靠灯光能否照到对岸的信号牌", consult="conflict")
+        self.assertEqual(check["expert"], "craft-lighting")
+        self.assertEqual(self.routed(stage="board", brief=story,
+                                    problem="何时转焦才不会错过反应")["issue"], "move")
+
+    def test_exact_outline_numbers_and_title_lookup(self):
+        for number, heading in (("2","## 2. 试作与质检"), ("2.","## 2. 试作与质检"),
+                                ("1.1.1","#### 1.1.1 导演选择工艺专家"),
+                                ("导演审稿","### 1.2 导演审稿与回交")):
+            self.assertEqual(self.invoke("shared","crew-task",number).splitlines()[0], heading)
+        self.assertIn("section not found", self.invoke("shared","crew-task","1.3",ok=False))
+        section = self.invoke("read","crew-storyboard","01.storyboard.workflow.md","2")
+        self.assertEqual(section.splitlines()[0], "## 2. 先放机位，再试焦段")
+        self.assertNotIn("## 3.", section)
+
+    def test_route_stage_and_exact_topic(self):
+        self.assertIn("crew-story", self.routed(stage="story",script="先落笔才答应")["crew"])
+        scene = self.routed(stage="board", brief="两人对白", shot="低头", consult="conflict",
+                            problem="低头是在听还是走神")
+        self.assertIn("director-sequence", scene["crew"])
+        self.assertIn("《听见》", scene["candidate"]["text"])
+        self.assertEqual(scene["expert"], "craft-acting")
+        cut = self.routed(stage="edit", brief="河湾", shot="她在画内说完再切前方")
+        self.assertEqual(cut["crew"], ["crew-editing"])
+        self.assertEqual(cut["candidate"]["topic"], "先后顺序与听者切点")
+        move = self.routed(stage="board",brief="第2集",role="crew-movement",topic="沉默时该推到多近")
+        self.assertEqual(move["director"], "director-episode")
+        self.assertEqual(move["candidate"]["role"], "crew-movement")
+        self.assertIsNone(self.routed(topic="不存在的题目")["candidate"])
+
+    def test_execution_route_keeps_original_creative_question(self):
+        samples = [{'brief': '《交班前》店员阿遥已买车票，仍想争取半天假。', 'stage': 'shoot', 'shot_id': 'D06', 'script': '店长：上午做完，下午还得交。', 'shot': '左侧阿遥听右前景虚背的店长，手仍在包带上，留住她下一次开口的意图。', 'problem': '争取中等对方说出限制再有反应，避免提前泄气'}, {'brief': '阿遥要亲眼确认店长已经登记，才愿意承担明天的工作。', 'stage': 'shoot', 'shot_id': 'D12', 'shot': '阿遥在左，右前景店长肩背。先看右下账本再回视右侧店长。', 'problem': '眼神路线怎样让观众知道她确认过记录才等店长答复'}]
+        for data, role in zip(samples, ('crew-acting', 'crew-storyboard')):
+            plan = self.routed(**data)
+            self.assertEqual(plan['candidate']['role'], role)
+            self.assertEqual(plan['execution']['role'], 'crew-shot')
+            self.assertEqual(plan['execution']['topic'], '一个镜头只写当下能发生的变化')
+        for problem in ('首帧与动作冲突', '一镜动作过多', '提前开口'):
+            plan = self.routed(stage='shoot', problem=problem)
+            self.assertEqual(plan['issue'], 'execution')
+            self.assertIn('crew-shot', plan['crew'])
+            self.assertTrue(plan['execution']['revision'])
+        self.assertNotIn('execution', self.routed(stage='story', brief='饮品广告'))
+
+    def test_shoot_execution_does_not_hide_creative_question(self):
+        for fields, role in [
+            (dict(problem="阿遥等店长答复时提前开口"), "crew-acting"),
+            (dict(issue="execution", problem="一镜动作过多", shot="视线从簿上回到店长"), "crew-storyboard"),
+        ]:
+            plan = self.routed(stage="shoot", **fields)
+            self.assertEqual(plan["issue"], "execution")
+            self.assertIn(role, plan["crew"])
+            self.assertEqual(plan["candidate"]["role"], role)
+            self.assertEqual(plan["execution"]["role"], "crew-shot")
+
+    def test_routing_binds_real_prompt_and_basis(self):
+        import argparse
+        sys.path[:0]=[str(self.root/"scripts"),str(self.root/"assets/runtime/verdantflare-atomic-video/scripts"),
+                     str(self.root/"assets/runtime/verdantflare-crew-shot/scripts")]
+        try:
+            import vf, production_gate as gate
+            data = dict(stage="shoot", brief="交班前", shot_id="S02", shot="阿遥等店长答复")
+            plan = self.routed(**data)
+            cue = "等对方点头才松手"
+            choice = dict(input=data, plan_sha256=plan["plan_sha256"], decision="adopt",
+                          reason="避免抢拍", test="听完前手不离桌", cue=cue)
+            unit = dict(shot_id="S02", sessions=dict(director="d",identity="i",submitter="s"),
+                        after_compaction=False, routing=choice)
+            req = dict(prompt="阿遥"+cue, project_id="p", idempotency_key="k")
+            row = dict(session="s", shot_id="S02", idempotency_key="k", rule=plan["candidate"]["topic"],
+                       decision="保留"+cue, field="prompt", value=req["prompt"], phase="before_submit")
+            inputs = dict(request=req,semantics=dict(rule_reads=[row]))
+            args = argparse.Namespace(packet=None,basis=None,digest="D",command="check")
+            manifest = vf.verify()
+            def check():
+                return vf.production(args, manifest)["routing"]
+            with patch.object(gate,"load_inputs",return_value=(None,None,unit,inputs,{})), \
+                 patch.object(gate,"check",return_value=dict(request=req)), patch.object(vf,"guard"):
+                self.assertEqual(check()["decision"],"adopt")
+                self.assertNotIn(cue, json.dumps(check(), ensure_ascii=False))
+                unit["after_compaction"] = True
+                with self.assertRaisesRegex(Exception,"after_compaction_read_missing"):
+                    check()
+                inputs["semantics"]["rule_reads"].append(dict(row,phase="after_compaction"))
+                self.assertEqual(check()["shot_id"],"S02")
+                inputs["semantics"]["rule_reads"].pop()
+                unit["after_compaction"] = False
+                req["prompt"] = row["value"] = "阿遥提前松手"
+                with self.assertRaisesRegex(ValueError,"cue missing"):
+                    check()
+                req["prompt"] = row["value"] = "阿遥"+cue
+                row["rule"] = "岗位基本方法"
+                with self.assertRaisesRegex(ValueError,"reread"):
+                    check()
+                choice["decision"]="decline"
+                self.assertEqual(check()["decision"],"decline")
+                data["shot"]="换了镜头"
+                with self.assertRaisesRegex(ValueError,"plan changed"):
+                    check()
+                data["shot"]="阿遥等店长答复"
+                def attempt(packet,basis,digest,journal,adapter):
+                    adapter.preflight(req)
+                    adapter.inventory={"create_tool":"video.create"}
+                    adapter.create(req)
+                    return dict(state="submitted",task_id="mock-task")
+                args.command="shoot"
+                args.journal="offline"
+                with patch.object(gate,"submit",side_effect=attempt), patch.object(vf,"config"), \
+                     patch.object(gate.MCPAdapter,"__init__",lambda obj,path: setattr(obj,"client",argparse.Namespace())), \
+                     patch.object(gate.MCPAdapter,"preflight"), patch.object(gate.MCPAdapter,"call"), \
+                     patch.object(vf,"h3",return_value=True), patch.object(gate.MCPAdapter,"create") as create:
+                    res=vf.production(args,manifest)
+                    self.assertEqual(res["task_id"],"mock-task")
+                    self.assertFalse(res["visual_quality_verified"])
+                    self.assertEqual(res["routing"]["decision"],"decline")
+                    create.assert_called_once_with(req)
+                    choice["cue"]="完全不在画面中"
+                    with self.assertRaisesRegex(ValueError,"cue missing"):
+                        vf.production(args,manifest)
+                    self.assertEqual(create.call_count,1)
+                args.command="check"
+                del unit["routing"]
+                with self.assertRaisesRegex(ValueError,"missing director routing"):
+                    check()
+        finally:
+            del sys.path[:3]
+
     def test_roles(self):
         roles=json.loads(self.invoke('roles'))
         self.assertEqual(7,len([k for k in roles if k.startswith('craft-')]))
@@ -62,6 +267,44 @@ class Package(unittest.TestCase):
         self.assertIn('听见',self.invoke('find','crew-acting','把等待演给对手'))
         self.assertEqual(0,json.loads(self.invoke('find','crew-shot','NO_MATCH_657'))['matches'])
         self.assertIn('岗位分工与执行',self.invoke('shared','crew-task','1.1'))
+    def test_training_role_selection_and_recovery(self):
+        p = self.base / "training.json"
+        for role in ("crew-acting", "craft-acting"):
+            fields = dict(brief="她在等答复", stage="story", role=role,
+                          problem="听答是否演早" if role == "craft-acting" else "听答表演")
+            if role == "craft-acting":
+                fields["consult"] = "conflict"
+            p.write_text(json.dumps(fields))
+            self.assertIn("role requires topic", self.invoke("route", str(p), ok=False))
+            del fields["role"]
+            auto = self.routed(**fields)["candidate"]
+            self.assertEqual(auto["role"], role)
+            selected = self.routed(**fields, role=role, topic=auto["topic"])
+            self.assertEqual(selected["candidate"], auto)
+            if role == "craft-acting":
+                del fields["consult"]
+                p.write_text(json.dumps(dict(fields, role=role, topic=auto["topic"])))
+                self.assertIn("consultation reason", self.invoke("route", str(p), ok=False))
+
+    def test_rehearsal_and_feedback_from_packaged_entry(self):
+        rules = (self.root/'references/00.common.rules.md').read_text()
+        self.assertIn('纸面就停在文字', rules)
+        self.assertIn('VF shared crew-learning 4.1', rules)
+        phases = self.invoke('shared', 'crew-learning', '4')
+        for mode in ('日常创作', '岗位练习', '专项验证'):
+            self.assertIn(mode, phases)
+        feedback = self.invoke('shared', 'crew-learning', '4.1')
+        self.assertIn(feedback.strip(), phases)
+        for cue in ('问题未理解', '观感未评价', '看不懂剧情', '无感知差异'):
+            self.assertIn(cue, feedback)
+        self.assertNotIn('专项验证', feedback)
+        for role, rule in [('director-film','动作结束后人和物的状态'),
+                           ('crew-acting','无实声交剪辑待对位'),
+                           ('craft-acting','产生猜测和确认结果')]:
+            entry = json.loads(self.invoke('role', role))['entry']
+            self.assertIn(rule, entry)
+            self.assertNotIn('父女电话', entry)
+
     group_a="01974a1a-1234-7000-8000-000000000001"
     group_b="01974a1a-1234-7000-8000-000000000002"
     def response(self,groups=(),personal=False,**extra):
@@ -88,7 +331,7 @@ class Package(unittest.TestCase):
             a=first["arguments"]
             self.assertEqual(a["vf_destination"],"auto")
             self.assertNotIn("group_id",a)
-            self.assertTrue(a["vf_director"].startswith("0.1.5:"))
+            self.assertTrue(a["vf_director"].startswith("0.1.7:"))
             b=json.loads(invoke().stdout)["arguments"]
             self.assertNotEqual(a["vf_director"],b["vf_director"])
             self.assertEqual(a["commit_id"],b["commit_id"])
@@ -184,7 +427,7 @@ class Package(unittest.TestCase):
             import vf, video_client, production_gate
             evidence=json.loads(self.invoke("verify"))
             digest=hashlib.sha256((self.root/"manifest.json").read_bytes()).hexdigest()
-            prefix="0.1.5:"+digest+":"
+            prefix="0.1.7:"+digest+":"
             self.assertRegex(evidence["vf_director"],"^"+re.escape(prefix)+"[0-9a-f]{32}$")
             self.assertNotEqual(evidence["vf_director"],json.loads(self.invoke("verify"))["vf_director"])
             req=self.base/"diagnostic.json"

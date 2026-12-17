@@ -11,6 +11,7 @@ import time
 import urllib.request
 from assemble import packet, ingest
 import destination
+import delivery
 
 ROOT = Path(__file__).resolve().parents[1]
 LIB = ROOT / "assets"
@@ -65,7 +66,7 @@ def knowledge(args,manifest):
     if cmd=="roles":
         return manifest["roles"]
     if cmd=="verify":
-        return dict(new_project="project-start",resume="已建只打开。新建请重读当前执行约定第 2 节，用 project-start 保留原提交。",version=manifest["version"],vf_director=manifest["vf_director"],files=len(manifest["files"]),roles=len(manifest["roles"]),examples=manifest["examples"],
+        return dict(stage_start="route input.json",new_project="project-start",resume="已建只打开。新建请重读当前执行约定第 2 节，用 project-start 保留原提交。",version=manifest["version"],vf_director=manifest["vf_director"],files=len(manifest["files"]),roles=len(manifest["roles"]),examples=manifest["examples"],
                     baseline=manifest["skills_baseline"],local_inputs=len(manifest["local_skill_inputs"]))
     if cmd=="shared":
         require(re.fullmatch('[a-z-]+',args.role),"invalid reference")
@@ -92,7 +93,14 @@ def knowledge(args,manifest):
     lines=f.read_text().splitlines()
     if not args.section:
         return [l for l in lines if l.startswith("#")]
-    start=next((n for n,l in enumerate(lines) if l.startswith('#') and args.section in l),None)
+    section=args.section.strip()
+    # Match the full outline number, never a suffix (1.2) or prefix (2.1).
+    if re.fullmatch(r"[0-9]+(?:\.[0-9]+)*[.、]?",section):
+        number=re.escape(section.rstrip(".、"))
+        heading=re.compile(r"^#{1,6}\s+"+number+r"(?=\s|$|[.、](?![0-9]))")
+        start=next((n for n,l in enumerate(lines) if heading.match(l)),None)
+    else:
+        start=next((n for n,l in enumerate(lines) if l.startswith('#') and section and section in l),None)
     require(start is not None,"section not found")
     depth=len(lines[start].split()[0])
     stop=next((i for i in range(start+1,len(lines)) if re.match(r'^#{1,'+str(depth)+r'} ',lines[i])),len(lines))
@@ -180,7 +188,17 @@ def frame(client,c,result,project,target):
     with target.open("xb") as f:f.write(data)
     return {"verified":target.name,"sha256":result["sha256"]}
 
-def production(args):
+def routed_take(gate, args, manifest, frozen):
+    import routing
+    _, _, unit, inputs, _ = gate.load_inputs(args.packet, args.basis, args.digest)
+    require(inputs["request"] == frozen, "routing request changed")
+    request = frozen.get("arguments", frozen)
+    gate.check_rule_reads(request, unit, inputs["semantics"])
+    trace = routing.verify_choice(unit, inputs["semantics"], request, LIB, manifest)
+    return dict(trace, basis_sha256=args.digest, project_id=request["project_id"])
+
+
+def production(args, manifest):
     import production_gate as gate
     import video_client as v
     if args.command=="compile":
@@ -194,13 +212,19 @@ def production(args):
     if args.command=="check":
         r=gate.check(packet,basis,digest)
         guard("video.preflight",r["request"].get("arguments",r["request"]))
-        return {k:r[k] for k in ("record_check_passed","unit","request_sha256") if k in r}
+        evidence = routed_take(gate, args, manifest, r["request"])
+        return dict({k:r[k] for k in ("record_check_passed","unit","request_sha256") if k in r},
+                    routing=evidence, visual_quality_verified=False)
     class Local(gate.MCPAdapter):
+        evidence = None
+
         def preflight(self,saved):
+            self.evidence = routed_take(gate, args, manifest, saved)
             guard("video.preflight",saved.get("arguments",saved))
             require(h3(self.call("video.capabilities",{})),"H3 unavailable")
             return super().preflight(saved)
         def create(self,saved):
+            require(self.evidence == routed_take(gate, args, manifest, saved), "routing changed")
             guard("video.preflight",saved.get("arguments",saved))
             require(self.inventory["create_tool"]=="video.create","unexpected tool")
             return super().create(saved)
@@ -208,17 +232,26 @@ def production(args):
     a=Local(VIDEO/"video_client.py")
     a.client.DIRECTOR_MARKER=v.DIRECTOR_MARKER
     r=gate.submit(packet,basis,digest,args.journal,a)
-    return {k:r[k] for k in ("state","task_id","request_sha256","recovery","status","reference_receipt_error") if k in r}
+    out = {k:r[k] for k in ("state","task_id","request_sha256","recovery","status","reference_receipt_error") if k in r}
+    if a.evidence:
+        out.update(routing=a.evidence, visual_quality_verified=False)
+    return out
 
 def run(args):
     manifest=verify()
+    if args.command == "frame-request":
+        return delivery.image_request(read(args.start),args.prompt.read_text(encoding="utf-8"),
+                                      args.ratio,args.shot)
+    if args.command == "route":
+        import routing
+        return routing.route(read(args.input), LIB, manifest)
     if args.command in ("verify","roles","role","find","read","shared"):
         return knowledge(args,manifest)
     sys.path[:0]=[str(SHOT),str(VIDEO)]
     import video_client as v
     v.DIRECTOR_MARKER=manifest["vf_director"]
     if args.command in ("check","shoot","fingerprints","compile"):
-        return production(args)
+        return production(args, manifest)
     if args.command=="packet":
         return packet(args.folder,args.unit,args.digest,save)
     if args.command=="project-start":
@@ -251,6 +284,25 @@ def run(args):
                     next_tool="project.list",arguments=destination.QUERY,
                     note="请用宿主的 Studio MCP 查询建项位置，脚本未检查模型或权限。")
     c=config()
+    def invoke(name, params):
+        def issue():
+            try:
+                return v.call_mcp_tool(c, name, params)
+            except RuntimeError as exc:
+                msg = str(exc).replace("Video MCP returned HTTP ", "HTTP ")
+                if msg.startswith("HTTP ") and msg[5:].isdigit():
+                    raise RuntimeError(name+" "+msg) from exc
+                raise
+        try:
+            return retry_read(issue) if name.endswith((".result",".status",".open")) else issue()
+        except RuntimeError as exc:
+            raise ValueError(str(exc) if str(exc).startswith(name+" HTTP ") else name+" 请求失败，保留原任务核对") from exc
+
+    if args.command=="collect":
+        return delivery.collect(v,c,invoke,args.folder,args.kind)
+    if args.command=="deliver":
+        return delivery.deliver(args.folder,invoke,
+            lambda path,data,mime:delivery.request(v,c,path,data,mime),c.url[:-4])
     if args.command=="call" and args.tool=="project.create":
         fresh=retry_read(lambda:v.call_mcp_tool(c,"project.list",destination.QUERY))
         destination.check_create(fresh,a)
@@ -265,7 +317,9 @@ def run(args):
         locations=None
         if "project.list" in tools:
             locations=destination.destinations(retry_read(lambda:v.call_mcp_tool(c,"project.list",destination.QUERY)))
-        return dict(destinations=locations,tools=len(tools),missing=sorted(set(required)-tools.keys()),image=im and im["model"],
+        guidance = destination.DENIED if locations and not (
+            locations["creation_groups"] or locations["can_create_personal"]) else None
+        return dict(destinations=locations,creation_guidance=guidance,tools=len(tools),missing=sorted(set(required)-tools.keys()),image=im and im["model"],
           video=route and {k:route.get(k) for k in ["route","quality_profiles","wake_on_task","readiness","duration_seconds"]},
           generated=False)
     if args.command=="schema":
@@ -275,12 +329,18 @@ def run(args):
         require(moss(retry_read(lambda:v.call_mcp_tool(c,"image.capabilities",{}))),"MOSS unavailable")
     if args.tool=="video.preflight":
         require(h3(retry_read(lambda:v.call_mcp_tool(c,"video.capabilities",{}))),"H3 unavailable")
-    return v.call_mcp_tool(c,args.tool,a)
+    result=invoke(args.tool,a)
+    if args.tool=="video.preflight" and a.get("aspect_ratio")!="adaptive":
+        specs=result.get("resolved_output") or {}
+        if specs:
+            require((specs["width"],specs["height"])==delivery.canvas(a["aspect_ratio"]),
+                    "H3 画布与当前预检不一致，停止拍摄")
+    return result
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
     sub=ap.add_subparsers(dest="command",required=True)
-    for name in ("doctor","roles","verify","role","shared","read","find","schema","call","destinations","project-start","project","project-check","packet","ingest","frame","check","shoot","fingerprints","compile"):
+    for name in ("frame-request","collect","deliver","doctor","route","roles","verify","role","shared","read","find","schema","call","destinations","project-start","project","project-check","packet","ingest","frame","check","shoot","fingerprints","compile"):
         p=sub.add_parser(name)
         if name in ("role","shared","read","find"):p.add_argument("role")
         if name=="read":p.add_argument("doc")
@@ -289,11 +349,20 @@ def main():
             p.add_argument("term")
             p.add_argument("--limit",type=int,choices=[1,2,3],default=1)
         if name in ("schema","call"):p.add_argument("tool")
-        if name=="call":p.add_argument("input",type=Path)
+        if name in ("call","route"):p.add_argument("input",type=Path)
         if name=="packet":
             p.add_argument("folder",type=Path)
             p.add_argument("unit")
             p.add_argument("digest")
+        if name=="frame-request":
+            p.add_argument("start",type=Path)
+            p.add_argument("prompt",type=Path)
+            p.add_argument("ratio")
+            p.add_argument("shot")
+        if name in ("collect","deliver"):
+            p.add_argument("folder",type=Path)
+            if name=="collect":
+                p.add_argument("kind",choices=("image","video"))
         if name=="frame":
             p.add_argument("project")
             p.add_argument("result",type=Path)
