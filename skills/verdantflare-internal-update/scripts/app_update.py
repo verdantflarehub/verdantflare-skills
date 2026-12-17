@@ -679,7 +679,7 @@ def studio_upgrade(env, app, state_dir, apply, poll_seconds, force=False, wait_c
                     hub_published = None
                     try:
                         hub_published = (hub_get(env, app).get('app') or {}).get('publishedVersion')
-                    except Exception:  # noqa: BLE001 - diagnostics only
+                    except (Exception, SystemExit):  # noqa: BLE001 - diagnostics only; missing Hub settings raise SystemExit
                         pass
                     print(json.dumps({'not_submitted': True, 'reason': 'NO_NEWER_CANDIDATE_TIMEOUT', 'card': summary,
                                       'hub_published_version': hub_published,
