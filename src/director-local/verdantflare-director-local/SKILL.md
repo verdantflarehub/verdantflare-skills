@@ -2,7 +2,7 @@
 name: verdantflare-director-local
 description: VF AI 导演本地试用。用户用一两句话想拍短片、连续短剧、广告、故事或返修镜头时，负责从创意到剧本、分镜图片、视频和 VF Studio 交片。只写剧本或只要图片时停在指定成果。限本地免费制作。
 metadata:
-  version: "0.1.5"
+  version: "0.1.6"
 ---
 
 # VF AI 导演
@@ -21,7 +21,7 @@ metadata:
 | 分镜出图 | [图像和空间](references/02.frame.entrypoint.md) |
 | 拍摄交片 | [单镜与验收](references/03.film.entrypoint.md) |
 
-按当前阶段读取一个入口。接到整片委托从第一项开始，执行到后续阶段再读对应入口。只查当前岗位和问题。收到修片意见先连看相邻镜，能剪先剪。
+进入或改变创意、剧本、分镜、实拍、剪辑时，先按[当题派单](references/00.common.rules.md)运行 `VF route input.json`。只取一题，按需请专家，签发前决定采用或拒绝，拍后用源片核对。按当前阶段读取一个入口。接到整片委托从第一项开始，执行到后续阶段再读对应入口。只查当前岗位和问题。收到修片意见先连看相邻镜，能剪先剪。
 
 ## 3. 工具与命令
 

@@ -85,6 +85,7 @@
         "assets/roles/crew-dialogue/role.md",
         "assets/roles/crew-dialogue/scene-examples.md",
         "assets/roles/crew-editing/01.edit.entrypoint.md",
+        "assets/roles/crew-editing/01.edit.workflow.md",
         "assets/roles/crew-editing/role.md",
         "assets/roles/crew-editing/scene-examples.md",
         "assets/roles/crew-lighting/01.light-plan.entrypoint.md",
@@ -163,6 +164,7 @@
         "assets/shared/visual-repair-consistency.md",
         "manifest.json",
         "references/00.common.workflow.md",
+        "references/00.common.rules.md",
         "references/01.story.entrypoint.md",
         "references/02.frame.entrypoint.md",
         "references/03.film.entrypoint.md",
@@ -170,6 +172,7 @@
         "scripts/assemble.py",
         "scripts/destination.py",
         "scripts/project_start.py",
+        "scripts/routing.py",
         "scripts/vf.py"
       ]
     }

@@ -65,7 +65,7 @@ def knowledge(args,manifest):
     if cmd=="roles":
         return manifest["roles"]
     if cmd=="verify":
-        return dict(new_project="project-start",resume="已建只打开。新建请重读当前执行约定第 2 节，用 project-start 保留原提交。",version=manifest["version"],vf_director=manifest["vf_director"],files=len(manifest["files"]),roles=len(manifest["roles"]),examples=manifest["examples"],
+        return dict(stage_start="route input.json",new_project="project-start",resume="已建只打开。新建请重读当前执行约定第 2 节，用 project-start 保留原提交。",version=manifest["version"],vf_director=manifest["vf_director"],files=len(manifest["files"]),roles=len(manifest["roles"]),examples=manifest["examples"],
                     baseline=manifest["skills_baseline"],local_inputs=len(manifest["local_skill_inputs"]))
     if cmd=="shared":
         require(re.fullmatch('[a-z-]+',args.role),"invalid reference")
@@ -180,7 +180,17 @@ def frame(client,c,result,project,target):
     with target.open("xb") as f:f.write(data)
     return {"verified":target.name,"sha256":result["sha256"]}
 
-def production(args):
+def routed_take(gate, args, manifest, frozen):
+    import routing
+    _, _, unit, inputs, _ = gate.load_inputs(args.packet, args.basis, args.digest)
+    require(inputs["request"] == frozen, "routing request changed")
+    request = frozen.get("arguments", frozen)
+    gate.check_rule_reads(request, unit, inputs["semantics"])
+    trace = routing.verify_choice(unit, inputs["semantics"], request, LIB, manifest)
+    return dict(trace, basis_sha256=args.digest, project_id=request["project_id"])
+
+
+def production(args, manifest):
     import production_gate as gate
     import video_client as v
     if args.command=="compile":
@@ -194,13 +204,19 @@ def production(args):
     if args.command=="check":
         r=gate.check(packet,basis,digest)
         guard("video.preflight",r["request"].get("arguments",r["request"]))
-        return {k:r[k] for k in ("record_check_passed","unit","request_sha256") if k in r}
+        evidence = routed_take(gate, args, manifest, r["request"])
+        return dict({k:r[k] for k in ("record_check_passed","unit","request_sha256") if k in r},
+                    routing=evidence, visual_quality_verified=False)
     class Local(gate.MCPAdapter):
+        evidence = None
+
         def preflight(self,saved):
+            self.evidence = routed_take(gate, args, manifest, saved)
             guard("video.preflight",saved.get("arguments",saved))
             require(h3(self.call("video.capabilities",{})),"H3 unavailable")
             return super().preflight(saved)
         def create(self,saved):
+            require(self.evidence == routed_take(gate, args, manifest, saved), "routing changed")
             guard("video.preflight",saved.get("arguments",saved))
             require(self.inventory["create_tool"]=="video.create","unexpected tool")
             return super().create(saved)
@@ -208,17 +224,23 @@ def production(args):
     a=Local(VIDEO/"video_client.py")
     a.client.DIRECTOR_MARKER=v.DIRECTOR_MARKER
     r=gate.submit(packet,basis,digest,args.journal,a)
-    return {k:r[k] for k in ("state","task_id","request_sha256","recovery","status","reference_receipt_error") if k in r}
+    out = {k:r[k] for k in ("state","task_id","request_sha256","recovery","status","reference_receipt_error") if k in r}
+    if a.evidence:
+        out.update(routing=a.evidence, visual_quality_verified=False)
+    return out
 
 def run(args):
     manifest=verify()
+    if args.command == "route":
+        import routing
+        return routing.route(read(args.input), LIB, manifest)
     if args.command in ("verify","roles","role","find","read","shared"):
         return knowledge(args,manifest)
     sys.path[:0]=[str(SHOT),str(VIDEO)]
     import video_client as v
     v.DIRECTOR_MARKER=manifest["vf_director"]
     if args.command in ("check","shoot","fingerprints","compile"):
-        return production(args)
+        return production(args, manifest)
     if args.command=="packet":
         return packet(args.folder,args.unit,args.digest,save)
     if args.command=="project-start":
@@ -280,7 +302,7 @@ def run(args):
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
     sub=ap.add_subparsers(dest="command",required=True)
-    for name in ("doctor","roles","verify","role","shared","read","find","schema","call","destinations","project-start","project","project-check","packet","ingest","frame","check","shoot","fingerprints","compile"):
+    for name in ("doctor","route","roles","verify","role","shared","read","find","schema","call","destinations","project-start","project","project-check","packet","ingest","frame","check","shoot","fingerprints","compile"):
         p=sub.add_parser(name)
         if name in ("role","shared","read","find"):p.add_argument("role")
         if name=="read":p.add_argument("doc")
@@ -289,7 +311,7 @@ def main():
             p.add_argument("term")
             p.add_argument("--limit",type=int,choices=[1,2,3],default=1)
         if name in ("schema","call"):p.add_argument("tool")
-        if name=="call":p.add_argument("input",type=Path)
+        if name in ("call","route"):p.add_argument("input",type=Path)
         if name=="packet":
             p.add_argument("folder",type=Path)
             p.add_argument("unit")

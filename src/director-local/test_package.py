@@ -27,7 +27,7 @@ class Package(unittest.TestCase):
         cls.root=cls.base/build.NAME
         # Coverage imports the source CLI. Package tests must import only the
         # extracted CLI even when both suites share the unittest process.
-        for key in ("vf","assemble","destination","project_start"):
+        for key in ("vf","assemble","destination","project_start","routing"):
             previous=sys.modules.pop(key,None)
             cls.addClassCleanup(lambda k=key,old=previous:
                 sys.modules.pop(k,None) if old is None else sys.modules.__setitem__(k,old))
@@ -36,6 +36,116 @@ class Package(unittest.TestCase):
                          capture_output=True,text=True)
         self.assertEqual(p.returncode==0,ok,p.stderr)
         return p.stdout if ok else p.stderr
+    def routed(self, **data):
+        path = self.base / "in.json"
+        path.write_text(json.dumps(dict({"brief":"复古巧克力广告","stage":"frame"}, **data)))
+        result = self.invoke("route", str(path))
+        self.assertLess(len(result.encode()), 3600)
+        return json.loads(result)
+
+    def test_route_problem_not_object(self):
+        self.assertIsNone(self.routed()["candidate"])
+        edge = self.routed(problem="外缘融进深色桌面", locked="camera")
+        self.assertEqual(edge["director"], "director-commercial")
+        self.assertEqual(edge["crew"], ["crew-lighting"])
+        self.assertIsNone(edge["expert"])
+        self.assertIn("《CAR》", edge["candidate"]["text"])
+        white = self.routed(problem="轮廓清楚但表面全白", consult="failed")
+        self.assertEqual(white["candidate"]["topic"], "材质读不出来先查光")
+        self.assertEqual(white["expert"], "craft-lighting")
+        motion = self.routed(stage="edit", problem="静帧没事，视频纹理游移")
+        self.assertEqual(motion["crew"], ["crew-editing","crew-continuity"])
+        self.assertIsNone(motion["candidate"])
+        self.assertIn("blocked", self.routed(problem="外缘融进桌面",locked="lighting"))
+        self.assertIsNone(self.routed(problem="不要改光线，保持原轮廓")["candidate"])
+
+    def test_route_stage_and_exact_topic(self):
+        self.assertIn("crew-story", self.routed(stage="story",script="先落笔才答应")["crew"])
+        scene = self.routed(stage="board", brief="两人对白", shot="低头", consult="conflict",
+                            problem="低头是在听还是走神")
+        self.assertIn("director-sequence", scene["crew"])
+        self.assertIn("《听见》", scene["candidate"]["text"])
+        self.assertEqual(scene["expert"], "craft-acting")
+        cut = self.routed(stage="edit", brief="河湾", shot="她在画内说完再切前方")
+        self.assertEqual(cut["crew"], ["crew-editing"])
+        self.assertEqual(cut["candidate"]["topic"], "先后顺序与听者切点")
+        move = self.routed(stage="board",brief="第2集",role="crew-movement",topic="沉默时该推到多近")
+        self.assertEqual(move["director"], "director-episode")
+        self.assertEqual(move["candidate"]["role"], "crew-movement")
+        self.assertIsNone(self.routed(topic="不存在的题目")["candidate"])
+
+    def test_routing_binds_real_prompt_and_basis(self):
+        import argparse
+        sys.path[:0]=[str(self.root/"scripts"),str(self.root/"assets/runtime/verdantflare-atomic-video/scripts"),
+                     str(self.root/"assets/runtime/verdantflare-crew-shot/scripts")]
+        try:
+            import vf, production_gate as gate
+            data = dict(stage="shoot", brief="交班前", shot_id="S02", shot="阿遥等店长答复")
+            plan = self.routed(**data)
+            cue = "等对方点头才松手"
+            choice = dict(input=data, plan_sha256=plan["plan_sha256"], decision="adopt",
+                          reason="避免抢拍", test="听完前手不离桌", cue=cue)
+            unit = dict(shot_id="S02", sessions=dict(director="d",identity="i",submitter="s"),
+                        after_compaction=False, routing=choice)
+            req = dict(prompt="阿遥"+cue, project_id="p", idempotency_key="k")
+            row = dict(session="s", shot_id="S02", idempotency_key="k", rule=plan["candidate"]["topic"],
+                       decision="保留"+cue, field="prompt", value=req["prompt"], phase="before_submit")
+            inputs = dict(request=req,semantics=dict(rule_reads=[row]))
+            args = argparse.Namespace(packet=None,basis=None,digest="D",command="check")
+            manifest = vf.verify()
+            def check():
+                return vf.production(args, manifest)["routing"]
+            with patch.object(gate,"load_inputs",return_value=(None,None,unit,inputs,{})), \
+                 patch.object(gate,"check",return_value=dict(request=req)), patch.object(vf,"guard"):
+                self.assertEqual(check()["decision"],"adopt")
+                self.assertNotIn(cue, json.dumps(check(), ensure_ascii=False))
+                unit["after_compaction"] = True
+                with self.assertRaisesRegex(Exception,"after_compaction_read_missing"):
+                    check()
+                inputs["semantics"]["rule_reads"].append(dict(row,phase="after_compaction"))
+                self.assertEqual(check()["shot_id"],"S02")
+                inputs["semantics"]["rule_reads"].pop()
+                unit["after_compaction"] = False
+                req["prompt"] = row["value"] = "阿遥提前松手"
+                with self.assertRaisesRegex(ValueError,"cue missing"):
+                    check()
+                req["prompt"] = row["value"] = "阿遥"+cue
+                row["rule"] = "岗位基本方法"
+                with self.assertRaisesRegex(ValueError,"reread"):
+                    check()
+                choice["decision"]="decline"
+                self.assertEqual(check()["decision"],"decline")
+                data["shot"]="换了镜头"
+                with self.assertRaisesRegex(ValueError,"plan changed"):
+                    check()
+                data["shot"]="阿遥等店长答复"
+                def attempt(packet,basis,digest,journal,adapter):
+                    adapter.preflight(req)
+                    adapter.inventory={"create_tool":"video.create"}
+                    adapter.create(req)
+                    return dict(state="submitted",task_id="mock-task")
+                args.command="shoot"
+                args.journal="offline"
+                with patch.object(gate,"submit",side_effect=attempt), patch.object(vf,"config"), \
+                     patch.object(gate.MCPAdapter,"__init__",lambda obj,path: setattr(obj,"client",argparse.Namespace())), \
+                     patch.object(gate.MCPAdapter,"preflight"), patch.object(gate.MCPAdapter,"call"), \
+                     patch.object(vf,"h3",return_value=True), patch.object(gate.MCPAdapter,"create") as create:
+                    res=vf.production(args,manifest)
+                    self.assertEqual(res["task_id"],"mock-task")
+                    self.assertFalse(res["visual_quality_verified"])
+                    self.assertEqual(res["routing"]["decision"],"decline")
+                    create.assert_called_once_with(req)
+                    choice["cue"]="完全不在画面中"
+                    with self.assertRaisesRegex(ValueError,"cue missing"):
+                        vf.production(args,manifest)
+                    self.assertEqual(create.call_count,1)
+                args.command="check"
+                del unit["routing"]
+                with self.assertRaisesRegex(ValueError,"missing director routing"):
+                    check()
+        finally:
+            del sys.path[:3]
+
     def test_roles(self):
         roles=json.loads(self.invoke('roles'))
         self.assertEqual(7,len([k for k in roles if k.startswith('craft-')]))
@@ -88,7 +198,7 @@ class Package(unittest.TestCase):
             a=first["arguments"]
             self.assertEqual(a["vf_destination"],"auto")
             self.assertNotIn("group_id",a)
-            self.assertTrue(a["vf_director"].startswith("0.1.5:"))
+            self.assertTrue(a["vf_director"].startswith("0.1.6:"))
             b=json.loads(invoke().stdout)["arguments"]
             self.assertNotEqual(a["vf_director"],b["vf_director"])
             self.assertEqual(a["commit_id"],b["commit_id"])
@@ -184,7 +294,7 @@ class Package(unittest.TestCase):
             import vf, video_client, production_gate
             evidence=json.loads(self.invoke("verify"))
             digest=hashlib.sha256((self.root/"manifest.json").read_bytes()).hexdigest()
-            prefix="0.1.5:"+digest+":"
+            prefix="0.1.6:"+digest+":"
             self.assertRegex(evidence["vf_director"],"^"+re.escape(prefix)+"[0-9a-f]{32}$")
             self.assertNotEqual(evidence["vf_director"],json.loads(self.invoke("verify"))["vf_director"])
             req=self.base/"diagnostic.json"
