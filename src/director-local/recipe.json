@@ -170,6 +170,7 @@
         "references/03.film.entrypoint.md",
         "references/03.film.workflow.md",
         "scripts/assemble.py",
+        "scripts/delivery.py",
         "scripts/destination.py",
         "scripts/project_start.py",
         "scripts/routing.py",

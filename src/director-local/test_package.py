@@ -198,7 +198,7 @@ class Package(unittest.TestCase):
             a=first["arguments"]
             self.assertEqual(a["vf_destination"],"auto")
             self.assertNotIn("group_id",a)
-            self.assertTrue(a["vf_director"].startswith("0.1.6:"))
+            self.assertTrue(a["vf_director"].startswith("0.1.7:"))
             b=json.loads(invoke().stdout)["arguments"]
             self.assertNotEqual(a["vf_director"],b["vf_director"])
             self.assertEqual(a["commit_id"],b["commit_id"])
@@ -294,7 +294,7 @@ class Package(unittest.TestCase):
             import vf, video_client, production_gate
             evidence=json.loads(self.invoke("verify"))
             digest=hashlib.sha256((self.root/"manifest.json").read_bytes()).hexdigest()
-            prefix="0.1.6:"+digest+":"
+            prefix="0.1.7:"+digest+":"
             self.assertRegex(evidence["vf_director"],"^"+re.escape(prefix)+"[0-9a-f]{32}$")
             self.assertNotEqual(evidence["vf_director"],json.loads(self.invoke("verify"))["vf_director"])
             req=self.base/"diagnostic.json"

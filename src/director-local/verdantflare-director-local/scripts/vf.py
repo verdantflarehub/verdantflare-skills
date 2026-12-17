@@ -11,6 +11,7 @@ import time
 import urllib.request
 from assemble import packet, ingest
 import destination
+import delivery
 
 ROOT = Path(__file__).resolve().parents[1]
 LIB = ROOT / "assets"
@@ -231,6 +232,9 @@ def production(args, manifest):
 
 def run(args):
     manifest=verify()
+    if args.command == "frame-request":
+        return delivery.image_request(read(args.start),args.prompt.read_text(encoding="utf-8"),
+                                      args.ratio,args.shot)
     if args.command == "route":
         import routing
         return routing.route(read(args.input), LIB, manifest)
@@ -273,6 +277,25 @@ def run(args):
                     next_tool="project.list",arguments=destination.QUERY,
                     note="请用宿主的 Studio MCP 查询建项位置，脚本未检查模型或权限。")
     c=config()
+    def invoke(name, params):
+        def issue():
+            try:
+                return v.call_mcp_tool(c, name, params)
+            except RuntimeError as exc:
+                msg = str(exc).replace("Video MCP returned HTTP ", "HTTP ")
+                if msg.startswith("HTTP ") and msg[5:].isdigit():
+                    raise RuntimeError(name+" "+msg) from exc
+                raise
+        try:
+            return retry_read(issue) if name.endswith((".result",".status",".open")) else issue()
+        except RuntimeError as exc:
+            raise ValueError(str(exc) if str(exc).startswith(name+" HTTP ") else name+" 请求失败，保留原任务核对") from exc
+
+    if args.command=="collect":
+        return delivery.collect(v,c,invoke,args.folder,args.kind)
+    if args.command=="deliver":
+        return delivery.deliver(args.folder,invoke,
+            lambda path,data,mime:delivery.request(v,c,path,data,mime),c.url[:-4])
     if args.command=="call" and args.tool=="project.create":
         fresh=retry_read(lambda:v.call_mcp_tool(c,"project.list",destination.QUERY))
         destination.check_create(fresh,a)
@@ -287,7 +310,9 @@ def run(args):
         locations=None
         if "project.list" in tools:
             locations=destination.destinations(retry_read(lambda:v.call_mcp_tool(c,"project.list",destination.QUERY)))
-        return dict(destinations=locations,tools=len(tools),missing=sorted(set(required)-tools.keys()),image=im and im["model"],
+        guidance = destination.DENIED if locations and not (
+            locations["creation_groups"] or locations["can_create_personal"]) else None
+        return dict(destinations=locations,creation_guidance=guidance,tools=len(tools),missing=sorted(set(required)-tools.keys()),image=im and im["model"],
           video=route and {k:route.get(k) for k in ["route","quality_profiles","wake_on_task","readiness","duration_seconds"]},
           generated=False)
     if args.command=="schema":
@@ -297,12 +322,18 @@ def run(args):
         require(moss(retry_read(lambda:v.call_mcp_tool(c,"image.capabilities",{}))),"MOSS unavailable")
     if args.tool=="video.preflight":
         require(h3(retry_read(lambda:v.call_mcp_tool(c,"video.capabilities",{}))),"H3 unavailable")
-    return v.call_mcp_tool(c,args.tool,a)
+    result=invoke(args.tool,a)
+    if args.tool=="video.preflight" and a.get("aspect_ratio")!="adaptive":
+        specs=result.get("resolved_output") or {}
+        if specs:
+            require((specs["width"],specs["height"])==delivery.canvas(a["aspect_ratio"]),
+                    "H3 画布与当前预检不一致，停止拍摄")
+    return result
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
     sub=ap.add_subparsers(dest="command",required=True)
-    for name in ("doctor","route","roles","verify","role","shared","read","find","schema","call","destinations","project-start","project","project-check","packet","ingest","frame","check","shoot","fingerprints","compile"):
+    for name in ("frame-request","collect","deliver","doctor","route","roles","verify","role","shared","read","find","schema","call","destinations","project-start","project","project-check","packet","ingest","frame","check","shoot","fingerprints","compile"):
         p=sub.add_parser(name)
         if name in ("role","shared","read","find"):p.add_argument("role")
         if name=="read":p.add_argument("doc")
@@ -316,6 +347,15 @@ def main():
             p.add_argument("folder",type=Path)
             p.add_argument("unit")
             p.add_argument("digest")
+        if name=="frame-request":
+            p.add_argument("start",type=Path)
+            p.add_argument("prompt",type=Path)
+            p.add_argument("ratio")
+            p.add_argument("shot")
+        if name in ("collect","deliver"):
+            p.add_argument("folder",type=Path)
+            if name=="collect":
+                p.add_argument("kind",choices=("image","video"))
         if name=="frame":
             p.add_argument("project")
             p.add_argument("result",type=Path)
