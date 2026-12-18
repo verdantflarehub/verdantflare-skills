@@ -1,4 +1,4 @@
 interface:
-  display_name: "VerdantFlare Meta Plan"
-  short_description: "Govern simple and complex R&D plans with AST gates and hashes"
-  default_prompt: "Use $verdantflare-write-plan to classify R&D plans, scaffold simple or complex plans, compute lock and review hashes, and enforce CP0, CP1, and archive gates."
+  display_name: "VerdantFlare 研发计划"
+  short_description: "编制研发计划，支持 FAQ、自然语言审核点与人工验收"
+  default_prompt: "使用 $verdantflare-write-plan 编制与推进计划。复杂计划由人审批方案、指定中间审核点并最终验收。"
