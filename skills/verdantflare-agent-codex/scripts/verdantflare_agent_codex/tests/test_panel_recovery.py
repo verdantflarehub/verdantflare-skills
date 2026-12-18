@@ -134,8 +134,9 @@ class PanelRecoveryTests(unittest.IsolatedAsyncioTestCase):
                             'turnsBackwardsCursor': 'cur-1' if scenario['has_turns'] else None,
                         }
                     if method == 'thread/turns/list':
-                        return {'data': [{'id': 'old-turn', 'status': 'completed', 'items': []}]
-                                if scenario['has_turns'] else [], 'nextCursor': None}
+                        turns = [{'id': 'old-turn', 'status': 'completed', 'items': []}] if scenario['has_turns'] else []
+                        turns.extend({'id': f'turn-{i + 1}', 'status': 'completed', 'items': []} for i in range(len(turn_starts)))
+                        return {'data': turns, 'nextCursor': None}
                     if method == 'turn/start':
                         if scenario.get('reject_turn_start'):
                             raise BridgeError('BACKEND_ERROR', 'Backend rejected the request',
@@ -243,6 +244,27 @@ class PanelRecoveryTests(unittest.IsolatedAsyncioTestCase):
                     err4 = json.loads(done4['error']) if isinstance(done4['error'], str) else done4['error']
                     self.assertEqual('BACKEND_ERROR', err4['code'])
                     self.assertEqual(2, len(turn_starts))
+
+                    # 5) codex_task_continue routes via panel_transport when plugin IPC pipe is missing
+                    scenario.update(resume_profile=None,
+                                    resume_sandbox={'type': 'dangerFullAccess'},
+                                    resume_approval='never',
+                                    has_turns=True, reject_turn_start=False)
+                    c1 = await engine.call('codex_task_continue', {
+                        'request_id': 'r-continue-panel-1',
+                        'task_id': t1['task_id'],
+                        'expected_turn_id': done1['turn_id'],
+                        'prompt': 'follow-up turn via panel transport',
+                    })
+                    self.assertEqual(t1['task_id'], c1['task_id'])
+                    done_c1 = await wait_terminal(t1['task_id'])
+                    self.assertEqual('completed', done_c1['state'])
+                    self.assertEqual('turn-3', done_c1['turn_id'])
+                    self.assertNotEqual(done1['turn_id'], done_c1['turn_id'])
+                    res_turn1 = await engine.call('codex_task_result', {'task_id': t1['task_id'], 'turn_id': done1['turn_id']})
+                    res_turn3 = await engine.call('codex_task_result', {'task_id': t1['task_id'], 'turn_id': done_c1['turn_id']})
+                    self.assertTrue(res_turn1['ready'])
+                    self.assertTrue(res_turn3['ready'])
                 finally:
                     await engine.close()
 

@@ -208,7 +208,7 @@ class Store:
             self._event(db, task, "queued", {})
             return task
 
-    def enqueue(self, operation, payload):
+    def enqueue(self, operation, payload, *, panel_queue=False):
         digest = self._digest(operation, payload)
         with self.transaction() as db:
             if operation != "cancel":
@@ -223,7 +223,8 @@ class Store:
                     "SELECT 1 FROM pending WHERE task_id=? AND state='waiting'", (task["id"],)
                 ).fetchone():
                     raise BridgeError("SESSION_BUSY", "Previous turn is not finished", reason="thread_active")
-                self._lease(db, task)
+                if not panel_queue:
+                    self._lease(db, task)
                 db.execute("UPDATE tasks SET state='queued',owner=NULL,turn_id=NULL,error=NULL,deadline=?,updated=? WHERE id=?",
                            (time.time() + task["timeout"], time.time(), task["id"]))
             elif operation == "cancel":
@@ -243,7 +244,8 @@ class Store:
             else:
                 raise ValueError("Unknown command operation")
             request_id = payload.get("request_id") or ("cancel:" + str(uuid.uuid4()))
-            self._command(db, operation, payload, task["id"], request_id, digest)
+            cmd_payload = dict(payload, panel_queue=True) if panel_queue else payload
+            self._command(db, operation, cmd_payload, task["id"], request_id, digest)
             task = self._task(db, task["id"])
             self._event(db, task, operation + "_queued", {})
             return task
@@ -255,7 +257,7 @@ class Store:
         row = db.execute("""SELECT id, operation, state, payload FROM commands
             WHERE task_id=? AND operation IN ('start','continue')
             ORDER BY rowid DESC LIMIT 1""", (task['id'],)).fetchone()
-        if not row or row['operation'] != 'continue' or row['state'] not in ('unknown', 'queued'):
+        if not row or row['operation'] != 'continue' or row['state'] not in ('unknown', 'queued', 'panel_queued_v2'):
             return None
         # A worker records starting before doing any native work. Once past
         # that boundary, an in-flight write cannot be excluded by history.
@@ -363,7 +365,7 @@ class Store:
             else:
                 self._lease(db, {**task, 'thread_id': thread_id})
             if state == 'interrupted_unknown':
-                db.execute("UPDATE commands SET state='unknown' WHERE task_id=? AND state IN ('queued','claimed')", (task_id,))
+                db.execute("UPDATE commands SET state='unknown' WHERE task_id=? AND state IN ('queued','panel_queued_v2','claimed')", (task_id,))
             self._event(db, self._task(db, task_id), "state", {"state": state})
 
     def mark_lost_owners(self, stale_before):
@@ -376,7 +378,7 @@ class Store:
             for row in rows:
                 task = dict(row)
                 db.execute("UPDATE tasks SET state='interrupted_unknown',updated=? WHERE id=?", (time.time(), task["id"]))
-                db.execute("UPDATE commands SET state='unknown' WHERE task_id=? AND state IN ('queued','claimed')", (task["id"],))
+                db.execute("UPDATE commands SET state='unknown' WHERE task_id=? AND state IN ('queued','panel_queued_v2','claimed')", (task["id"],))
                 self._event(db, task, "owner_lost", {"previous_state": task["state"],
                     "reason": "worker_heartbeat_expired", "worker_instance": task["owner"],
                     "last_heartbeat": task["last_heartbeat"], "thread_id": task["thread_id"]})

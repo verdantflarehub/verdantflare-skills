@@ -148,6 +148,9 @@ class Engine:
             candidate = self.store.queued_continue(task)
             if task['state'] not in ('queued', 'interrupted_unknown') or not candidate:
                 raise BridgeError('STALE_TURN', 'No unsubmitted continuation to verify')
+            if self._uses_panel_transport(task):
+                await self._confirm_unsubmitted_panel(task, candidate)
+                return public_task(self.store.finish_unsubmitted(task, candidate, 'cancelled'))
             connection = await Plugin(self.config['node'], self.config['extension']).start()
             try:
                 owner = await connection.follow(task['thread_id'])
@@ -155,6 +158,10 @@ class Engine:
                 return public_task(self.store.finish_unsubmitted(task, candidate, 'cancelled'))
             finally:
                 await connection.close()
+        if operation == 'continue':
+            task = self.store.task(args['task_id'])
+            if self._uses_panel_transport(task):
+                return public_task(self.store.enqueue(operation, args, panel_queue=True))
         if operation == 'respond':
             pending = self.store.pending_list(args['task_id'])
             entry = next((p for p in pending if p['id'] == args['pending_request_id']), None)
@@ -323,7 +330,7 @@ class Engine:
                              'cwd': thread['cwd'], 'owner_reachable': reachable,
                              'permission_alignment': alignment})
             plugin_ver = detect_codex_plugin_version(self.config.get('extension'))
-            return {'version': '0.2.2', 'plugin_version': plugin_ver,
+            return {'version': '0.2.3', 'plugin_version': plugin_ver,
                     'service_build': dict(SERVICE_BUILD), 'worker_instance': self.owner,
                     'worker_health': self.worker_health(),
                     'plugin_concurrency': {'scope': 'thread', 'limit': None, 'automatic_queue': False},
@@ -521,10 +528,54 @@ class Engine:
         finally:
             await app.close()
 
+    def _uses_panel_transport(self, task):
+        cfg = self.config.get('panel_transport')
+        return bool(task.get('mode') == 'plugin' and cfg and any(
+            canonical(host['cwd']) == task['cwd'] for host in cfg.get('hosts', [])))
+
+    async def _confirm_unsubmitted_panel(self, task, candidate):
+        thread_id = task['thread_id']
+        connection, _ = await connect_panel(self.config['panel_transport'], task)
+        try:
+            thread = (await connection.call('thread/read', {'threadId': thread_id, 'includeTurns': True}))['thread']
+            history = thread.get('turns')
+            if (thread.get('id') != thread_id or not thread.get('cwd') or canonical(thread['cwd']) != task['cwd']
+                    or not history
+                    or history[-1].get('status') not in ('completed', 'failed', 'interrupted')
+                    or any(not turn.get('id') or not isinstance(turn.get('items'), list) for turn in history)
+                    or any(item.get('type') == 'userMessage' and candidate[1] in
+                           (item.get('id'), item.get('clientUserMessageId'))
+                           for turn in history for item in turn['items'])):
+                raise BridgeError('RECOVERY_UNCONFIRMED', 'Native history does not confirm previous turn')
+            native_ids = [turn['id'] for turn in history]
+            prior = candidate[2]
+            if native_ids.count(prior) != 1:
+                raise BridgeError('RECOVERY_UNCONFIRMED', 'Native history does not confirm previous turn')
+            for later in history[native_ids.index(prior) + 1:]:
+                messages = [item.get('content') for item in later['items'] if item.get('type') == 'userMessage']
+                if later.get('status') not in ('completed', 'failed', 'interrupted') or len(messages) != 1:
+                    raise BridgeError('RECOVERY_UNCONFIRMED', 'Later turn has no verifiable terminal input')
+                parts = messages[0]
+                if (not isinstance(parts, list) or len(parts) != 1 or parts[0].get('type') != 'text'
+                        or not isinstance(parts[0].get('text'), str) or not parts[0]['text'].strip()
+                        or DELEGATION_PREFIX.strip() in parts[0]['text']):
+                    raise BridgeError('RECOVERY_UNCONFIRMED', 'Later input could be a delegated submission')
+        finally:
+            await connection.close()
+
     async def _recover(self, task):
         connection = None
         try:
             captured = self.store.submission(task['id']) or {}
+            if not captured and self._uses_panel_transport(task):
+                candidate = self.store.queued_continue(task)
+                if candidate:
+                    current = self.store.task(task['id'])
+                    if current['state'] != 'recovering' or current['owner'] != self.owner:
+                        raise BridgeError('STALE_TURN', 'Recovery ownership changed')
+                    await self._confirm_unsubmitted_panel(current, candidate)
+                    self.store.finish_unsubmitted(current, candidate, 'failed')
+                    return
             if task['mode'] == 'plugin' and captured.get('transport') == 'panel_queue' and self.config.get('panel_transport'):
                 connection, _ = await connect_panel(self.config['panel_transport'], task)
                 self.connections[task['id']] = connection
@@ -647,6 +698,12 @@ class Engine:
                 resume = await connection.call('thread/resume', {'threadId': thread_id, 'excludeTurns': True})
                 if resume['thread']['id'] != thread_id or canonical(resume['thread']['cwd']) != task['cwd']:
                     raise BridgeError('OWNER_UNAVAILABLE', 'Panel thread changed')
+                if command['operation'] == 'continue':
+                    expected_turn_id = payload.get('expected_turn_id')
+                    turns_check = await connection.call('thread/turns/list', {'threadId': thread_id, 'limit': 100})
+                    prior_turn = next((t for t in (turns_check.get('data') or []) if t.get('id') == expected_turn_id), None)
+                    if not prior_turn or prior_turn.get('status') not in ('completed', 'failed', 'interrupted'):
+                        raise BridgeError('STALE_TURN', 'Previous turn is absent or not terminal on panel thread')
                 await asyncio.to_thread(assert_selection_current, database, selection)
                 profile = resume.get('activePermissionProfile') or {}
                 if profile.get('extends') or profile.get('id') not in (
