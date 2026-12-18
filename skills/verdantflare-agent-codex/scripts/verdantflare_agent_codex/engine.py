@@ -686,13 +686,24 @@ class Engine:
                     'permission_mode': selection.mode, 'transport': 'panel_queue'})
                 submitted = True
                 if unattended:
-                    reply = await connection.call('turn/start', {
-                        'threadId': thread_id,
-                        'clientUserMessageId': marker,
-                        **selection.request_fields(),
-                        'sandboxPolicy': {'type': 'dangerFullAccess'},
-                        'input': [{'type': 'text', 'text': prompt, 'text_elements': []}],
-                    })
+                    # Codex 26.1215+ gates turn/start.permissions behind the
+                    # experimentalApi capability; the stable fields below carry
+                    # the same full-access selection.
+                    fields = {k: v for k, v in selection.request_fields().items() if k != 'permissions'}
+                    try:
+                        reply = await connection.call('turn/start', {
+                            'threadId': thread_id,
+                            'clientUserMessageId': marker,
+                            **fields,
+                            'sandboxPolicy': {'type': 'dangerFullAccess'},
+                            'input': [{'type': 'text', 'text': prompt, 'text_elements': []}],
+                        })
+                    except BridgeError as error:
+                        # An explicit JSON-RPC rejection means no turn exists, so
+                        # report failure instead of an unknown submission state.
+                        if error.code == 'BACKEND_ERROR':
+                            submitted = False
+                        raise
                     turn_id = reply['turn']['id']
                     self.store.transition(task_id, self.owner, 'running', turn_id=turn_id)
                     self.store.command_done(command['id'], self.owner, {'turn_id': turn_id})

@@ -137,6 +137,9 @@ class PanelRecoveryTests(unittest.IsolatedAsyncioTestCase):
                         return {'data': [{'id': 'old-turn', 'status': 'completed', 'items': []}]
                                 if scenario['has_turns'] else [], 'nextCursor': None}
                     if method == 'turn/start':
+                        if scenario.get('reject_turn_start'):
+                            raise BridgeError('BACKEND_ERROR', 'Backend rejected the request',
+                                              details={'method': 'turn/start', 'backend_error_code': -32600})
                         turn_starts.append(dict(params))
                         return {'turn': {'id': f'turn-{len(turn_starts)}'}}
                     raise AssertionError(method)
@@ -192,7 +195,8 @@ class PanelRecoveryTests(unittest.IsolatedAsyncioTestCase):
                     done1 = await wait_terminal(t1['task_id'])
                     self.assertEqual('completed', done1['state'])
                     self.assertEqual('full-access', engine.store.submission(done1['id'])['permission_mode'])
-                    self.assertEqual(':danger-full-access', turn_starts[0]['permissions'])
+                    # Codex 26.1215+ rejects turn/start.permissions without experimentalApi.
+                    self.assertNotIn('permissions', turn_starts[0])
                     self.assertEqual({'type': 'dangerFullAccess'}, turn_starts[0]['sandboxPolicy'])
                     self.assertEqual('never', turn_starts[0]['approvalPolicy'])
 
@@ -223,6 +227,21 @@ class PanelRecoveryTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual('failed', done3['state'])
                     err3 = json.loads(done3['error']) if isinstance(done3['error'], str) else done3['error']
                     self.assertEqual('PERMISSIONS_CONFLICT', err3['code'])
+                    self.assertEqual(2, len(turn_starts))
+
+                    # 4) Explicit backend rejection of turn/start creates no turn: fail, not unknown
+                    scenario.update(resume_profile=None,
+                                    resume_sandbox={'type': 'dangerFullAccess'},
+                                    resume_approval='never',
+                                    has_turns=True, reject_turn_start=True)
+                    t4 = await engine.call('codex_task_start', {
+                        'request_id': 'r-rejected', 'mode': 'plugin',
+                        'cwd': str(root), 'thread_id': 'th-rejected', 'prompt': 'backend rejects',
+                    })
+                    done4 = await wait_terminal(t4['task_id'])
+                    self.assertEqual('failed', done4['state'])
+                    err4 = json.loads(done4['error']) if isinstance(done4['error'], str) else done4['error']
+                    self.assertEqual('BACKEND_ERROR', err4['code'])
                     self.assertEqual(2, len(turn_starts))
                 finally:
                     await engine.close()
