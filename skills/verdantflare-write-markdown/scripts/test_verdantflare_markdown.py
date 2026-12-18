@@ -79,6 +79,30 @@ class CheckMdTest(unittest.TestCase):
             self.assertEqual(codes(f"**表 1 {title}**\n\n| A |\n| - |\n| B |\n"), expected)
         self.assertEqual(codes("~~~md\n![a](x)\n~~~\n\n正文 ![a](a.png)", {"a.png": ""}), [])
 
+    def test_project_numbers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            doc = Path(tmp) / "custom.md"
+
+            def run(text, *args):
+                doc.write_text(text, encoding="utf-8", newline="\n")
+                with contextlib.redirect_stdout(io.StringIO()) as out:
+                    status = check_md.main([*args, str(doc)])
+                return status, out.getvalue()
+
+            fig = "~~~dot\n~~~\n\n"
+            table = "\n\n| A |\n| - |\n| B |\n"
+            f = ["--figure-number", r"MM\d{2}[A-Z]\d"]
+            t = ["--table-number", r"T\d+"]
+            self.assertEqual(run(fig + "MM03A1 流程\n\n表 1 参数" + table, *f)[0], 0)
+            self.assertEqual(run(fig + "图 1 流程\n\nT2 参数" + table, *t)[0], 0)
+            self.assertEqual(run(fig + "MM03A1 流程\n\nT2 参数" + table, *f, *t)[0], 0)
+            for bad in (fig + "图 1 流程", "MM03A1 流程\n\n" + fig, "T2 参数" + table):
+                self.assertEqual(run(bad, *f)[0], 1)
+            self.assertIn("E caption-length", run(fig + "MM03A1 " + "字" * 11, *f)[1])
+            self.assertIn("W caption-length", run("T2 " + "字" * 8 + table, *t)[1])
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                run(fig, *f, "--external-captions")
+
     def test_heading_numbering(self):
         self.assertIn(("E", "heading-number"), codes("# T\n\n## 1. A\n\n## 3. B\n"))
         self.assertIn(("E", "heading-number"), codes("# 1. T\n"))

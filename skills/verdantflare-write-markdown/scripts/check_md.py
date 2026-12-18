@@ -206,20 +206,27 @@ def is_figure(tokens, i):
         parts[0].type == "html_inline" and re.match(r"<img\b", parts[0].content, re.I)))
 
 
-def check_caption(tokens, i, kind, number, add):
+def check_caption(tokens, i, kind, number, add, pattern):
     # A table's caption precedes its opening token. A figure's follows its whole block.
     tok = tokens[i]
     if kind == "表":
         j, side = i - 3, "上方"
     else:
         j, side = i + (3 if tok.type == "paragraph_open" else 1), "下方"
-    expected = f"{kind} {number}"
+    expected = f"{kind} {number}" if pattern is None else f"项目{kind}号"
     title = ""
     if 0 <= j < len(tokens) and tokens[j].type == "paragraph_open":
         parts = tokens[j + 1].children or []
         if all(c.type in ("text", "strong_open", "strong_close") for c in parts):
             text = "".join(c.content for c in parts).strip()
-            title = text.removeprefix(expected + " ").strip() if text.startswith(expected + " ") else ""
+            if pattern is None:
+                if text.startswith(expected + " "):
+                    title = text[len(expected):].strip()
+            else:
+                match = pattern.match(text)
+                if match and match.end() and text[match.end():].startswith(" "):
+                    expected = match.group()
+                    title = text[match.end():].strip()
     if not title:
         add(tok.map[0] + 1, "E", "caption", f"请在{kind}{side}紧邻的独立段落写「{expected} 短名称」")
     elif len(title) > 7:
@@ -227,7 +234,7 @@ def check_caption(tokens, i, kind, number, add):
             f"{expected} 名称共 {len(title)} 字，建议不超过 7 字，最多 10 字")
 
 
-def check_file(path, md=None, *, captions=True):
+def check_file(path, md=None, *, captions=True, figure_number=None, table_number=None):
     md = md or parser()
     path = Path(path)
     raw_bytes = path.read_bytes()
@@ -257,7 +264,7 @@ def check_file(path, md=None, *, captions=True):
         line = line_of(tok, line)
         if captions and is_figure(tokens, i):
             counts["图"] += 1
-            check_caption(tokens, i, "图", chapter + str(counts["图"]), add)
+            check_caption(tokens, i, "图", chapter + str(counts["图"]), add, figure_number)
         if tok.type in ("bullet_list_open", "ordered_list_open"):
             depth += 1
             if depth > MAX_LIST_DEPTH:
@@ -280,7 +287,7 @@ def check_file(path, md=None, *, captions=True):
             if media < columns:
                 if captions:
                     counts["表"] += 1
-                    check_caption(tokens, i, "表", chapter + str(counts["表"]), add)
+                    check_caption(tokens, i, "表", chapter + str(counts["表"]), add, table_number)
                 if columns > MAX_TABLE_COLUMNS:
                     add(line, "E", "table-columns", f"table has {columns} columns (max {MAX_TABLE_COLUMNS})")
                 width = table_width(tokens, i)
@@ -360,12 +367,32 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--external-captions", action="store_true",
                     help="defer captions to a project-specific numbering contract")
+    ap.add_argument("--figure-number", help="regex matching the complete figure label before the title")
+    ap.add_argument("--table-number", help="regex matching the complete table label before the title")
     ap.add_argument("files", nargs="+")
     args = ap.parse_args(argv)
+    if args.external_captions and (args.figure_number is not None or args.table_number is not None):
+        ap.error("--external-captions cannot be combined with number patterns")
+
+    def compile_number(value):
+        if value is None:
+            return None
+        try:
+            pattern = re.compile(value)
+        except re.error as exc:
+            ap.error(str(exc))
+        if pattern.match(""):
+            ap.error("number pattern must not match an empty label")
+        return pattern
+
+    figure = compile_number(args.figure_number)
+    table = compile_number(args.table_number)
     md = parser()
     errors = warnings = 0
     for name in args.files:
-        for line, level, code, message in check_file(name, md, captions=not args.external_captions):
+        issues = check_file(name, md, captions=not args.external_captions,
+                            figure_number=figure, table_number=table)
+        for line, level, code, message in issues:
             print(f"{name}:{line}: {level} {code}: {message}")
             errors += level == "E"
             warnings += level == "W"
