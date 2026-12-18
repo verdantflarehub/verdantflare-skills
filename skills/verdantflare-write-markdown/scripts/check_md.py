@@ -222,9 +222,9 @@ def check_caption(tokens, i, kind, number, add):
             title = text.removeprefix(expected + " ").strip() if text.startswith(expected + " ") else ""
     if not title:
         add(tok.map[0] + 1, "E", "caption", f"请在{kind}{side}紧邻的独立段落写「{expected} 短名称」")
-    elif len(title) > 15:
-        add(tokens[j].map[0] + 1, "E" if len(title) > 20 else "W", "caption-length",
-            f"{expected} 名称共 {len(title)} 字，建议不超过 15 字，最多 20 字")
+    elif len(title) > 7:
+        add(tokens[j].map[0] + 1, "E" if len(title) > 10 else "W", "caption-length",
+            f"{expected} 名称共 {len(title)} 字，建议不超过 7 字，最多 10 字")
 
 
 def check_file(path, md=None, *, captions=True):

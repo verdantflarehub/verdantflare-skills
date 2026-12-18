@@ -72,9 +72,11 @@ class CheckMdTest(unittest.TestCase):
                 self.assertIn(("E", "caption"), codes(bad, {"a.png": ""}))
 
     def test_caption_lengths_and_examples(self):
-        for n, level in [(15, None), (16, "W"), (20, "W"), (21, "E")]:
-            self.assertEqual(codes("~~~dot\n~~~\n\n图 1 " + "字" * n),
-                             [(level, "caption-length")] if level else [])
+        for n, level in [(7, None), (8, "W"), (10, "W"), (11, "E")]:
+            title = "字" * n
+            expected = [(level, "caption-length")] if level else []
+            self.assertEqual(codes("~~~dot\n~~~\n\n图 1 " + title), expected)
+            self.assertEqual(codes(f"**表 1 {title}**\n\n| A |\n| - |\n| B |\n"), expected)
         self.assertEqual(codes("~~~md\n![a](x)\n~~~\n\n正文 ![a](a.png)", {"a.png": ""}), [])
 
     def test_heading_numbering(self):
