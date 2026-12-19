@@ -11,6 +11,35 @@ ANCHOR = "11-岗位分工与执行"
 
 
 class CrewRoleEntrypoints(unittest.TestCase):
+    def test_crew_routes_every_deliverable_once(self):
+        # The shared linter also accepts legacy 01.base-* packs without a routed entry.
+        entries = sorted(SKILLS.glob("verdantflare-crew-*/SKILL.md"))
+        self.assertTrue(entries)
+        for entry in entries:
+            with self.subTest(role=entry.parent.name):
+                text = entry.read_text(encoding="utf-8")
+                self.assertEqual(re.findall(r"^## (.+)$", text, re.M), [
+                    "1. 范围与边界", "2. 能力清单与按任务读取", "3. 工具与命令",
+                ])
+                menu = text.split("## 2. ", 1)[1].split("## 3. ", 1)[0]
+                routes = re.findall(
+                    r"^\|\s*([^|]+?)\s*\|\s*\[[^\]]+\]\((references/[^)]+)\)\s*\|$", menu, re.M
+                )
+                docs = sorted((entry.parent / "references").glob("*.entrypoint.md"))
+                self.assertTrue(docs)
+                self.assertCountEqual([path for _, path in routes],
+                                      [doc.relative_to(entry.parent).as_posix() for doc in docs])
+                for label, _ in routes:
+                    self.assertTrue(2 <= len(label) <= 8, label)
+                # Existing documents may qualify a heading, e.g. 改稿与交接规范.
+                for doc in docs:
+                    headings = re.findall(r"^## (.+)$", doc.read_text(encoding="utf-8"), re.M)
+                    sections = ["输入与输出", "分类", "工作流", "规范", "验收"]
+                    self.assertEqual(len(headings), len(sections), doc.name)
+                    for number, (heading, section) in enumerate(zip(headings, sections), 1):
+                        self.assertTrue(heading.startswith(f"{number}. "), doc.name)
+                        self.assertIn(section, heading, doc.name)
+
     def test_first_submission_policy_is_shared(self):
         shared = SKILLS / "_shared"
         anchor = "首件取证与复练"
