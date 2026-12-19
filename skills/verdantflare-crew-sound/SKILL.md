@@ -15,6 +15,8 @@ description: 声音与音乐设计专员，负责声音设计与同步。在项�
 
 [声音设计与同步](references/01.design-sound.entrypoint.md) 接收原委托、形成首件、执行专业质检并回传。新委托与返修沿同一入口恢复。
 
+广告产品声、品牌口播、静音适配和逐版混音委托按[广告产品声音与混音](references/01.design-sound.workflow.md)执行。
+
 ## 3. 工具与命令
 
 通过宿主取得固定的项目引用，按[专员接单与回交](../_shared/crew-task.md)记录输入、执行轮次和交付。处理自然口播 TTS（如 `gemini-3.8-flash-tts`）分段音频尾部 0Hz 直流脉冲时，使用包内确定性清洗脚本 [clean_tts_dc_tail.py](scripts/clean_tts_dc_tail.py)（仅用 Python 标准库）：

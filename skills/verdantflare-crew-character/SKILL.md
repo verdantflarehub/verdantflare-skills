@@ -50,6 +50,8 @@ description: 剧组角色设计专员（Crew），负责依据角色小传选角
 
 剧情项目从选角或演员适配进入时先读第 10 项；独立视觉素材委托按实际产物进入。先读目标能力的 `entrypoint.md`（输入与输出 → 分类 → 工作流 → 规范 → 验收），无需通读其他能力；跨能力参考组织、坐标与锁脸红线、首轮母版检查点及 `audit_images.py` 技术审计规则见 [00.common.rules.md](references/00.common.rules.md)（由各能力入口引用）。
 
+接到广告委托时，按[广告选角与产品试戏](references/10.casting.entrypoint.md#31-广告选角与产品试戏)执行。
+
 ## 3. 工具与命令
 
 出图、像素精修、视频取姿态与项目归档分别委托图像技能（`verdantflare-atomic-image`）、像素精修技能（`verdantflare-atomic-photocraft`）、视频技能（`verdantflare-atomic-video`）、资产技能（`verdantflare-atomic-artifact`）与项目技能（`verdantflare-atomic-project`）。包内[图片取证脚本](scripts/audit_images.py)（Python 3.10+ 与 Pillow）用于对清单实测解码尺寸、SHA-256、编号重复与缺图；[角色项目体检脚本](scripts/audit_character_project.py)用于对 Studio 角色项目快照执行字段污染、跨层串台、撞号、空卡与临时文件残留审计；[27 机位切图放大脚本](scripts/split_27grid.py)用于将 3×9 总表无重绘切出 27 张单图并做 4× 放大：

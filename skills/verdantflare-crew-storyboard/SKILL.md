@@ -31,6 +31,8 @@ description: 统一分镜与关键帧设计专员（Crew，已合并原关键帧
 | 分镜设计   | [01.storyboard.entrypoint.md](references/01.storyboard.entrypoint.md) |
 | 正式关键帧 | [02.keyframe.entrypoint.md](references/02.keyframe.entrypoint.md)     |
 
+接到广告委托时，按[广告信息顺序与动态分镜](references/01.storyboard.entrypoint.md#31-广告信息顺序与动态分镜)执行。
+
 ## 3. 工具与命令
 
 通过宿主取得固定的项目引用，按[专员接单与回交](../_shared/crew-task.md)记录输入、执行轮次和交付。

@@ -21,6 +21,8 @@ description: 为主镜、反打与插入镜安排轴线、机位、景别和焦�
 | -------- | ----------------------------------------------------------------- |
 | 机位覆盖 | [01.coverage.entrypoint.md](references/01.coverage.entrypoint.md) |
 
+接到广告委托时，按[广告证据镜头与画幅覆盖](references/01.coverage.entrypoint.md#32-广告证据镜头与画幅覆盖)执行。
+
 ## 3. 工具与命令
 
 采用现有平面图、白模或获准的片场资产生成候选视图。多机位室内对手戏优先使用内置轻量化离线 3D 盒子白模渲染工具 [render_3d_blockout.py](scripts/render_3d_blockout.py)（零 Blender、零外网 CDN，基于统一米制坐标 JSON 5 秒批量输出任意机位与焦段的干净 3D 透视白模，供 `verdantflare-crew-storyboard` 直接生图）。已有三维场景可委托 `verdantflare-atomic-blender` 提供按同一锚点导出的机位预览。

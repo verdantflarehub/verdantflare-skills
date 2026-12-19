@@ -21,6 +21,8 @@ description: 剧本与叙事设计专员。从一句创意开发完整剧本，�
 
 [剧本开发、改编与改稿](references/03.develop-revise.entrypoint.md) 用于从创意写到正文、创作咨询、跨片型改编及锁稿后局部变更。先选交稿深度，按约交出正文或样场。导演按[导演审稿与回交](../_shared/crew-task.md#12-导演审稿与回交)试读同版稿件。
 
+广告创意、产品主张文案和喜剧信息差委托按[广告剧本与文案](references/01.design-story.workflow.md)执行。
+
 ## 3. 工具与命令
 
 通过宿主取得固定的项目引用，按[专员接单与回交](../_shared/crew-task.md)记录输入、执行轮次和交付。
