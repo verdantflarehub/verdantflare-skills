@@ -92,8 +92,19 @@ def floor_shift(points, seconds):
     return floor - np.median(floor)
 
 
-def solve(points, seconds, depth=None, contacts=None, yaw=None, grounded=False):
+def solve(
+    points,
+    seconds,
+    depth=None,
+    contacts=None,
+    yaw=None,
+    grounded=False,
+    *,
+    camera_relative=False,
+):
     """Fit a single persistent identity. Depth hints in proxy pixels, relative to hips."""
+    if camera_relative and (grounded or (contacts is not None and np.any(contacts))):
+        raise ValueError("Support constraints require a stable ground reference")
     q, seen = clean(points, seconds)
     t = np.asarray(seconds, dtype=float)
     n = len(t)
@@ -147,7 +158,9 @@ def solve(points, seconds, depth=None, contacts=None, yaw=None, grounded=False):
     directions[:, 2:4, 2] -= 0.10
     directions[:, 6:, 2] += 0.10
     root = smooth(ref[:, 11:13].mean(1))
-    if contacts is None:
+    if camera_relative:
+        contact = np.zeros((n, 2), dtype=bool)
+    elif contacts is None:
         feet = screen[:, 15:17]
         speed = np.linalg.norm(np.gradient(smooth(feet), t, axis=0), axis=2)
         contact = (speed < 0.58) & (feet[:, :, 1] < 0.16) & seen[:, 15:17]
@@ -258,7 +271,8 @@ def solve(points, seconds, depth=None, contacts=None, yaw=None, grounded=False):
             support = ankle[a:b, foot]
             loss += 100 * sq(support - support.mean(0))
         loss += 96 * sq((ankle[:, :, 1] - 0.080) * planted)
-        loss += 100 * sq(torch.relu(0.080 - ankle[:, :, 1]))
+        if not camera_relative:
+            loss += 100 * sq(torch.relu(0.080 - ankle[:, :, 1]))
         if yaw is not None:
             loss += 0.14 * sq(transverse - tensor(heading[:, None]))
         loss += 5 * sq(
@@ -301,6 +315,7 @@ def solve(points, seconds, depth=None, contacts=None, yaw=None, grounded=False):
         "spine": up,
         "directions": limb,
         "contact": contact,
+        "camera_relative": np.array(camera_relative),
         "observed": seen,
         "origin": origin,
         "pixels_per_unit": np.array(scale),
@@ -369,6 +384,11 @@ if __name__ == "__main__":
         action="store_true",
         help="Compensate vertical framing in a verified grounded shot",
     )
+    parser.add_argument(
+        "--camera-relative",
+        action="store_true",
+        help="Disable floor and contact priors for moving crops",
+    )
     args = parser.parse_args()
     if args.refine and not args.grounded:
         parser.error("--refine requires --grounded (no airborne frames)")
@@ -379,7 +399,13 @@ if __name__ == "__main__":
         if yaw is not None:
             q, swaps = align_sides(q, np.cos(yaw))
         result = solve(
-            q, src["time"], src.get("depth"), src.get("contact"), yaw, args.grounded
+            q,
+            src["time"],
+            src.get("depth"),
+            src.get("contact"),
+            yaw,
+            args.grounded,
+            camera_relative=args.camera_relative,
         )
         if "hands" in src:
             result["hand_axis"], result["hand_weight"] = hand_directions(
@@ -391,7 +417,17 @@ if __name__ == "__main__":
             result = refine_grounded(result, q)
         if yaw is not None:
             result["swaps"] = swaps
-        for name in ("head_pitch", "head_roll", "foot_yaw"):
+        if args.refine and "wholebody" in src:
+            from articulation import detail_angles
+
+            if "foot_yaw" in src:
+                result["foot_yaw"] = src["foot_yaw"]
+            result.update(
+                detail_angles(
+                    result, src["wholebody"], q[:, :, :2], result["pixels_per_unit"]
+                )
+            )
+        for name in ("head_pitch", "head_roll", "foot_yaw", "head_turn", "foot_pitch"):
             if name in src:
                 result[name] = src[name]
     with args.output.open("xb") as out:

@@ -17,7 +17,7 @@ def skeleton(arm):
     return {b.name: b.parent.name if b.parent else None for b in arm.data.bones}
 
 
-def import_glb(path):
+def check_clip(path):
     with path.open("rb") as f:
         header = f.read(20)
         magic, version, size, length, kind = struct.unpack("<4sIII4s", header)
@@ -34,6 +34,10 @@ def import_glb(path):
         raise ValueError("expected embedded GLB")
     if len(doc.get("animations", [])) != 1:
         raise ValueError("one animation per source GLB required")
+
+
+def import_glb(path):
+    check_clip(path)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     scene.render.fps = 30
@@ -78,6 +82,29 @@ def blend(a, b, t):
     return q / np.linalg.norm(q, axis=-1, keepdims=True).clip(1e-9)
 
 
+def stabilize_join(poses, boundary, radius):
+    """Bridge a rotation discontinuity without touching either accent."""
+    lo, hi = boundary - radius, boundary + radius
+    if radius < 2 or lo < 0 or hi >= len(poses):
+        return
+    window = np.stack([q for _, q in poses[lo : hi + 1]])
+    # Pairwise shortest arcs can reverse across the 180 degree cut. Use
+    # a single arc only for bones with a step exceeding 60 degrees.
+    dots = np.abs((window[1:] * window[:-1]).sum(axis=-1))
+    affected = (dots < np.cos(np.pi / 6)).any(axis=0)
+    if not affected.any():
+        return
+    for i in range(lo + 1, hi):
+        w = (i - lo) / (hi - lo)
+        poses[i][1][affected] = blend(
+            window[0, affected], window[-1, affected], w * w * (3 - 2 * w)
+        )
+    # Keep quaternion signs continuous for the animation exporter.
+    for i in range(lo + 1, len(poses)):
+        q = poses[i][1]
+        q[(q * poses[i - 1][1]).sum(axis=-1) < 0] *= -1
+
+
 def timeline(plan, bank, tracks):
     slots = plan["phrases"]
 
@@ -114,6 +141,11 @@ def timeline(plan, bank, tracks):
         if poses:
             q *= np.where((poses[-1][1] * q).sum(1, keepdims=True) < 0, -1, 1)
         poses.append((p, q))
+    for source, dest in zip(slots, slots[1:]):
+        left, right = source["target"], dest["target"]
+        stabilize_join(
+            poses, left[2], min(8, (left[2] - left[1]) // 2, (right[1] - right[0]) // 2)
+        )
     return poses
 
 
@@ -164,20 +196,26 @@ def animate(scene, arm, mesh, names, poses):
 
 def run(args):
     library, grid, plan = map(read_json, (args.library, args.grid, args.plan))
+    counts = grid.get("method") == "counts"
+    if counts != (args.audio is None):
+        raise ValueError("use --counts only with a count grid")
     if (
-        digest(args.audio) != grid["audio_sha256"]
+        (not counts and digest(args.audio) != grid["audio_sha256"])
         or digest(args.library) != plan["library_sha256"]
         or digest(args.grid) != plan["grid_sha256"]
     ):
         raise ValueError("input revision changed")
-    samples = decode(args.audio)
-    if (
-        abs(len(samples) / 48000 - grid["seconds"]) > 1 / 48000
-        or np.max(np.abs(samples)) < 1e-4
-    ):
-        raise ValueError("duration mismatch or silent track")
+    if not counts:
+        samples = decode(args.audio)
+        if (
+            abs(len(samples) / 48000 - grid["seconds"]) > 1 / 48000
+            or np.max(np.abs(samples)) < 1e-4
+        ):
+            raise ValueError("duration mismatch or silent track")
     expected = arrange(grid, library, plan["locks"])
-    if any(plan[k] != val for k, val in expected.items()):
+    if (counts and "audio_sha256" in plan) or any(
+        plan[k] != val for k, val in expected.items()
+    ):
         raise ValueError("plan changed, regenerate from the beat map and locks")
     if args.output.suffix != ".glb" or args.output.exists():
         raise ValueError("new GLB output required")
@@ -270,9 +308,14 @@ def run(args):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    for field in ("audio", "grid", "library", "plan", "template", "output"):
+    parser.add_argument("--counts", action="store_true")
+    parser.add_argument("audio", type=Path, nargs="?")
+    for field in ("grid", "library", "plan", "template", "output"):
         parser.add_argument(field, type=Path)
     try:
-        run(parser.parse_args())
+        args = parser.parse_args()
+        if args.counts != (args.audio is None):
+            parser.error("supply either an audio file or --counts")
+        run(args)
     except (ValueError, KeyError, OSError, TypeError, RuntimeError) as exc:
         parser.error(str(exc))

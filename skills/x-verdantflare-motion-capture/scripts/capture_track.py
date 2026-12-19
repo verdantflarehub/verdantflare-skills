@@ -92,6 +92,7 @@ def capture(video, model, keys, fps):
     }
     if points.shape[1] == 133:
         result["hands"] = points[:, 91:].reshape(len(points), 2, 21, 3)
+        result["wholebody"] = points
     return result
 
 

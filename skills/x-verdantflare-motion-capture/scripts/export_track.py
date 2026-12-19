@@ -36,6 +36,14 @@ def rotations(track):
         raise ValueError("Expected two hand axes per sample")
     pitch = np.asarray(track.get("head_pitch", np.zeros(len(up))))
     roll = np.asarray(track.get("head_roll", np.zeros(len(up))))
+    turn = np.asarray(track.get("head_turn", np.zeros(len(up))))
+    toe_pitch = track.get("foot_pitch")
+    if toe_pitch is not None:
+        toe_pitch = np.asarray(toe_pitch, dtype=float)
+        if toe_pitch.shape != (len(up), 2) or not np.isfinite(toe_pitch).all():
+            raise ValueError("Expected two foot pitches in radians per sample")
+    if turn.shape != (len(up),) or not np.isfinite(turn).all():
+        raise ValueError("Expected one neck turn in radians per sample")
     if roll.shape != (len(up),) or not np.isfinite(roll).all():
         raise ValueError("Expected one head roll per sample")
     if pitch.shape != (len(up),) or not np.isfinite(pitch).all():
@@ -51,6 +59,8 @@ def rotations(track):
         body = basis(a + c, up[f], True)
         chest = basis(c, up[f])
         head = basis(c, up[f] * 0.65 + Y * 0.35)
+        cs, sn = np.cos(turn[f]), np.sin(turn[f])
+        head = head @ np.array([[cs, 0, sn], Y, [-sn, 0, cs]])
         cs, sn = np.cos(pitch[f]), np.sin(pitch[f])
         head = head @ np.array([X, [0, cs, sn], [0, -sn, cs]])
         cs, sn = np.cos(roll[f]), np.sin(roll[f])
@@ -82,10 +92,21 @@ def rotations(track):
             side = np.array([np.cos(angle), 0, -np.sin(angle)])
             tilt = np.clip((track["points"][f, 10 + i, 1] - 0.12) * 2.25, 0, 1.15)
             result["boot" + k] = basis(side, Y + tilt * np.cross(side, Y))
+            if toe_pitch is not None:
+                pitch_angle = toe_pitch[f, i]
+                result["boot" + k] = basis(
+                    side,
+                    np.cos(pitch_angle) * Y + np.sin(pitch_angle) * np.cross(side, Y),
+                )
         yield result
 
 
-def export(track, template, output, grounded=False):
+def export(track, template, output, grounded=False, *, bridge_repeats=()):
+    if len(bridge_repeats) and not {"display_seconds", "display_pose"} <= track.keys():
+        raise ValueError("Bridging repeats requires the source display clock")
+    camera_relative = bool(track.get("camera_relative", False))
+    if camera_relative and (grounded or np.any(track["contact"])):
+        raise ValueError("Cannot apply a floor to camera-relative motion")
     time = track["time"]
     fps = round(1 / np.median(np.diff(time)))
     if not 1 <= fps <= 120 or not np.allclose(np.diff(time), 1 / fps, atol=1e-6):
@@ -138,7 +159,7 @@ def export(track, template, output, grounded=False):
         low = xyz[2::3].min()
         if not np.isfinite(low):
             raise ValueError("Nonfinite mesh")
-        if grounded or track["contact"][f].any() or low < 0:
+        if not camera_relative and (grounded or track["contact"][f].any() or low < 0):
             loc[2] -= low
         root.location = rest["pelvis"].inverted() @ Vector(loc)
         root.keyframe_insert("location", frame=f)
@@ -155,12 +176,24 @@ def export(track, template, output, grounded=False):
             export_force_sampling=True,
             export_frame_range=True,
         )
+        data = temp.read_bytes()
+        if "display_seconds" in track or "display_pose" in track:
+            from display_time import retime_baked
+
+            data = retime_baked(
+                data, time, track["display_seconds"], track["display_pose"],
+                bridge_repeats=bridge_repeats,
+            )
         with output.open("xb") as stream:
-            stream.write(temp.read_bytes())
+            stream.write(data)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--bridge-repeats", nargs="+", type=int, default=(),
+        help="Zero-based repeated pose IDs to interpolate within one shot",
+    )
     parser.add_argument(
         "--grounded", action="store_true", help="Only for verified no-flight shots"
     )
@@ -168,4 +201,7 @@ if __name__ == "__main__":
         parser.add_argument(name, type=Path)
     args = parser.parse_args()
     with np.load(args.input, allow_pickle=False) as src:
-        export(dict(src), args.template, args.output, args.grounded)
+        export(
+            dict(src), args.template, args.output, args.grounded,
+            bridge_repeats=args.bridge_repeats,
+        )
