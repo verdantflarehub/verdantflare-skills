@@ -295,6 +295,8 @@ def submit(packet, basis, basis_sha256, journal, adapter):
     if journal.exists():
         old = strict_load(journal)
         return adapter.recover(old)  # Do not block recovery on obsolete input checks.
+    # The legacy v2 adapter is retained for read-only recovery of historical shots.
+    require(not isinstance(adapter, (ImageMCPAdapter, MCPAdapter)), 'new_shots_require_crew_shot_gate')
     checked = check(packet, basis, basis_sha256)
     frozen = json.loads(json.dumps(checked['request'], allow_nan=False))
     frozen_hash = refs.request_digest(frozen)
@@ -606,6 +608,7 @@ def main():
         else:
             if not args.client or not args.journal:
                 parser.error('submission requires --client and --journal')
+            require(args.journal.exists(), 'new_shots_require_crew_shot_gate')
             adapter = ImageMCPAdapter(args.client) if args.command == 'submit-image' else MCPAdapter(args.client)
             result = submit(args.packet, args.basis, args.basis_sha256, args.journal, adapter)
             result = {k: result[k] for k in ('state', 'task_id', 'request_sha256', 'recovery', 'status') if k in result}

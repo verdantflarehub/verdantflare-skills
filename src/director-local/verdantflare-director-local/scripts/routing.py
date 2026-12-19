@@ -61,7 +61,102 @@ def topics(lib, role):
 
 
 def affirmative(part):
-    return re.sub(r"(?:不要|无需|不改|不用|没有|并非|不是|保持原)[^，,。；;\n]*", "", part)
+    # A-not-A questions ask for a choice. Keep genuine prohibitions local.
+    part = re.sub(r"要不要|需不需要|用不用", "是否", part)
+    return re.sub(r"(?:不要|无需|不改|不用|没有|并非|不是|保持原|别再|别给|别推|别切|禁止推|禁止切)"
+                  r"[^，,。；;？！?!\n]*", "", part)
+
+
+# Resolve a concrete relationship before falling back to a single symptom.
+# A consultant can be proposed while the example still belongs to the crew.
+SCENE_ROUTES = {
+    # issue: owner, crew example, consultant, optional consultant example
+    "follow_end": ("movement", "让速度有参照，让停下有落点", "camera", ""),
+    "relative_motion": ("movement", "让速度有参照，让停下有落点", "camera", "速度来自谁在动"),
+    "repeated_action": ("editing", "快段后的方位", "editing", ""),
+    "hand_match": ("continuity", "段名没变，手却跳了位置", "editing", ""),
+    "occluded_step": ("storyboard", "回忆从动作中间进出", "", ""),
+    "eye_shadow": ("lighting", "同一个光源要能陪动作走完", "lighting", "暗部糊成一片先判哪一层丢了"),
+    "reflection": ("lighting", "", "lighting", "暗部糊成一片先判哪一层丢了"),
+    "contact": ("shot", "把停稳或交焦写进单镜请求", "", ""),
+    "texture": ("style", "画面毛躁从哪里来", "", ""),
+    "interruption": ("storyboard", "对白中断手上动作", "", ""),
+    "move": ("movement", "沉默时该推到多近", "camera", ""),
+    "choice_cut": ("story", "说给谁听，东西先到谁手里", "", ""),
+    "hold_face": ("storyboard", "一句话之后还要不要留脸", "", ""),
+}
+
+
+def edit_question(text):
+    if re.search(r"(?:故意|刻意|有意|特意|保留|需要|安排).{0,8}(?:重放|回放|重演|重复|再跳|两次)|"
+                 r"慢动作回放|(?:明确|故意)跳时|隔天|第二天|多年后", text):
+        return None
+    # A release and re-grip in one continuous take can be intentional.
+    if re.search(r"同一(?:个)?镜|一镜到底|(?:没|不|未)(?:有)?(?:切|换镜)", text):
+        return None
+    if not re.search(r"切|剪点|剪后|换(?:个)?(?:角度|机位|面|镜)|接上|接回|转到正面|"
+                     r"(?:前|后|上|下)(?:一|个|一个)?(?:镜|段)|两(?:镜|段)", text):
+        return None
+    if re.search(r"(?:放手|松手|松开|放开|离手|手.{0,4}(?:离开|放下|拿开|移开))"
+                 r".{0,20}(?:又|重新|还在|仍然|仍在).{0,5}(?:按|压|握|抓|贴|扶|拿|碰|捏|攥)", text):
+        return "hand_match"
+    if (re.search(r"起跳|跳起|滑板|腾空|空中|落地|着地|落下|跳跃|跨栏", text)
+            and re.search(r"(?:像|仿佛|好像|似乎|感觉|看着|看起来).{0,12}(?:又|两次|两遍|重复|再来)|"
+                          r"(?:重复|又|重新).{0,5}(?:起跳|落地|着地|跳了一次)", text)):
+        return "repeated_action"
+    return None
+
+
+def scene_question(stage, kind, text):
+    """Choose a method from the current shot. Never use the whole synopsis."""
+    if stage == "edit":
+        return edit_question(text)
+    if stage == "frame":
+        if (re.search(r"(?:衣服|白衣|衣领|衣襟|袖子|外套|桌面).{0,8}(?:亮|有光)", text)
+                and re.search(r"(?:眼睛|眼神|眼窝|眼眶).{0,8}(?:阴影|暗|黑|看不清|看不见|藏)", text)
+                and not re.search(r"刻意|有意|故意|剪影", text)):
+            return "eye_shadow"
+        if (re.search(r"亮线|亮带|反光|亮边|高光", text)
+                and re.search(r"(?:像|变成|看成).{0,4}(?:镀铬|金属|镜面)", text)):
+            return "reflection"
+        if re.search(r"(画面|质感|影像|图像|镜头).{0,5}(毛躁|粗糙|有噪点|噪点多)", text):
+            return "texture"
+    if (stage == "shoot" and re.search(r"(?:起幅|首帧|首图).{0,9}(?:已经|已).{0,5}(?:贴|碰|压|接触)", text)
+            and re.search(r"还没碰|未接触|不接触|离开一线|留.{0,3}(?:缝|间隙)|碰到之前", text)):
+        return "contact"
+    if stage in ("board", "shoot") and not re.search(
+            r"(?:首帧|起幅|首图).{0,8}(?:已经|已在|已是|已停|已悬).{0,6}(?:悬|停|笔|手)", text):
+        trigger = r"(?<!不)(?:说|听见|听到|喊|话音|对白|台词|开口)"
+        stop = (r"(?:笔[尖头杆]?|手[上里中边]?的?动作|手[指腕]?|筷子|杯子)"
+                r"[^。？！?!；;\n]{0,8}(?:停[下住了顿]|悬住|顿住)|停笔|停下手")
+        if re.search(trigger + r"[^。？！?!；;\n]{0,20}(?:" + stop + ")", text):
+            return "interruption"
+    if (kind == "film" and stage in ("story", "board")
+            and re.search(r"自己选|自己决定|选择权|决定权|交给.{0,3}决定", text)
+            and re.search(r"放手|放开|松手|松开|交到|递到|接过", text)
+            and re.search(r"切脸|切到.{0,5}脸|切回.{0,5}脸|切反应|换视点", text)):
+        return "choice_cut"
+    if stage != "board":
+        return None
+    if (re.search(r"跟(?:拍|着|随|镜|到|过|得|太|到底)|追着|一路追|跟了|一直跟", text)
+            and re.search(r"落点|落在|落到|落哪|掉到|掉哪|目的地|接住|停在哪", text)
+            and re.search(r"看不|看漏|丢|错过|不清|太紧|跟过|出画|跟到底|跟到最后|没看见|没拍到", text)
+            and not re.search(r"故意|有意|刻意|只拍掠过", text)):
+        return "follow_end"
+    if (re.search(r"车|船|骑手", text) and re.search(r"绕|转侧|转到侧|侧拍|侧面", text)
+            and re.search(r"靠近|接近|远近|朝我|往我|冲我|迎面|驶来|远离|开过来", text)):
+        return "relative_motion"
+    if (re.search(r"挡|遮|穿柱|出柱|柱子", text) and re.search(r"换装|换衣|变装|转场|换景", text)
+            and re.search(r"(?:脚|步|手|动作|走路).{0,8}(?:接|连|跳|断|对齐)|接.{0,4}(?:脚|步|摆手)", text)):
+        return "occluded_step"
+    if (kind == "film" and re.search(r"(?<!无)(?:对话|对白)|说完|话音|台词|答完", text)
+            and re.search(r"何时|什么时候|哪一刻|多久|是否|该不该|还[要留]|能不能", text)
+            and re.search(r"(?:离开|切离|切走|留在|停在|留住|保留).{0,6}脸|留脸|脸上.{0,5}(?:停|留|切)", text)):
+        return "hold_face"
+    if (re.search(r"沉默|不说话|安静下来|停顿", text)
+            and re.search(r"推近(?!桌|椅|凳|杯|门)|推镜|镜头.{0,5}推进", text)):
+        return "move"
+    return None
 
 
 LATE = (r"(?:最后|结尾|结局|到头来|后来|末尾|末镜|片尾|收尾|末段).{0,12}"
@@ -167,7 +262,8 @@ def route(data, lib, manifest):
     if pick:
         issue = "reveal"
     primary_issue = issue
-    focus = problem or " ".join(parts)
+    focus = affirmative(problem) if problem else " ".join(map(affirmative, parts))
+    local = affirmative(problem or data.get("shot", ""))
     if stage == "shoot" and primary_issue == "execution":
         # Keep execution as the reported problem. Recover one creative question
         # from this shot only, without inferring it from the whole script.
@@ -179,6 +275,15 @@ def route(data, lib, manifest):
                 issue, focus = creative, text
                 break
     _, owner, expert, title, advice = ISSUES.get(issue, ("", STAGES[stage], "", "", ""))
+    # Preserve explicit routes, exposure/continuity diagnoses and reveal timing.
+    if (not pick and not any(data.get(k) for k in ("role", "topic", "issue"))
+            and issue not in ("highlights", "edge", "identity", "cause")):
+        question = scene_question(stage, kind, local)
+        if question and (issue != "drift" or question == "hand_match"):
+            issue = question
+            owner, title, expert, advice = SCENE_ROUTES[issue]
+            if primary_issue != "execution":
+                primary_issue = issue
     if issue == "acting":
         if "低头" in focus:
             title, advice = "", "同样低头，行动已变"
@@ -192,7 +297,7 @@ def route(data, lib, manifest):
         title, advice = "找到办法和办成分开写", ""
     if issue == "space" and "桌" in focus:
         title = "桌边三种观察距离"
-    if issue == "move" and re.search("沉默|推近", focus):
+    if issue == "move" and re.search("推近|推镜", focus):
         title = "沉默时该推到多近"
     if issue == "move" and "转焦" in focus:
         advice = "转焦有没有丢戏"
@@ -205,11 +310,14 @@ def route(data, lib, manifest):
     if issue == "cut" and stage == "board":
         owner, title = "storyboard", ""
     crew = list(dict.fromkeys("crew-" + r for r in [STAGES[stage], owner] if r not in locked))
-    if kind == "film" and stage == "board" and re.search(
-            r"(?<!无)(?:对话|对白)|正反打|多镜|调度|换视点", " ".join(map(affirmative, parts))):
+    sequence_method = issue in ("hold_face", "choice_cut")
+    if sequence_method or (kind == "film" and stage == "board" and re.search(
+            r"(?<!无)(?:对话|对白)|正反打|多镜|调度|换视点", " ".join(map(affirmative, parts)))):
         crew.insert(0, "director-sequence")
-    advisor = "craft-" + expert if consult and expert and owner not in locked else None
+    advisor = "craft-" + expert if consult and expert and owner not in locked and expert not in locked else None
     role = data.get("role") or (advisor if advisor and advice else "crew-" + owner)
+    if sequence_method:
+        role = "director-sequence"
     if "role" in data:
         if not data.get("topic", "").strip():
             raise ValueError("route: role requires topic. 自动派单请省略 role 和 topic，精确指定请用 VF find 查到题名后同时提供两项。")
@@ -237,6 +345,9 @@ def route(data, lib, manifest):
                 break
         if not result["candidate"]:
             result["missing"] = target
+    if not result.get("blocked") and advisor == "craft-editing" and issue == "repeated_action":
+        result["consultation"] = dict(status="proposed", trigger="换面后同一次动作疑似重复",
+            question="先核是否有意重放。对齐两侧固定参照，比较保留与缩短后镜，原速看是否只落地一次。")
     if not result.get("blocked") and not advisor:
         risk = difficulty(stage, parts, pick)
         if risk:

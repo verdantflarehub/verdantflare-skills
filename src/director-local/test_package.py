@@ -43,6 +43,112 @@ class Package(unittest.TestCase):
         self.assertLess(len(result.encode()), 3600)
         return json.loads(result)
 
+    def test_spoken_scene_questions(self):
+        brief = "两个人在店里商量换班"
+        for stage, question, role, topic in [
+            ("board", "沉默的时候要不要加个推近运镜？", "crew-movement", "沉默时该推到多近"),
+            ("board", "他不说话了，镜头是否推进一点？", "crew-movement", "沉默时该推到多近"),
+            ("frame", "画面毛躁，没有电影感", "crew-style", "画面毛躁从哪里来"),
+            ("frame", "画面毛躁，纸面高光过曝，看不出笔迹", "crew-lighting", "可读的表面变化"),
+            ("board", "她说现在，笔就应该停下，怎么拍？", "crew-storyboard", "对白中断手上动作"),
+            ("board", "听到报价，他手里的筷子停住了", "crew-storyboard", "对白中断手上动作"),
+            ("board", "对话里什么时候要离开这张脸？", "director-sequence", "一句话之后还要不要留脸"),
+            ("board", "他说完后，镜头还要在脸上留多久？", "director-sequence", "一句话之后还要不要留脸"),
+        ]:
+            with self.subTest(question=question):
+                plan = self.routed(brief=brief, stage=stage, problem=question)
+                self.assertIn(role, plan["crew"])
+                self.assertEqual(plan["candidate"]["role"], role)
+                self.assertEqual(plan["candidate"]["topic"], topic)
+                self.assertIsNone(plan["expert"])
+                self.assertNotIn("execution", plan)
+                if role == "crew-style":
+                    self.assertNotIn("crew-lighting", plan["crew"])
+                if role == "director-sequence":
+                    self.assertEqual(plan["crew"].count(role), 1)
+
+    def test_spoken_exclusions_and_execution(self):
+        def ask(problem, stage="board", **kw):
+            return self.routed(brief="两个人在店里商量换班", stage=stage, problem=problem, **kw)
+        for question in ("沉默时不要推近运镜", "沉默时不用推镜", "不要推近，沉默时用固定镜头",
+                         "沉默时把杯子推近桌沿", "她说现在，笔不要停下", "他说完就离开房间",
+                         "对话中不要切离这张脸", "对话里什么时候离开这张桌子？"):
+            with self.subTest(question=question):
+                self.assertIsNone(ask(question)["candidate"])
+        self.assertIsNone(ask("没有毛躁，保持原画面", "frame")["candidate"])
+        self.assertIsNone(ask("对话里什么时候要离开这张脸？", kind="ad")["candidate"])
+        self.assertIn("blocked", ask("沉默时要不要推近？", locked="movement"))
+        self.assertIn("blocked", ask("画面毛躁，没有电影感", "frame", locked="style"))
+        self.assertIn("blocked", ask("对话里什么时候要离开这张脸？", locked="storyboard"))
+        self.assertEqual(ask("不要推近，转焦会漏掉对方的反应吗？")["expert"], "craft-camera")
+        for prefix in ("", "首帧和动作冲突，"):
+            plan = ask(prefix+"她说现在，笔就应该停下，怎么拍？", "shoot")
+            self.assertEqual(plan["candidate"]["topic"], "对白中断手上动作")
+            self.assertEqual(plan["execution"]["topic"], "一个镜头只写当下能发生的变化")
+            if prefix:
+                self.assertEqual(plan["issue"], "execution")
+        plan = ask("她说现在时，首帧已经悬笔，还要再停一次吗？", "shoot")
+        self.assertEqual(plan["issue"], "execution")
+        self.assertIsNone(plan["candidate"])
+
+    def test_cut_and_motion_spoken_routes(self):
+        brief = "雨夜码头，送票的人赶到，把决定权留给等船人"
+        for stage, text, consultation, role, topic in [
+            ("board", "运镜一直跟到最后，看不见东西落在哪儿", "", "crew-movement", "让速度有参照，让停下有落点"),
+            ("board", "镜头追着球跑，观众没看见球掉到哪里", "", "crew-movement", "让速度有参照，让停下有落点"),
+            ("edit", "切到正面滑板像又跳了一次", "", "crew-editing", "快段后的方位"),
+            ("edit", "换机位后运动员好像落地两遍", "", "crew-editing", "快段后的方位"),
+            ("edit", "剪点两边都在空中，为什么看着像落了两次？", "conflict", "crew-editing", "快段后的方位"),
+            ("edit", "上一段已经放手，下一段又按住，手跳了位置", "", "crew-continuity", "段名没变，手却跳了位置"),
+            ("edit", "手松开后切回去又抓着杯子了", "", "crew-continuity", "段名没变，手却跳了位置"),
+            ("board", "车头正面绕到侧面时，怎么判断还在往我这儿开？", "conflict", "craft-camera", "速度来自谁在动"),
+            ("frame", "白衣服都照亮了，眼睛还藏在阴影里", "", "crew-lighting", "同一个光源要能陪动作走完"),
+            ("frame", "杯沿一条亮线，杯身却像镀铬", "failed", "craft-lighting", "暗部糊成一片先判哪一层丢了"),
+            ("shoot", "起幅已经贴到门上了，却要拍伸手还没碰上", "", "crew-shot", "把停稳或交焦写进单镜请求"),
+            ("story", "他让她自己选，应该在手放开之前还是之后切脸？", "", "director-sequence", "说给谁听，东西先到谁手里"),
+            ("board", "用柱子挡住换衣服，出来那一步脚怎么接？", "", "crew-storyboard", "回忆从动作中间进出"),
+        ]:
+            with self.subTest(text=text):
+                kw = {"consult": consultation} if consultation else {}
+                r = self.routed(brief=brief, stage=stage, problem=text, **kw)
+                self.assertEqual((r["candidate"]["role"], r["candidate"]["topic"]), (role, topic))
+                if role.startswith("craft-"):
+                    self.assertEqual(r["expert"], role)
+                else:
+                    self.assertIn(role, r["crew"])
+                if not consultation:
+                    self.assertIsNone(r["expert"])
+                if consultation and stage == "edit":
+                    self.assertEqual(r["expert"], "craft-editing")
+                    self.assertEqual(r["consultation"]["status"], "proposed")
+                if stage == "shoot":
+                    self.assertEqual(r["issue"], "execution")
+                    self.assertEqual(r["execution"]["topic"], "一个镜头只写当下能发生的变化")
+
+    def test_spoken_route_intent_and_boundaries(self):
+        def ask(text, stage="edit", **kw):
+            return self.routed(stage=stage, brief="送票的人在码头等船", problem=text, **kw)
+        for text in ("故意重放同一次起跳", "切到正面滑板像又跳了一次，这是有意重放",
+                     "不要切到滑板又跳一次的镜头", "两个人各跳了一次", "主角在台阶上练习落地",
+                     "上一镜放手，第二天又按住门", "切回去已松手，不要又按住", "镜头没切，滑板像落了两次",
+                     "松手后又握住杯子，这个动作在同一镜里完成"):
+            with self.subTest(text=text):
+                r = ask(text)
+                self.assertIsNone(r["candidate"])
+                self.assertIsNone(r["expert"])
+        self.assertIsNone(ask("不要跟拍到底，只拍掠过", "board")["candidate"])
+        self.assertIsNone(ask("刻意让白衣亮着，眼睛藏在阴影里", "frame")["candidate"])
+        self.assertIsNone(ask("他让她自己选，放手后切脸？", "story", kind="ad")["candidate"])
+        chrome = ask("杯沿一条亮线，杯身却像镀铬", "frame")
+        self.assertIn("crew-lighting", chrome["crew"])
+        self.assertIsNone(chrome["candidate"])
+        self.assertIsNone(chrome["expert"])
+        self.assertIn("blocked", ask("换面后好像又落地一次", locked="editing"))
+        self.assertIn("blocked", ask("切回去松手之后又按住了", locked="continuity"))
+        self.assertIn("blocked", ask("运镜一直跟到最后，没拍到落点", "board", locked="movement"))
+        self.assertIsNone(ask("从车头绕到侧面，怎么判断车在靠近", "board", consult="conflict",
+                              locked="camera")["expert"])
+
     def test_route_problem_not_object(self):
         self.assertIsNone(self.routed()["candidate"])
         edge = self.routed(problem="外缘融进深色桌面", locked="camera")

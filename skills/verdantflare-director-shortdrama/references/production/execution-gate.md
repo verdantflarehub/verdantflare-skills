@@ -2,7 +2,7 @@
 
 ## 1. 用途与边界
 
-`scripts/production_gate.py`连接上游要求、实际请求校验、提交和本地选段。它不是新增Studio协议、权限或审批系统。适用于已有基线的Video生成；Image等媒体继续沿专业技能执行，不虚称本入口支持全部媒体。调用前依当前用户范围核实是否允许生成；`check`完全离线，不消耗GPU。
+电影、广告、短剧等正式拍摄统一从[单镜门禁](../../../verdantflare-crew-shot/references/01.produce-shot.entrypoint.md#31-从场次委托提交或恢复)执行。按该入口填写三方独立会话、重读条款、身份和首帧证据。新任务一律使用该岗 scripts 目录下的 production_gate.py。短剧旧版只供历史检查与原记录恢复。离线检查不消耗 GPU。
 
 ## 2. 准备包
 
@@ -42,7 +42,7 @@
 
 先运行入口`check`。错误码指向具体缺项；成功只说明记录完整，`visual_quality_verified`恒为false。
 
-Python调用方式（从本技能scripts目录导入）：
+Python调用方式（从单镜岗 scripts 目录导入）：
 
 ```python
 from production_gate import MCPAdapter, submit
@@ -51,7 +51,7 @@ adapter = MCPAdapter(video_client_path)  # 专业Video技能实际安装位置
 result = submit(packet, basis, pinned_basis_sha256, original_journal, adapter)
 ```
 
-真实适配器复用Video客户端发现目录／Schema／能力，要求video.preflight明确通过：报价型渠道使用can_submit=true；本地h3-fasth3按实际协议核对status=validated、输入摘要、输出尺寸／帧数及prompt和image_guidance回显。明确can_submit=false、错误、未知或缺项均阻断。按现行协议预检排除仅用于创建的idempotency_key和title；create使用原冻结arguments，不重新拼装或改变模型参数。缺失能力则阻断，不能切外部渠道或重建请求绕过。
+真实适配器复用Video客户端发现目录／Schema／能力，要求video.preflight明确通过：报价型渠道使用can_submit=true；本地 h3-fasth3 和 h3-singularity 按实际协议核对status=validated、输入摘要、输出尺寸／帧数及prompt和image_guidance回显。明确can_submit=false、错误、未知或缺项均阻断。按现行协议预检排除仅用于创建的idempotency_key和title；create使用原冻结arguments，不重新拼装或改变模型参数。缺失能力则阻断，不能切外部渠道或重建请求绕过。
 
 预检后重验文件和语义绑定，独占创建journal，先持久化完整请求再create；成功写任务ID。请求异常保留submission_unknown；再次调用只恢复原journal，不再次create，也不因输入缺失阻止查询旧任务。未知回执无任务ID则返回reconciliation_required，由专业技能查原任务；不能删除journal重试。不同生成单元须独立journal，恢复结果不表示新请求已提交。
 
@@ -81,7 +81,7 @@ selection包含固定basis_sha256。入口检查上游／任务来源、选段�
 
 ## 7. 分镜索引进入实际提交
 
-新影视镜头的 basis.units 条目填写 shot_id、book_sha256、scene_index（相对于 basis 文件的 path 和 sha256）及 camera.id。采用从已审包导出的第二版 shot-references.json，book_sha256 指向相应审核正文。review_requirements.actors 按镜头列入画角色，空镜写空对象。人物的 original_identity、approved_look 与分镜对应。生成单元的名字可与镜号不同。
+新影视镜头的 basis.units 条目填写 shot_id、book_sha256、scene_index（相对于 basis 文件的 path 和 sha256）及 camera.id。采用从已审包导出的第三版 shot-references.json，book_sha256 指向相应审核正文。review_requirements.actors 按镜头列入画角色，空镜写空对象。人物的 original_identity、approved_look 与分镜对应。生成单元的名字可与镜号不同。
 
 导入条目的 key 用索引内资产键。每项必需图片的 receipt 用相对于 packet 的 path 和 sha256 指向 Image／Video 原生导入回执（artifact 对象），或 Video 客户端保存的项目、video_artifact_id 和 sha256 映射。图片必须占用真正的画面输入槽。保留原工具要求的幂等键、预算、模型、提示词和输入顺序。全套请求最多可容纳的参考数从本次渠道能力和预检取得；减少图片时先在审核包内改成可读的单人三视板。
 

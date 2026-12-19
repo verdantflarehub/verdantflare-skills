@@ -133,6 +133,18 @@ class GateTests(unittest.TestCase):
         self.assertEqual(self.adapter.sent, [])
         self.assertFalse((self.base/'journal.json').exists())
 
+    def test_legacy_mcp_accepts_recovery_only(self):
+        for cls in (gate.MCPAdapter, gate.ImageMCPAdapter):
+            with self.subTest(adapter=cls.__name__):
+                self.adapter = cls.__new__(cls)
+                with self.assertRaisesRegex(gate.GateError, 'new_shots_require_crew_shot_gate'):
+                    self.submit()
+                self.assertFalse((self.base/'journal.json').exists())
+                self.adapter.recover = lambda old: old['task_id']
+                self.write('journal.json', {'task_id': 'old'})
+                self.assertEqual(self.submit(), 'old')
+                (self.base/'journal.json').unlink()
+
     def test_missing_view_in_both_request_and_local_requirements(self):
         self.unit['required_references'] = [r for r in self.imports if r['key'] != 'back']
         self.unit['required_references'] = [{**r, 'basis': 'fixture'} for r in self.unit['required_references']]
