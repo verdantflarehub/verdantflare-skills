@@ -134,10 +134,7 @@
       "files": [
         "SKILL.md",
         "agents/openai.yaml",
-        "references/01.base-acceptance.md",
-        "references/01.base-category.md",
-        "references/01.base-rules.md",
-        "references/01.base-workflow.md",
+        "references/01.screenplay.entrypoint.md",
         "references/common-connection.md",
         "references/common-crew-learning.md",
         "references/common-crew-task.md",
@@ -153,10 +150,7 @@
       "files": [
         "SKILL.md",
         "agents/openai.yaml",
-        "references/01.base-acceptance.md",
-        "references/01.base-category.md",
-        "references/01.base-rules.md",
-        "references/01.base-workflow.md",
+        "references/01.shot-plan.entrypoint.md",
         "references/channel-prompts.md",
         "references/common-connection.md",
         "references/common-crew-learning.md",
@@ -174,10 +168,7 @@
       "files": [
         "SKILL.md",
         "agents/openai.yaml",
-        "references/01.base-acceptance.md",
-        "references/01.base-category.md",
-        "references/01.base-rules.md",
-        "references/01.base-workflow.md",
+        "references/01.timeline.entrypoint.md",
         "references/common-connection.md",
         "references/common-crew-learning.md",
         "references/common-crew-task.md",
@@ -463,6 +454,7 @@
       "files": [
         "SKILL.md",
         "references/01.design-story.entrypoint.md",
+        "references/01.design-story.workflow.md",
         "references/scene-examples.md",
         "references/02.character-biography.entrypoint.md",
         "references/03.develop-revise.entrypoint.md",

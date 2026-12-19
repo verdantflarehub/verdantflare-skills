@@ -9,6 +9,21 @@ import public_projection as p
 
 
 class PublicProjectionTests(unittest.TestCase):
+    def test_crew_deliverables_survive_public_packaging(self):
+        root = Path(__file__).resolve().parents[3]
+        recipe = json.loads((root / 'src/hub-skill-release/recipes/public.json').read_text(encoding='utf-8'))
+        for skill in recipe['skills']:
+            sid = skill['id']
+            if not p.source_id(sid).startswith('verdantflare-crew-'):
+                continue
+            with self.subTest(skill=sid):
+                refs = root / 'skills' / p.source_id(sid) / 'references'
+                expected = {'references/' + f.name for f in refs.glob('*.entrypoint.md')}
+                self.assertTrue(expected)
+                self.assertEqual(expected, {f for f in skill['files'] if f.endswith('.entrypoint.md')})
+                for path in expected:
+                    self.assertTrue((root / p.source_path(sid, path)).is_file(), path)
+
     def test_source_names_preserve_installed_ids(self):
         root = Path(__file__).resolve().parents[3]
         self.assertEqual(len(p.SOURCE_NAMES), len(set(p.SOURCE_NAMES.values())))
