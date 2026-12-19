@@ -39,6 +39,17 @@ class PlanLintMutationTests(unittest.TestCase):
         self.assertEqual(rc, expected_rc, f"gate={gate} issues={issues}")
         self.assertEqual(actual_codes, sorted(expected_codes), f"gate={gate} issues={issues}")
 
+    def test_archiving_keeps_repo_count_and_detects_two_source_repos(self):
+        for folder, prefix in (("docs/plan", "../../"), ("docs/archive/plan", "../../../")):
+            with self.subTest(folder=folder):
+                path = Path(folder) / "2026.12.example.plan.md"
+                design = prefix.removeprefix("../") + "design/overview.md"
+                links = f"[Design]({design}) [Source]({prefix}repo-one/entry.py)"
+                for second, expected in (("", False), (f" [Other]({prefix}repo-two/index.py)", True)):
+                    doc = plan_lint.parse_doc_text(links + second, path)
+                    rules = plan_lint.classify_content(doc.text, plan_doc=doc)["matched_rules"]
+                    self.assertEqual("cross_repo_or_multidomain" in rules, expected)
+
     def test_f9_simple_plan_two_checkpoints_or_unapproved_complex_scope_blocks_draft(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

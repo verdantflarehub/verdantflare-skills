@@ -9,6 +9,7 @@ from html.parser import HTMLParser
 import json
 import os
 from pathlib import Path
+import posixpath
 import re
 import subprocess
 import sys
@@ -319,8 +320,16 @@ def classify_content(text: str, *, plan_doc: ParsedDoc | None = None, ignore_hea
 
     ext_repos = set()
     if plan_doc:
+        # Compare links from the same base before and after archival. From
+        # docs/archive/plan, ../../design still points inside docs.
+        archived = plan_doc.path.parent.parts[-3:] == ("docs", "archive", "plan")
         for href, _ in plan_doc.links:
-            p = unquote(urlsplit(href).path)
+            url = urlsplit(href)
+            if url.scheme or url.netloc or not url.path:
+                continue
+            p = unquote(url.path)
+            if archived and p.startswith("../"):
+                p = posixpath.normpath(posixpath.join("archive", p))
             m = re.match(r"^(?:\.\./){2,}([a-zA-Z0-9._-]+)/", p)
             if m and m.group(1) not in {"docs", "agents", "scripts", ".gdrive"}:
                 ext_repos.add(m.group(1))
