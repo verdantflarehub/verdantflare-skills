@@ -17,14 +17,15 @@ description: 从单张场景图（实拍剧照、定妆参考图、穿搭图、�
 
 按单图场景类型直达对应原子能力入口；跨能力硬规则、验收门禁与分块模板见公共专册：
 
+**表 2-1 能力入口**
+
 | 原子能力 | 入口文档                                                                        |
 | :------- | :------------------------------------------------------------------------------ |
 | 单人反推 | [01.single-portrait.entrypoint.md](references/01.single-portrait.entrypoint.md) |
 | 空景反推 | [02.empty-scene.entrypoint.md](references/02.empty-scene.entrypoint.md)         |
 | 多人反推 | [03.multi-character.entrypoint.md](references/03.multi-character.entrypoint.md) |
-| 分块模板 | [templates.md](references/templates.md)                                         |
 
-先读目标场景能力的 `entrypoint.md` 确认六项视觉盘点与分块步骤，再结合公共规则与 `templates.md` 产出正文并运行校验脚本。
+先读目标场景能力的 `entrypoint.md` 确认六项视觉盘点与分块步骤，再结合公共规则与[分块模板](references/templates.md) 产出正文并运行校验脚本。
 
 跨能力公共文档：[00.common.rules.md](references/00.common.rules.md)、[00.common.acceptance.md](references/00.common.acceptance.md)（由各能力入口引用）。
 

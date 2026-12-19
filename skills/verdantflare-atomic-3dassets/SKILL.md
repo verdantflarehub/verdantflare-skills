@@ -13,9 +13,11 @@ description: 检索、下载与准入验真免费开源 AAA 3D 场景底包、PB
 
 ## 2. 能力清单与按任务读取
 
-| 原子能力   | 入口文档                                                                    |
-| :--------- | :-------------------------------------------------------------------------- |
-| 底包检索   | [01.source-catalog.entrypoint.md](references/01.source-catalog.entrypoint.md) |
+**表 2-1 能力入口**
+
+| 原子能力     | 入口文档                                                                      |
+| :----------- | :---------------------------------------------------------------------------- |
+| 底包检索     | [01.source-catalog.entrypoint.md](references/01.source-catalog.entrypoint.md) |
 | 材质与光环境 | [02.fetch-pbr-hdri.entrypoint.md](references/02.fetch-pbr-hdri.entrypoint.md) |
 | 底包准入验真 | [03.intake-audit.entrypoint.md](references/03.intake-audit.entrypoint.md)     |
 

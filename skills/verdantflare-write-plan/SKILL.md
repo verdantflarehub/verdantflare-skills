@@ -13,9 +13,14 @@ description: 编制和推进研发计划，区分简单计划 S0/S1 与复杂计
 
 ## 2. 能力清单与按任务读取
 
-- [简单计划](references/01.simple-plan.entrypoint.md)沿用 S0 或 S1。
-- [复杂计划](references/02.complex-plan.entrypoint.md)支持 FAQ 或直接看方案。按用户指定的节点停下，交付实际成果供人工验收。
-- [检查说明](references/00.common.acceptance.md)仅核对结构和已有记录。脚本不解析聊天意图，不签署批准。
+**表 2-1 能力入口**
+
+| 能力     | 入口                                                           |
+| -------- | -------------------------------------------------------------- |
+| 简单计划 | [S0 或 S1](references/01.simple-plan.entrypoint.md)            |
+| 复杂计划 | [FAQ 或直接审核方案](references/02.complex-plan.entrypoint.md) |
+
+按用户指定的节点停下，交付实际成果供人工验收。[检查说明](references/00.common.acceptance.md)仅核对结构和已有记录。脚本不解析聊天意图，不签署批准。
 
 ## 3. 工具与命令
 

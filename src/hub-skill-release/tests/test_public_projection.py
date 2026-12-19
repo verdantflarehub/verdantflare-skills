@@ -9,6 +9,30 @@ import public_projection as p
 
 
 class PublicProjectionTests(unittest.TestCase):
+    def test_public_catalog_keeps_all_local_document_links(self):
+        root = Path(__file__).resolve().parents[3]
+        recipe = json.loads((root / 'src/hub-skill-release/recipes/public.json').read_text(encoding='utf-8'))
+        payload = {}
+        for item in recipe['skills']:
+            sid = item['id']
+            for name in item['files']:
+                raw = (root / p.source_path(sid, name)).read_bytes()
+                if name.endswith('.md'):
+                    raw = p.document(sid, name, raw, source_commit='a' * 40)
+                payload[sid + '/' + name] = raw
+        p.verify_links(payload)
+
+    def test_shot_gate_uses_pinned_source_and_keeps_section(self):
+        gate = 'verdantflare-crew-shot/references/01.produce-shot.entrypoint.md'
+        doc = 'references/production/execution-gate.md'
+        raw = f'[gate](../../../{gate}#section)'.encode()
+        sid = 'verdantflare-director-shortdrama'
+        with self.assertRaisesRegex(ValueError, 'requires a source commit'):
+            p.document(sid, doc, raw)
+        commit = 'b' * 40
+        projected = p.document(sid, doc, raw, source_commit=commit)
+        self.assertIn(f'/blob/{commit}/skills/{gate}#section)'.encode(), projected)
+
     def test_crew_deliverables_survive_public_packaging(self):
         root = Path(__file__).resolve().parents[3]
         recipe = json.loads((root / 'src/hub-skill-release/recipes/public.json').read_text(encoding='utf-8'))

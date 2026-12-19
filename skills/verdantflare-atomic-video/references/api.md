@@ -47,6 +47,8 @@ Creation returns the public VerdantFlare ID in `id` (and may repeat it in `task_
 
 Query responses use these public statuses:
 
+**表 3-1 任务状态**
+
 | Status                | Meaning and action                                                   |
 | :-------------------- | :------------------------------------------------------------------- |
 | `queued`              | Waiting; query again                                                 |
@@ -61,6 +63,8 @@ Successful metadata may include `duration`, `ratio`, `resolution`, `framespersec
 ## 4. Submission Recovery
 
 `GET /video-submissions/{client_request_id}` returns the owner-scoped `client_request_id`, `submission_state`, `billing_state`, safe error fields, and timestamps. Only `CONFIRMED` includes `public_task_id`.
+
+**表 4-1 提交状态**
 
 | Submission state        | Action                                                    |
 | :---------------------- | :-------------------------------------------------------- |

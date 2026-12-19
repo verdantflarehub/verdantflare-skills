@@ -6,7 +6,7 @@
 
 先写本场最怕观众误读的一件事。选下方一例，先看它解决什么，再决定是否值得用。案例来自工艺研究与制作复盘，使用的是已有拆解。A 至 E 是作品观察，F、G 为项目内返修记录。所有跨场应用均待验证。
 
-两组中 `director-shortdrama`、`crew-directing`、`crew-screenwriting`、`crew-videoedit` 为改名后补列的练习建议，未参加原课堂计分。专项入口和原岗位按本次委托选用，不重复派单。
+两组中 `director-shortdrama`、`crew-directing`、`crew-screenwriting`、`crew-videoedit` 和实验岗位 `crew-happywanmotion`、`crew-magimotion`、`director-mvdirectoridol` 均为改名后补列，未参加原课堂计分。按委托选岗，不重复派单。
 
 按[剧组共享学习规范](crew-learning.md)核前提、分清事实与推断、标出观众判断变化、做单变量对照、保护返修基线并跟踪实际采用情况。回交可参考[原单示例](crew-learning.md#5-原单回交示例)。
 
@@ -46,45 +46,46 @@
 
 课堂题为刚吵架的师徒修蓝伞。徒弟左手压缝，右手够不到黄夹。师傅把夹子推至桌中，徒弟右手夹牢才松左手。目标是合作开始、怄气未消。下列为岗位推演，按技能名去掉 verdantflare- 前缀检索，换场时重新核实成立条件。
 
-| 岗位 | 案例及试法 |
-| --- | --- |
-| `director-shortdrama` | B · 先收合作已开始的凭据，下一场仍允许争执。 |
-| `crew-directing` | D · 同框试排夹子、手和视线，挡住松手再改角度。 |
-| `crew-screenwriting` | B · 删掉道谢，靠徒弟主动取夹写出接受帮助。 |
-| `crew-videoedit` | B · 交取夹和夹牢两处源帧，比较提前切的损失。 |
-| `crew-story` | B · 先写帮忙，再写主动采用，分别标出证据。 |
-| `crew-acting` | A · 用目光落点和撤手时机区分察觉与和解。 |
-| `crew-camera` | D · 机位只升高一次，核指尖空隙和视线。 |
-| `crew-character` | F · 遮脸后沿肩肘腕辨人，勿只靠腕宽。 |
-| `crew-continuity` | G · 退回物体跳入手中或受力手提前松开的镜头。 |
-| `crew-costume` | F · 手未离桌时袖褶仍受压，松手后才回弹。 |
-| `crew-dialogue` | A · 固定重音，只换半拍和两拍听辨口气。 |
-| `crew-editing` | B · 比较剪在取夹和松手，核观众能否读到结果。 |
-| `crew-lighting` | D · 遮挡湿桌高光，保留指缘和夹口细节。 |
-| `crew-movement` | E · 夹子到中间停移，手松才上摇。 |
-| `crew-props` | B · 试夹口方向，撤手后检查破缝是否再张开。 |
-| `crew-set` | C · 用桌沿缺口标移交位置，去掉再测是否必要。 |
-| `crew-shot` | G · 一次只拍够空至松手，不附加道谢动作。 |
-| `crew-sound` | A · 区分擦桌和夹牢两声，闭合前不放金属响。 |
-| `crew-storyboard` | B · 删中格反应后复述剩余动作，不能漏掉原因。 |
-| `crew-style` | D · 光位固定，黄夹离开袖影靠本色引视线。 |
-| `director-commercial` | B · 展示松手后仍对齐，只承诺临时固定。 |
-| `director-dance` | E · 局部先行若认错动作发起人，先见全身。 |
-| `director-drama` | A · 关系悬念放在动作结果之后，留一次未回应的抬眼。 |
-| `director-episode` | C · 下次回到原位，把临时帮助变成提前预备。 |
-| `director-explainer` | B · 先删解释性旁白，检验行为本身能否成立。 |
-| `director-film` | B · 不切施助者表情，让接受者的行动决定视角。 |
-| `director-game` | C · 比较夹响与松手两处还权，跳过后仍保留夹牢状态。 |
-| `director-mv` | E · 先认动作和先认人物各排一版，音乐重拍另核。 |
-| `director-sequence` | G · 只返察觉缺失的镜头，保留可用邻镜。 |
-| `director-stage` | E · 让出工作面，查全身走位是否遮挡接触点。 |
-| `craft-acting` | A · 只改变撤手早晚，观察器物是否回滑。 |
-| `craft-camera` | C · 复现原机位才能读出距离变化时再回切。 |
-| `craft-dialogue` | A · 求助半句做有无对照，观察是否误读成清桌。 |
-| `craft-editing` | B · 近景须覆盖使用后果，再回到两人各自低头。 |
-| `craft-lighting` | D · 湿面遮光若吞掉夹口，换柔光。 |
-| `craft-sound` | A · 提前的叹气可能泄露决定，只开关这一声。 |
-| `craft-stage` | E · 全身构图看不清够空时换局部，保留重心连续。 |
+- `director-shortdrama`　B · 先收合作已开始的凭据，下一场仍允许争执。
+- `crew-directing`　D · 同框试排夹子、手和视线，挡住松手再改角度。
+- `crew-screenwriting`　B · 删掉道谢，靠徒弟主动取夹写出接受帮助。
+- `crew-videoedit`　B · 交取夹和夹牢两处源帧，比较提前切的损失。
+- `crew-story`　B · 先写帮忙，再写主动采用，分别标出证据。
+- `crew-acting`　A · 用目光落点和撤手时机区分察觉与和解。
+- `crew-camera`　D · 机位只升高一次，核指尖空隙和视线。
+- `crew-character`　F · 遮脸后沿肩肘腕辨人，勿只靠腕宽。
+- `crew-continuity`　G · 退回物体跳入手中或受力手提前松开的镜头。
+- `crew-costume`　F · 手未离桌时袖褶仍受压，松手后才回弹。
+- `crew-dialogue`　A · 固定重音，只换半拍和两拍听辨口气。
+- `crew-editing`　B · 比较剪在取夹和松手，核观众能否读到结果。
+- `crew-lighting`　D · 遮挡湿桌高光，保留指缘和夹口细节。
+- `crew-movement`　E · 夹子到中间停移，手松才上摇。
+- `crew-props`　B · 试夹口方向，撤手后检查破缝是否再张开。
+- `crew-set`　C · 用桌沿缺口标移交位置，去掉再测是否必要。
+- `crew-shot`　G · 一次只拍够空至松手，不附加道谢动作。
+- `crew-sound`　A · 区分擦桌和夹牢两声，闭合前不放金属响。
+- `crew-storyboard`　B · 删中格反应后复述剩余动作，不能漏掉原因。
+- `crew-style`　D · 光位固定，黄夹离开袖影靠本色引视线。
+- `director-commercial`　B · 展示松手后仍对齐，只承诺临时固定。
+- `director-dance`　E · 局部先行若认错动作发起人，先见全身。
+- `director-drama`　A · 关系悬念放在动作结果之后，留一次未回应的抬眼。
+- `director-episode`　C · 下次回到原位，把临时帮助变成提前预备。
+- `director-explainer`　B · 先删解释性旁白，检验行为本身能否成立。
+- `director-film`　B · 不切施助者表情，让接受者的行动决定视角。
+- `director-game`　C · 比较夹响与松手两处还权，跳过后仍保留夹牢状态。
+- `crew-happywanmotion`　F · 固定成员与工作片，只改错位的一拍，复查前后参考。
+- `crew-magimotion`　G · 逐镜对照原舞，找出白模多做的动作。
+- `director-mvdirectoridol`　E · 对照先见动作与先见全身，判断何时能认出新中心。
+- `director-mv`　E · 先认动作和先认人物各排一版，音乐重拍另核。
+- `director-sequence`　G · 只返察觉缺失的镜头，保留可用邻镜。
+- `director-stage`　E · 让出工作面，查全身走位是否遮挡接触点。
+- `craft-acting`　A · 只改变撤手早晚，观察器物是否回滑。
+- `craft-camera`　C · 复现原机位才能读出距离变化时再回切。
+- `craft-dialogue`　A · 求助半句做有无对照，观察是否误读成清桌。
+- `craft-editing`　B · 近景须覆盖使用后果，再回到两人各自低头。
+- `craft-lighting`　D · 湿面遮光若吞掉夹口，换柔光。
+- `craft-sound`　A · 提前的叹气可能泄露决定，只开关这一声。
+- `craft-stage`　E · 全身构图看不清够空时换局部，保留重心连续。
 
 ## 4. 把决定拍清楚
 
@@ -134,45 +135,46 @@
 - **排练室**　排练室里，领舞穿过立柱，重现时转脸挥手，右脚落地再向左换向。两次训练用相同起势，不同时段。要看清同一人、同一动作顺序，不能把排练的进步剪成跳步。
 - **灯牌**　剧院宣传片首镜为未点亮的灯牌03，指定封面是亮灯后的09。不得调换镜序或用封面声称全场一直亮灯。
 
-| 岗位 | 案例及检查点 |
-| --- | --- |
-| `director-shortdrama` | L · 只交有经理许可依据的版本，不把停手当许可。 |
-| `crew-directing` | H · 同框排经理和章，遮住点头时先调售票员的位置。 |
-| `crew-screenwriting` | I · 写清谁有权破例，若前场已说明就不重复。 |
-| `crew-videoedit` | L · 查段内换源和章声入点，保住许可先于落印。 |
-| `crew-story` | I · 先交代谁能许可，再试删规则能否读懂例外 |
-| `crew-acting` | H · 数钱不停到看见人，比较停手早晚半拍 |
-| `crew-camera` | H · 同框读不清点头时才切近景 |
-| `crew-character` | M · 体态查三视图，出柱转脸查相同角度特写 |
-| `crew-continuity` | L · 点头、接视、触票三帧分开核 |
-| `crew-costume` | M · 肩条跨柱接续，宽度不能盖过挥手 |
-| `crew-dialogue` | I · 请示只换尾音，听成催促就改 |
-| `crew-editing` | L · 可早切，但下镜必须保留授权证据 |
-| `crew-lighting` | P · 眼神承担决定时保眼睑，来人可留剪影 |
-| `crew-movement` | M · 绕行停晚若带出假转身，就在出柱停稳 |
-| `crew-props` | L · 票面先留白，拿章和落印分开看 |
-| `crew-set` | P · 铜闩和台角定方位，移开挡住点头的窗棂 |
-| `crew-shot` | N · 同一中间片核脸与支撑脚，跳步就退回 |
-| `crew-sound` | K · 铃声只报闭门，章声跟触票 |
-| `crew-storyboard` | H · 四格中同框保住经理点头与售票员等候 |
-| `crew-style` | P · 固定窗框和票槽颜色，反光让开眼睛 |
-| `director-commercial` | O · 封面能否省掉亮灯后说明，先测是否误读 |
-| `director-dance` | M · 肩向过柱连续，保住右脚承重再换向 |
-| `director-drama` | I · 同框已交代来人就试删门外插镜 |
-| `director-episode` | J · 两轮起势对齐，变光像穿帮就换报时 |
-| `director-explainer` | O · 首句若重复画面就删，亮灯后再说亮 |
-| `director-film` | L · 保持顺序，只在同框读不清时换正反打 |
-| `director-game` | K · 跳过后特批和出票状态一致，防止重复出票 |
-| `director-mv` | M · 重拍切若打断认人，就延到转脸后 |
-| `director-sequence` | L · 只补缺失的许可动作，先查原镜是否够用 |
-| `director-stage` | M · 侧前角度要兼顾转脸和落脚 |
-| `craft-acting` | I · 点头时看谁，决定观众会不会误读为困倦 |
-| `craft-camera` | H · 侧拍脸与手，遮住停手才补手部特写 |
-| `craft-dialogue` | I · 点头已传达特许，就删掉解释性台词 |
-| `craft-editing` | J · 第二轮改光若像接错镜，用口令重启分时 |
-| `craft-lighting` | P · 只换遮光旗，核窗户倒影是否压眼 |
-| `craft-sound` | K · 移动铃声入点，区分听铃和看见来人 |
-| `craft-stage` | M · 重现太晚吞掉承重拍，就提前露出 |
+- `director-shortdrama`　L · 只交有经理许可依据的版本，不把停手当许可。
+- `crew-directing`　H · 同框排经理和章，遮住点头时先调售票员的位置。
+- `crew-screenwriting`　I · 写清谁有权破例，若前场已说明就不重复。
+- `crew-videoedit`　L · 查段内换源和章声入点，保住许可先于落印。
+- `crew-story`　I · 先交代谁能许可，再试删规则能否读懂例外
+- `crew-acting`　H · 数钱不停到看见人，比较停手早晚半拍
+- `crew-camera`　H · 同框读不清点头时才切近景
+- `crew-character`　M · 体态查三视图，出柱转脸查相同角度特写
+- `crew-continuity`　L · 点头、接视、触票三帧分开核
+- `crew-costume`　M · 肩条跨柱接续，宽度不能盖过挥手
+- `crew-dialogue`　I · 请示只换尾音，听成催促就改
+- `crew-editing`　L · 可早切，但下镜必须保留授权证据
+- `crew-lighting`　P · 眼神承担决定时保眼睑，来人可留剪影
+- `crew-movement`　M · 绕行停晚若带出假转身，就在出柱停稳
+- `crew-props`　L · 票面先留白，拿章和落印分开看
+- `crew-set`　P · 铜闩和台角定方位，移开挡住点头的窗棂
+- `crew-shot`　N · 同一中间片核脸与支撑脚，跳步就退回
+- `crew-sound`　K · 铃声只报闭门，章声跟触票
+- `crew-storyboard`　H · 四格中同框保住经理点头与售票员等候
+- `crew-style`　P · 固定窗框和票槽颜色，反光让开眼睛
+- `director-commercial`　O · 封面能否省掉亮灯后说明，先测是否误读
+- `director-dance`　M · 肩向过柱连续，保住右脚承重再换向
+- `director-drama`　I · 同框已交代来人就试删门外插镜
+- `director-episode`　J · 两轮起势对齐，变光像穿帮就换报时
+- `director-explainer`　O · 首句若重复画面就删，亮灯后再说亮
+- `director-film`　L · 保持顺序，只在同框读不清时换正反打
+- `director-game`　K · 跳过后特批和出票状态一致，防止重复出票
+- `crew-happywanmotion`　M · 换装切点前后确认同一成员的转向和支撑脚。
+- `crew-magimotion`　N · 固定原舞与切点，只补遗漏动作的描述。
+- `director-mvdirectoridol`　M · 换中心后留足认人时间，再决定下一拍的切点。
+- `director-mv`　M · 重拍切若打断认人，就延到转脸后
+- `director-sequence`　L · 只补缺失的许可动作，先查原镜是否够用
+- `director-stage`　M · 侧前角度要兼顾转脸和落脚
+- `craft-acting`　I · 点头时看谁，决定观众会不会误读为困倦
+- `craft-camera`　H · 侧拍脸与手，遮住停手才补手部特写
+- `craft-dialogue`　I · 点头已传达特许，就删掉解释性台词
+- `craft-editing`　J · 第二轮改光若像接错镜，用口令重启分时
+- `craft-lighting`　P · 只换遮光旗，核窗户倒影是否压眼
+- `craft-sound`　K · 移动铃声入点，区分听铃和看见来人
+- `craft-stage`　M · 重现太晚吞掉承重拍，就提前露出
 
 ## 6. 游戏过场分岗练习
 
@@ -185,6 +187,8 @@
 **01 剧本与台词指导。** 剧本岗给导演一份条件对白，逐句列入口事实、目标、回应、关键信息首次完整的位置、谁可知、合流条件与禁说内容。分别写回答、沉默、拒绝、反问和妹妹缺席。截在「她把信放在」后，若听者还不知道，只补「候船室」；若已自行取信，改接读信反应。放行路上删掉默认双方读过信的公用句。台词指导向声音岗交口吻样句、停词气口、译音时长、闭唇点、禁说词和备用短句。逐语言重排字幕，防止地点提前出现。新的承诺交策划。
 
 **02 分镜与正式关键帧。** 给导演一条可换入口和出口的带声动态分镜。按适用情形选八种格，分别标控制对象、可接下一格和听见什么。试从反向入口直跳到等待中段，检查能否定位交互出现、结果生效、控制归还。分镜通过后另交正式接点帧给单镜岗。
+
+**表 6-1 分镜用途**
 
 | 格的用途 | 画面依据                   |
 | -------- | -------------------------- |

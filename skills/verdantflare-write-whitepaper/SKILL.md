@@ -15,10 +15,12 @@ description: 编制和修订图文技术白皮书、总体架构图与部署架�
 
 按要执行的原子能力直达对应入口：
 
-| 原子能力               | 入口文档                                                                                  |
-| :--------------------- | :---------------------------------------------------------------------------------------- |
-| 编制修订白皮书与一致性 | [01.whitepaper.entrypoint.md](references/01.whitepaper.entrypoint.md)                     |
-| 设计绘制总体与部署图   | [02.architecture-diagram.entrypoint.md](references/02.architecture-diagram.entrypoint.md) |
+**表 2-1 能力入口**
+
+| 原子能力       | 入口文档                                                                                  |
+| :------------- | :---------------------------------------------------------------------------------------- |
+| 白皮书编修     | [01.whitepaper.entrypoint.md](references/01.whitepaper.entrypoint.md)                     |
+| 总体图与部署图 | [02.architecture-diagram.entrypoint.md](references/02.architecture-diagram.entrypoint.md) |
 
 先读目标能力的 `entrypoint.md`；无需通读无关能力文档。
 

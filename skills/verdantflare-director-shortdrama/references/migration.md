@@ -4,15 +4,17 @@
 
 统一安装和调用 `verdantflare-director-shortdrama`。下表保留旧名称以便定位历史资料，不是第二套注册入口。
 
-| 原名称后缀（前缀为 x-verdantflare-short-drama-） | 新模块 |
-| --- | --- |
-| script | [编剧](writing/guide.md) |
-| script-review | [审核](review/guide.md) |
-| director | [导演](directing/guide.md) |
-| film-production | [制作](production/guide.md) |
-| character-performance | [表演](performance/guide.md) |
-| local-scene-breakdown | [本机拆解](local-breakdown/guide.md) |
-| commercial-production | [广告适配](commercial/guide.md) |
+**表 1-1 旧模块映射**
+
+| 原名称后缀（前缀为 x-verdantflare-short-drama-） | 新模块                               |
+| ------------------------------------------------ | ------------------------------------ |
+| script                                           | [编剧](writing/guide.md)             |
+| script-review                                    | [审核](review/guide.md)              |
+| director                                         | [导演](directing/guide.md)           |
+| film-production                                  | [制作](production/guide.md)          |
+| character-performance                            | [表演](performance/guide.md)         |
+| local-scene-breakdown                            | [本机拆解](local-breakdown/guide.md) |
+| commercial-production                            | [广告适配](commercial/guide.md)      |
 
 ## 2. 路径与兼容边界
 

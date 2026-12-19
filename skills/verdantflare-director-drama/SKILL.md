@@ -37,9 +37,13 @@ description: 短剧总导演，统筹连续短剧的人物弧线、每集信息�
 
 ## 2. 能力清单与按任务读取
 
+**表 2-1 能力入口**
+
 | 能力     | 入口                                                           |
 | -------- | -------------------------------------------------------------- |
 | 分集统筹 | [分集统筹工作流](references/01.series-direction.entrypoint.md) |
+
+核查教学来源时读[方法论原文入口](references/drama-methodology-source.md)。仅在恢复已有本地制作记录时查[本地短剧制作库](references/local-production.md)，不能据此绕过当前服务端制作限制。
 
 > **共享项目数据库与工作流规范**：本导演必须遵循 [导演共享规范：项目数据库、工作流与隔离 Session 契约](../_shared/director-project-workflow.md)（总导演主责建库与冻结归档，过程/成果/素材/归档四区分离，一岗一隔离 Session，调色前置，.md 人机共读 / .json 机器契约）。
 

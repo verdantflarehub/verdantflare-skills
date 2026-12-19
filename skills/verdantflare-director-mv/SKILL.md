@@ -16,6 +16,7 @@ description: 音乐 MV 总导演按舞台演唱、舞蹈、剧情叙事或舞台
 接单、续作与返修时须执行[岗位分工与执行](../_shared/crew-task.md#11-岗位分工与执行)，再按本岗方法处理本次委托。
 
 <!-- image-routing:start -->
+
 用户指定生成路径时，将其作为派单约束原样传递。明确要求“直接用 GPT／客户端原生生图，不使用 VF／不走 MCP”时，跳过 VF 图像技能与 Image MCP，使用宿主实际提供的原生工具；能力缺失时说明缺口，不能静默回退 VF 或自动同步结果。仅指定 GPT Image 时，在 VF 制作中默认通过 VF 调用，并在提交前告知。
 <!-- image-routing:end -->
 
@@ -29,19 +30,23 @@ description: 音乐 MV 总导演按舞台演唱、舞蹈、剧情叙事或舞台
 
 ## 2. 能力清单与按任务读取
 
-先定创作形态，再按时长与交付方式取下表入口。用光色、材质、物体或空间承载歌曲的段落进入[意象表达](references/07.imagery.entrypoint.md)。涉及演出或情节的段落按[演唱](references/03.performance.entrypoint.md)、[舞蹈](references/04.dance.entrypoint.md)、[叙事](references/05.narrative.entrypoint.md)或[混合](references/06.mixed.entrypoint.md)加载对应工作流。
-每项原子能力对应一种 MV 拍摄模板。先根据观众主要看什么选择模板，再按委托确定母带区间、画幅和交付方式。
+先根据观众主要看什么选择拍摄形态，再按委托确定母带区间、画幅和交付方式。
 
-| 原子能力（模板入口）                                   | 适用的创作意图                                       |
-| ------------------------------------------------------ | ---------------------------------------------------- |
-| [舞台演唱 MV](references/03.performance.entrypoint.md) | 围绕演唱乐句安排表演、舞台揭示和机位。               |
-| [舞蹈 MV](references/04.dance.entrypoint.md)           | 以舞段为中心，让动作、队形和镜头切换对齐音乐。       |
-| [剧情叙事 MV](references/05.narrative.entrypoint.md)   | 用歌曲推进人物故事，围绕人物行动与情绪转折组织场次。 |
-| [舞台＋剧情 MV](references/06.mixed.entrypoint.md)     | 演出与故事并行，设计两线的呼应、转场和揭示。         |
+**表 2-1 拍摄与交付**
+
+| 能力       | 入口                                                                      |
+| ---------- | ------------------------------------------------------------------------- |
+| 高潮短版   | [30 秒分段精修](references/01.mv-30s.entrypoint.md)                       |
+| 全长电视版 | [全长 TV 素材池](references/02.mv-tv-pool.entrypoint.md)                  |
+| 舞台演唱   | [按乐句安排表演、舞台揭示和机位](references/03.performance.entrypoint.md) |
+| 舞蹈 MV    | [对齐舞步、队形和切点](references/04.dance.entrypoint.md)                 |
+| 剧情叙事   | [用歌曲推进人物行动与情绪转折](references/05.narrative.entrypoint.md)     |
+| 舞台与剧情 | [设计演出和故事的呼应与转场](references/06.mixed.entrypoint.md)           |
+| 意象表达   | [用光色、材质、物体或空间承载乐句](references/07.imagery.entrypoint.md)   |
 
 ### 2.1 将模板落实为本片的开工流程
 
-四种拍摄模板共用[音乐 MV 总导演默认工作流程（草稿）](references/00.common.workflow.md)，各模板补充对应形态的拍摄和审看要求。
+演唱、舞蹈、叙事与混合模板共用[音乐 MV 总导演默认工作流程（草稿）](references/00.common.workflow.md)，各模板补充对应形态的拍摄和审看要求。
 
 总导演依次接收委托、制定流程、制定数据库。首次制作派单前须由总导演完成建库，为本片所有过程与结果文档建立占位，制作期间由总导演持续登记审核意见。工作流必须遵循「做什么 / 谁做 / 验收门禁」铁三角与固定七章结构。[工作流编写与执行规范](references/workflow-spec.md) · [项目数据库模板](resources/templates/database.md)
 
@@ -49,7 +54,7 @@ description: 音乐 MV 总导演按舞台演唱、舞蹈、剧情叙事或舞台
 
 ### 2.2 选择交付方式并组织制作
 
-30 秒高潮版按 Block 精修，90 秒以上全长 TV 版可按素材池组织覆盖。根据委托指定的时长、画幅和发行规格选用相应做法。[30 秒高潮版](references/01.mv-30s.entrypoint.md) · [全长 TV 素材池](references/02.mv-tv-pool.entrypoint.md)
+30 秒高潮版按 Block 精修，90 秒以上全长 TV 版可按素材池组织覆盖。根据委托指定的时长、画幅和发行规格选用相应做法。
 
 角色设定与定妆由角色专员承接。单镜专员按正式输入调用图像或视频技能，自检后交回候选 Take。执行导演按母带交回段落粗剪，总导演连看相邻段落，记录选用版本及修改意见，按项目审核记录交付成片。歌曲修复交由音乐技能处理。[角色专员](../verdantflare-crew-character/SKILL.md) · [图像技能](../verdantflare-atomic-image/SKILL.md) · [视频技能](../verdantflare-atomic-video/SKILL.md) · [音乐技能](../verdantflare-atomic-music/SKILL.md) · [审核与验收](references/00.common.acceptance.md)
 
@@ -65,4 +70,4 @@ description: 音乐 MV 总导演按舞台演唱、舞蹈、剧情叙事或舞台
 
 本技能经宿主 Studio MCP 调度 Project、Artifact、Image、Video、Music 和所需后期服务。拼图、母带切片均须 VF 执行。字段参考 [schemas.md](references/schemas.md)。
 
-收全长或节选工作片时，依据 VF 检测报告比对 Studio 固定母带、该版应覆盖的采样区间和画面结束位置。见[段落回收](references/00.common.rules.md#6-段落派单与粗剪回收)。
+收全长或节选工作片时，依据 VF 检测报告比对 Studio 固定母带、该版应覆盖的采样区间和画面结束位置。交付前按[公共规范](references/00.common.rules.md)第 5 节完成内容分级。见[段落回收](references/00.common.rules.md#6-段落派单与粗剪回收)。

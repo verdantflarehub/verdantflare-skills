@@ -71,10 +71,16 @@ def document(sid, name, raw, *, source_commit=None):
                 raise ValueError('workflow role reference requires a source commit')
             url = f'https://github.com/verdantflarehub/verdantflare-skills/blob/{source_commit}/{resolved}'
             return match[1] + url + (separator + anchor if separator else '') + match[3]
-        if resolved in {'skills/verdantflare-crew-character/SKILL.md',
-                        'skills/verdantflare-crew-style/references/production-look.md',
-                        'skills/_shared/visual-repair-consistency.md',
-                        'skills/_shared/director-project-workflow.md'}:
+        # The shot specialist is not bundled with the short-drama package.
+        shot_gate = (source_id(sid) == 'verdantflare-director-shortdrama'
+                     and name == 'references/production/execution-gate.md'
+                     and resolved == 'skills/verdantflare-crew-shot/references/01.produce-shot.entrypoint.md')
+        if shot_gate or resolved in {
+            'skills/verdantflare-crew-character/SKILL.md',
+            'skills/verdantflare-crew-style/references/production-look.md',
+            'skills/_shared/visual-repair-consistency.md',
+            'skills/_shared/director-project-workflow.md',
+        }:
             if not re.fullmatch(r'[0-9a-f]{40}', source_commit or ''):
                 raise ValueError('external source reference requires a source commit')
             url = f'https://github.com/verdantflarehub/verdantflare-skills/blob/{source_commit}/{resolved}'

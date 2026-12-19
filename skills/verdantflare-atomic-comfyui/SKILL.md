@@ -15,6 +15,8 @@ description: 通过 Studio MCP 受控操作 VerdantFlare ComfyUI 交互实例与
 
 按要执行的原子能力直达对应入口；跨能力通道边界、安全红线与标准错误码见 `00.common.rules.md`：
 
+**表 2-1 能力入口**
+
 | 原子能力（能干什么活） | 入口文档                                                                  |
 | :--------------------- | :------------------------------------------------------------------------ |
 | 模型齐套               | [01.model-deps.entrypoint.md](references/01.model-deps.entrypoint.md)     |

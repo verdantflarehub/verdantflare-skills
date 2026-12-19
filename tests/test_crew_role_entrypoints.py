@@ -72,7 +72,7 @@ class CrewRoleEntrypoints(unittest.TestCase):
                 cases = re.findall(rf"^### {chapter}\.\d+ ([A-Z]) ", course, re.M)
                 self.assertCountEqual(cases, expected)
                 exercise = course.split(f"## {chapter + 1}. ", 1)[1].split("\n## ", 1)[0]
-                rows = re.findall(r"^\| `([a-z-]+)` \| ([A-Z]) · ", exercise, re.M)
+                rows = re.findall(r"^- `([a-z-]+)`[^\S\n]+([A-Z]) · ", exercise, re.M)
                 self.assertEqual(set(key for _, key in rows), set(cases))
                 for family in ("director", "crew", "craft"):
                     for entry in SKILLS.glob(f"verdantflare-{family}-*/SKILL.md"):

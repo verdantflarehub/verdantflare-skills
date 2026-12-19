@@ -19,10 +19,12 @@ metadata:
 
 按要执行的原子能力直达对应入口；跨能力共享的 MCP 交付、过期 take 检出、`report.json` v2 与 K09 内容分级规范见 `00.common.rules.md`：
 
-| 原子能力（能干什么活）   | 入口文档                                                                              |
-| :----------------------- | :------------------------------------------------------------------------------------ |
-| 对白旁白、词典与情绪控制 | [01.dialogue-narration.entrypoint.md](references/01.dialogue-narration.entrypoint.md) |
-| 声线设计                 | [02.voice-design.entrypoint.md](references/02.voice-design.entrypoint.md)             |
+**表 2-1 能力入口**
+
+| 原子能力（能干什么活） | 入口文档                                                                              |
+| :--------------------- | :------------------------------------------------------------------------------------ |
+| 对白与旁白             | [01.dialogue-narration.entrypoint.md](references/01.dialogue-narration.entrypoint.md) |
+| 声线设计               | [02.voice-design.entrypoint.md](references/02.voice-design.entrypoint.md)             |
 
 先读目标能力的 `entrypoint.md`（输入与输出 → 分类 → 工作流 → 规范 → 验收），无需通读其他能力。
 

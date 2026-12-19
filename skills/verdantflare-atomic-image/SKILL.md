@@ -27,12 +27,14 @@ Midjourney 会员渠道须显式指定 `engine=midjourney`；`midjourney-v9` / `
 
 按要执行的图像原子能力直达对应入口（调用时通过 `model` 入参指定逻辑模型）：
 
-| 原子能力 | 入口文档                                            |
-| :------- | :-------------------------------------------------- |
-| 文生图   | [01.t2i](references/01.t2i.entrypoint.md)           |
+**表 2-1 能力入口**
+
+| 原子能力 | 入口文档                                                                          |
+| :------- | :-------------------------------------------------------------------------------- |
+| 文生图   | [01.t2i](references/01.t2i.entrypoint.md)                                         |
 | 单轮多图 | [04.single-turn-multi-image](references/04.single-turn-multi-image.entrypoint.md) |
-| 图生图   | [02.i2i-edit](references/02.i2i-edit.entrypoint.md) |
-| 局部重绘 | [03.inpaint](references/03.inpaint.entrypoint.md)   |
+| 图生图   | [02.i2i-edit](references/02.i2i-edit.entrypoint.md)                               |
+| 局部重绘 | [03.inpaint](references/03.inpaint.entrypoint.md)                                 |
 
 跨能力公共契约、模型/渠道自动路由与 K09 分级见 [00.common.rules](references/00.common.rules.md) 及渠道附录 [channels](references/channels.md)（由各能力入口引用）。
 

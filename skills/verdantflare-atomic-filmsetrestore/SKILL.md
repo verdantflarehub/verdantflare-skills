@@ -17,11 +17,13 @@ description: 从影视剧连续原帧去人物还原片场无人空景（Clean P
 
 按要执行的原子能力直达对应入口；三层分区标注、还原硬规则、提示词模板与九类失败案例验收见公共专册：
 
-| 原子能力           | 入口文档                                                                          |
-| :----------------- | :-------------------------------------------------------------------------------- |
-| 单机位去人空景还原 | [01.clean-plate.entrypoint.md](references/01.clean-plate.entrypoint.md)           |
-| 空间闭合           | [02.space-closure.entrypoint.md](references/02.space-closure.entrypoint.md)       |
-| 片场换脸           | [03.face-swap-on-set.entrypoint.md](references/03.face-swap-on-set.entrypoint.md) |
+**表 2-1 能力入口**
+
+| 原子能力       | 入口文档                                                                          |
+| :------------- | :-------------------------------------------------------------------------------- |
+| 单机位去人还原 | [01.clean-plate.entrypoint.md](references/01.clean-plate.entrypoint.md)           |
+| 空间闭合       | [02.space-closure.entrypoint.md](references/02.space-closure.entrypoint.md)       |
+| 片场换脸       | [03.face-swap-on-set.entrypoint.md](references/03.face-swap-on-set.entrypoint.md) |
 
 执行前先读目标能力入口与[公共规则](references/00.common.rules.md)，出图后对照[公共验收](references/00.common.acceptance.md)逐项自检。
 

@@ -16,12 +16,13 @@ description: 抓取公开链接提示词或图文知识库落盘 Google Drive，
 
 ## 2. 能力清单与按任务读取
 
-按要执行的原子能力直达对应入口；安装说明见主题专册：
+按要执行的原子能力直达对应入口；安装说明见[一键安装](references/install.md)：
+
+**表 2-1 能力入口**
 
 | 原子能力（能干什么活） | 入口文档                                                                      |
 | :--------------------- | :---------------------------------------------------------------------------- |
 | 抓词入库               | [01.ingest-publish.entrypoint.md](references/01.ingest-publish.entrypoint.md) |
-| 一键安装               | [install.md](references/install.md)                                           |
 
 ## 3. 工具与命令
 

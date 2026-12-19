@@ -19,13 +19,17 @@ metadata:
 
 每次只进入一个原子能力入口；组合多能力时先完成前一项输出与验证再传给下一项：
 
-| 原子能力（能干什么活）   | 入口文档                                                                    |
-| :----------------------- | :-------------------------------------------------------------------------- |
-| 原创配乐                 | [01.song-compose.entrypoint.md](references/01.song-compose.entrypoint.md)   |
-| 翻唱、曲谱约束翻唱与扒谱 | [02.cover-score.entrypoint.md](references/02.cover-score.entrypoint.md)     |
-| 男女对唱与多人合唱编排   | [03.duet-ensemble.entrypoint.md](references/03.duet-ensemble.entrypoint.md) |
-| RVC 换声                 | [04.voice-replace.entrypoint.md](references/04.voice-replace.entrypoint.md) |
-| 重绘母带                 | [05.redraw-master.entrypoint.md](references/05.redraw-master.entrypoint.md) |
+**表 2-1 能力入口**
+
+| 原子能力（能干什么活） | 入口文档                                                                    |
+| :--------------------- | :-------------------------------------------------------------------------- |
+| 原创配乐               | [01.song-compose.entrypoint.md](references/01.song-compose.entrypoint.md)   |
+| 翻唱与扒谱             | [02.cover-score.entrypoint.md](references/02.cover-score.entrypoint.md)     |
+| 对唱与合唱编排         | [03.duet-ensemble.entrypoint.md](references/03.duet-ensemble.entrypoint.md) |
+| RVC 换声               | [04.voice-replace.entrypoint.md](references/04.voice-replace.entrypoint.md) |
+| 重绘母带               | [05.redraw-master.entrypoint.md](references/05.redraw-master.entrypoint.md) |
+
+接续已有歌曲时，按[制作工作流](references/workflow.md)查找上次审核点和需要重做的轨道。
 
 先读目标能力的 `entrypoint.md`（输入与输出 → 分类 → 工作流 → 规范 → 验收），无需通读其他能力。配置问题读 [ENVIRONMENT.md](../ENVIRONMENT.md)。
 

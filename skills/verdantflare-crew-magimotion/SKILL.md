@@ -1,11 +1,15 @@
 ---
-name: verdantflare-exam-magimotion
+name: verdantflare-crew-magimotion
 description: 明确指定 MAGI-2 舞蹈白模实验时，使用一条 30 秒多镜头精华做视频参考生成，逐镜核对切点、动作和队形，定位需要补写的动作，或继续设计和验证四人真人 MV。
 ---
 
 # MAGI-2 舞蹈白模与真人 MV 实验
 
 ## 1. 范围与边界
+
+原实验名 `verdantflare-exam-magimotion`。仅在明确指定本实验或其原名时启用。
+
+涉及剧组委托时，接单与回交须执行[岗位分工与执行](../_shared/crew-task.md#11-岗位分工与执行)。独立实验仍只按本包与指定材料取证，岗位交接不引入其他创作方法。
 
 测试一条参考视频能否保留整段舞蹈和剪辑。第一轮仅给全局约束，直接输出纯白人偶。保留原片与旧实验，不自动换人或追加付费对照。
 

@@ -4,15 +4,17 @@
 
 在 VF 开发机上，将下列跨项目技能安装到 `~/.agents/skills/`。按职责选装的技能列在第 2 节。此清单用于新机配置和更新已有机器。
 
-| 全局技能                                                                | 跨项目用途           |
-| ----------------------------------------------------------------------- | -------------------- |
+**表 1-1 全局技能**
+
+| 全局技能                                                                        | 跨项目用途           |
+| ------------------------------------------------------------------------------- | -------------------- |
 | [verdantflare-internal-download](verdantflare-internal-download/SKILL.md)       | 通用下载与资料研究   |
-| [verdantflare-atomic-reverseprompt](verdantflare-atomic-reverseprompt/SKILL.md)     | 单图场景反推提示词   |
-| [verdantflare-write-markdown](verdantflare-write-markdown/SKILL.md)     | 文档编写、格式与检查 |
-| [verdantflare-write-plan](verdantflare-write-plan/SKILL.md)             | 研发计划与验收       |
-| [verdantflare-meta-skill](verdantflare-meta-skill/SKILL.md)             | 技能设计与安装       |
+| [verdantflare-atomic-reverseprompt](verdantflare-atomic-reverseprompt/SKILL.md) | 单图场景反推提示词   |
+| [verdantflare-write-markdown](verdantflare-write-markdown/SKILL.md)             | 文档编写、格式与检查 |
+| [verdantflare-write-plan](verdantflare-write-plan/SKILL.md)                     | 研发计划与验收       |
+| [verdantflare-meta-skill](verdantflare-meta-skill/SKILL.md)                     | 技能设计与安装       |
 | [verdantflare-internal-googledrive](verdantflare-internal-googledrive/SKILL.md) | 跨机素材管理         |
-| [verdantflare-meta-agent](verdantflare-meta-agent/SKILL.md)             | 多助手协作           |
+| [verdantflare-meta-agent](verdantflare-meta-agent/SKILL.md)                     | 多助手协作           |
 
 ## 2. 按职责选装
 

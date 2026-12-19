@@ -29,10 +29,12 @@ description: 广告总导演，从品牌简报确定观众应理解的主张或�
 
 ## 2. 能力清单与按任务读取
 
+**表 2-1 能力入口**
+
 | 能力     | 入口                                                                |
 | -------- | ------------------------------------------------------------------- |
 | 广告制作 | [广告制作工作流](references/02.commercial-production.entrypoint.md) |
-| 案例检索 | [广告案例检索](references/03.case-search.entrypoint.md)     |
+| 案例检索 | [广告案例检索](references/03.case-search.entrypoint.md)             |
 | 投放版本 | [投放版本工作流](references/01.campaign-cut.entrypoint.md)          |
 
 > **共享项目数据库与工作流规范**：本导演必须遵循 [导演共享规范：项目数据库、工作流与隔离 Session 契约](../_shared/director-project-workflow.md)（总导演主责建库与冻结归档，过程/成果/素材/归档四区分离，一岗一隔离 Session，调色前置，.md 人机共读 / .json 机器契约）。

@@ -17,16 +17,19 @@ Hub 发布业务按应用、模型、技能、官方创意资产四个流程选�
 
 ## 2. 能力清单与按任务读取
 
-| 能力     | 入口文档                                                          |
-| -------- | ----------------------------------------------------------------- |
-| 更新技能 | [01.skill.entrypoint.md](references/01.skill.entrypoint.md)       |
-| 更新应用 | [02.app.entrypoint.md](references/02.app.entrypoint.md)           |
-| 更新模型 | [03.model.entrypoint.md](references/03.model.entrypoint.md)       |
-| 更新系统 | [04.system.entrypoint.md](references/04.system.entrypoint.md)     |
-| 更新MCP  | [05.mcp.entrypoint.md](references/05.mcp.entrypoint.md)           |
-| 更新渠道 | [06.channel.entrypoint.md](references/06.channel.entrypoint.md)   |
-| 更新底座 | [08.platform.entrypoint.md](references/08.platform.entrypoint.md) |
-| 发布资产 | [09.asset.entrypoint.md](references/09.asset.entrypoint.md)       |
+**表 2-1 能力入口**
+
+| 能力         | 入口文档                                                          |
+| ------------ | ----------------------------------------------------------------- |
+| 更新技能     | [01.skill.entrypoint.md](references/01.skill.entrypoint.md)       |
+| 更新应用     | [02.app.entrypoint.md](references/02.app.entrypoint.md)           |
+| 更新模型     | [03.model.entrypoint.md](references/03.model.entrypoint.md)       |
+| 更新系统     | [04.system.entrypoint.md](references/04.system.entrypoint.md)     |
+| 更新MCP      | [05.mcp.entrypoint.md](references/05.mcp.entrypoint.md)           |
+| 更新渠道     | [06.channel.entrypoint.md](references/06.channel.entrypoint.md)   |
+| 更新模型应用 | [07.modelapp.entrypoint.md](references/07.modelapp.entrypoint.md) |
+| 更新底座     | [08.platform.entrypoint.md](references/08.platform.entrypoint.md) |
+| 发布资产     | [09.asset.entrypoint.md](references/09.asset.entrypoint.md)       |
 
 应用、模型和技能的专员任务共用[更新与恢复流程](references/00.common.workflow.md)。资产按资产专册核验发布快照，底座按声明式更新流程核验。单次请求只加载涉及的能力，复合请求分别建立领域任务，逐项报告实际结果。
 
@@ -50,4 +53,4 @@ python -X utf8 scripts/app_update.py --env-file <项目 .env> studio-upgrade <ap
 python -X utf8 scripts/app_update.py compare before.json after.json
 ```
 
-各子命令、环境变量与判读见[更新应用的工具](references/02.app.entrypoint.md#34-工具)。
+各子命令、环境变量与判读见[更新应用的工具](references/02.app.workflow.md)。

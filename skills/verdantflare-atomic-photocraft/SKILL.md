@@ -18,11 +18,13 @@ description: 通过 VerdantFlare PhotoCraft MCP 执行非破坏性像素级后�
 
 按对外独立交付的后处理任务类型直达对应入口：
 
-| 原子能力 | 入口文档 |
-| :------- | :------- |
-| 人像精修 | [01.portrait-retouch.entrypoint.md](references/01.portrait-retouch.entrypoint.md) |
-| 精准调色 | [02.color-grade.entrypoint.md](references/02.color-grade.entrypoint.md) |
-| 写实伤妆 | [03.sfx-makeup.entrypoint.md](references/03.sfx-makeup.entrypoint.md) |
+**表 2-1 能力入口**
+
+| 原子能力 | 入口文档                                                                                  |
+| :------- | :---------------------------------------------------------------------------------------- |
+| 人像精修 | [01.portrait-retouch.entrypoint.md](references/01.portrait-retouch.entrypoint.md)         |
+| 精准调色 | [02.color-grade.entrypoint.md](references/02.color-grade.entrypoint.md)                   |
+| 写实伤妆 | [03.sfx-makeup.entrypoint.md](references/03.sfx-makeup.entrypoint.md)                     |
 | 氛围合成 | [04.atmosphere-composite.entrypoint.md](references/04.atmosphere-composite.entrypoint.md) |
 
 跨能力公共契约（Project 双锚定输入、五态异步台账、三件套交付与非破坏性红线）见 [00.common.rules.md](references/00.common.rules.md)。

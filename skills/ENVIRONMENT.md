@@ -2,7 +2,7 @@
 
 只在连接、运行客户端或排查配置时读取。配置从受控环境加载；不输出密钥，不用shell执行 `.env`，不把令牌写进命令参数、任务请求或日志。
 
-## Studio入口与身份
+## 1. Studio入口与身份
 
 所有业务MCP的外部入口是Studio。`STUDIO_MCP_URL` 指向当前环境的 `/mcp`，
 `STUDIO_MCP_BEARER_TOKEN` 本身代表用户身份，服务端负责解析真实Core主体；客户端不需要
@@ -22,20 +22,35 @@
 再用 `call` 调用项目操作；没有 `--auth login` 或账号密码输入。旧发布产物可用 `--help`
 检查是否支持 `tools`，调用及版本边界见 [统一客户端](./_shared/project-world-client.md)。
 
-## 附带客户端的实际状态
+## 2. 附带客户端的实际状态
 
-| 入口 | 配置读取 | 兼容边界 |
-| --- | --- | --- |
-| 宿主MCP工具 | 宿主连接与鉴权 | 首选；使用实际发现的工具和当前Project上下文 |
-| `studio-workspace` | 进程 `STUDIO_MCP_URL` / `STUDIO_MCP_BEARER_TOKEN` | 只接受HTTPS或本机loopback HTTP；负责中央Project/Artifact工作副本、上传与恢复 |
-| Image `scripts/image_client.py` | 优先Studio变量，兼容Image变量；缺项从 `IMAGE_MCP_ENV_FILE` 或向上首个 `.env` 补齐 | 已适配 Studio `/mcp` JSON-RPC（`image.import/create/edit/status/result/rate_content`）及 `/apps/image/artifacts/{artifact_id}/content` 受控下载，同时保留旧 REST 兼容 |
-| Video `scripts/video_client.py` 的MCP分支 | 优先Studio变量，兼容Video变量 | 新H3生成发现 `video.create`，按 `video.capabilities` 解析渠道；`video.import` 接入授权图片；旧宿主须显式渠道，缺少导入工具不代表生成工具不可用 |
-| Video旧SD2分支 | `VERDANTFLARE_VIDEO_ENV_FILE` 或平台历史配置 | 旧公共API/S3客户端，不作为新Studio任务的默认入口 |
-| 显式调用 `scripts/load_env.py` 的集成 | 进程 > 技能目录 `.env` > 当前目录向上首个 `.env` | helper不是所有CLI的自动加载器，子进程不会修改父进程环境 |
+- **宿主MCP工具**　宿主连接与鉴权
+
+  首选；使用实际发现的工具和当前Project上下文
+
+- **`studio-workspace`**　进程 `STUDIO_MCP_URL` / `STUDIO_MCP_BEARER_TOKEN`
+
+  只接受HTTPS或本机loopback HTTP；负责中央Project/Artifact工作副本、上传与恢复
+
+- **Image `scripts/image_client.py`**　优先Studio变量，兼容Image变量；缺项从 `IMAGE_MCP_ENV_FILE` 或向上首个 `.env` 补齐
+
+  已适配 Studio `/mcp` JSON-RPC（`image.import/create/edit/status/result/rate_content`）及 `/apps/image/artifacts/{artifact_id}/content` 受控下载，同时保留旧 REST 兼容
+
+- **Video `scripts/video_client.py` 的MCP分支**　优先Studio变量，兼容Video变量
+
+  新H3生成发现 `video.create`，按 `video.capabilities` 解析渠道；`video.import` 接入授权图片；旧宿主须显式渠道，缺少导入工具不代表生成工具不可用
+
+- **Video旧SD2分支**　`VERDANTFLARE_VIDEO_ENV_FILE` 或平台历史配置
+
+  旧公共API/S3客户端，不作为新Studio任务的默认入口
+
+- **显式调用 `scripts/load_env.py` 的集成**　进程 > 技能目录 `.env` > 当前目录向上首个 `.env`
+
+  helper不是所有CLI的自动加载器，子进程不会修改父进程环境
 
 兼容变量 `IMAGE_MCP_URL` / `VIDEO_MCP_URL` 不授权下游独立公网入口。下载按宿主返回的受控路径解析；不能将 `/mcp` 与下载路径直接拼接，也不向跨域URL转发凭据。
 
-## 历史SD2配置
+## 3. 历史SD2配置
 
 旧安装使用 `VERDANTFLARE_VIDEO_API_KEY`、`VERDANTFLARE_VIDEO_S3_ACCESS_KEY`、`VERDANTFLARE_VIDEO_S3_SECRET_KEY`，平台文件位于 `%LOCALAPPDATA%/VerdantFlare/Video/.env` 或 `~/.config/verdantflare/video/.env`。这些不是Studio MCP的必填变量。
 
