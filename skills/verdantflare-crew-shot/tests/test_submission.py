@@ -146,7 +146,12 @@ class SubmissionTests(unittest.TestCase):
         self.assertEqual({'submitted', 'recovered'}, {r['state'] for r in results})
         self.assertEqual(self.adapter.create.call_count, 1)
         self.assertEqual(json.loads(self.journal.read_text())['core_sha256'], self.checked['core_sha256'])
-        self.assertEqual(self.journal.stat().st_mode & 0o777, 0o600)
+        if sys.platform == 'win32':
+            # Windows stat synthesizes permission bits and does not report ACLs.
+            self.assertTrue(self.journal.is_file())
+            self.assertFalse(self.journal.is_symlink())
+        else:
+            self.assertEqual(self.journal.stat().st_mode & 0o777, 0o600)
 
     def test_existing_receipt_cannot_recover_another_shot(self):
         with patch.object(gate, 'check', return_value=self.checked):

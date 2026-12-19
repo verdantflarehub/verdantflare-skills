@@ -1,4 +1,4 @@
-"""Unit tests for Xinpianchang Shotlab AI Canvas dissection in verdantflare-meta-download."""
+"""Unit tests for Xinpianchang Shotlab AI Canvas dissection in verdantflare-internal-download."""
 from __future__ import annotations
 
 import json
@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPTS_DIR = ROOT / "skills" / "verdantflare-meta-download" / "scripts"
+SCRIPTS_DIR = ROOT / "skills" / "verdantflare-internal-download" / "scripts"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 

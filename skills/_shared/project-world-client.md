@@ -14,7 +14,7 @@ loopback HTTP。客户端无需额外登录；认证失败时检查服务端令�
 `.vf` 或日志。输入输出均为 UTF-8 JSON，Windows 子进程读取须明确 UTF-8。
 
 直接可用的 Studio MCP 工具仍优先使用；CLI 是需要本地文件读写或外部进程调用时的入口。
-独立任务可从 [Project](../verdantflare-project/SKILL.md) 或 [Artifact](../verdantflare-artifact/SKILL.md) 进入；
+独立任务可从 [Project](../verdantflare-atomic-project/SKILL.md) 或 [Artifact](../verdantflare-atomic-artifact/SKILL.md) 进入；
 已有明确服务参数的制作流程不需要额外加载所有技能。Blender 实例保存已在服务内完成上传与提交，不在客户端重复执行。
 
 认证排查见 [环境说明](../ENVIRONMENT.md)。媒体工具可见而 `project.*` / `artifact.*` 不可见时，

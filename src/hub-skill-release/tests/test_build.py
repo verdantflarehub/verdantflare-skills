@@ -32,17 +32,18 @@ class BuildTests(unittest.TestCase):
                                    'files': ['SKILL.md', 'references/use.md']}]}
         sources = {
             'recipe.json': json.dumps(self.recipe),
-            'skills/verdantflare-artifact/SKILL.md': '---\nname: verdantflare-artifact\n---\n# Artifact\n\n## 1. Scope\n',
-            'skills/verdantflare-artifact/references/use.md': 'Reference\n',
+            'skills/verdantflare-atomic-artifact/SKILL.md': '---\nname: verdantflare-atomic-artifact\n---\n# Artifact\n\n## 1. Scope\n',
+            'skills/verdantflare-atomic-artifact/references/use.md': 'Reference\n',
             'src/hub-skill-release/build.py': MODULE.read_text(),
             b.LINTER: FAKE_LINTER,
+            'src/hub-skill-release/source_names.json': MODULE.with_name('source_names.json').read_text(),
             'src/hub-skill-release/guides/Install.md': '# Install {{release_id}}\n\n{{skills}}\n',
             'src/hub-skill-release/guides/USER-SKILLS.md': '# Skills {{release_id}}\n\n{{skills}}\n',
         }
         for name, content in sources.items():
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(content)
+            path.write_text(content, newline="\n")
 
     def build(self, dirty=False, allow_dirty=False):
         with patch.object(b, 'git_state', return_value={'commit': 'c' * 40, 'dirty': dirty}):
@@ -76,8 +77,8 @@ class BuildTests(unittest.TestCase):
         archive_path = self.root / 'retained.zip'
         archive_path.write_bytes(original)
         sid = 'verdantflare-artifact'
-        (self.root / 'skills' / sid / 'SKILL.md').write_text('# Updated Artifact\n\n## 1. Scope\n<!-- image-routing:start -->\nHonor explicit route.\n<!-- image-routing:end -->\n')
-        (self.root / 'skills' / sid / 'references/use.md').write_text('Unrelated pending change\n')
+        (self.root / 'skills' / b.public_projection.source_id(sid) / 'SKILL.md').write_text('# Updated Artifact\n\n## 1. Scope\n<!-- image-routing:start -->\nHonor explicit route.\n<!-- image-routing:end -->\n')
+        (self.root / 'skills' / b.public_projection.source_id(sid) / 'references/use.md').write_text('Unrelated pending change\n')
         with patch.object(b, 'git_state', return_value={'commit': 'd' * 40, 'dirty': False}):
             kept = b.build(self.root, 'recipe.json', '0.1.1-test.1',
                            retained_archive=archive_path, retained_digest=b.sha(original))
@@ -117,7 +118,7 @@ class BuildTests(unittest.TestCase):
         old_id = 'verdantflare-crew-skillupdate'
         new_id = 'verdantflare-meta-skillupdate'
         for sid in (old_id, new_id):
-            path = self.root / 'skills' / sid / 'SKILL.md'
+            path = self.root / 'skills' / b.public_projection.source_id(sid) / 'SKILL.md'
             path.parent.mkdir(parents=True)
             path.write_text(f'# {sid}\n')
         self.recipe['skills'].append({'id': old_id, 'requires': [], 'files': ['SKILL.md']})
@@ -129,7 +130,7 @@ class BuildTests(unittest.TestCase):
         self.recipe['skills'][-1]['id'] = new_id
         recipe_path.write_text(json.dumps(self.recipe))
         # The selected recipe now includes a local edit to an unrelated skill source.
-        (self.root / 'skills/verdantflare-artifact/references/use.md').write_text('Unreleased edit\n')
+        (self.root / 'skills/verdantflare-atomic-artifact/references/use.md').write_text('Unreleased edit\n')
         candidate = b.build(self.root, 'recipe.json', '0.1.1-test.1',
                             retained_archive=archive_path, retained_digest=b.sha(original),
                             remove_skill_ids=[old_id])
@@ -175,7 +176,7 @@ class BuildTests(unittest.TestCase):
             b.validate_recipe(recipe)
 
     def test_source_symlink(self):
-        original = self.root / 'skills/verdantflare-artifact/SKILL.md'
+        original = self.root / 'skills/verdantflare-atomic-artifact/SKILL.md'
         original.unlink()
         original.symlink_to(self.root / 'recipe.json')
         with self.assertRaisesRegex(ValueError, 'symlink'):
@@ -192,7 +193,7 @@ class BuildTests(unittest.TestCase):
             b.zip_bytes({'a.md': b'ab'})
 
     def test_missing_or_empty_skill(self):
-        leaf = self.root / 'skills/verdantflare-artifact/SKILL.md'
+        leaf = self.root / 'skills/verdantflare-atomic-artifact/SKILL.md'
         leaf.write_text(' \n')
         with self.assertRaisesRegex(ValueError, 'empty SKILL'):
             self.build()
@@ -212,7 +213,7 @@ class BuildTests(unittest.TestCase):
                 b.safe_path(name)
 
     def test_lint_failure_blocks_release(self):
-        (self.root / 'skills/verdantflare-artifact/LINT_FAIL').write_text('')
+        (self.root / 'skills/verdantflare-atomic-artifact/LINT_FAIL').write_text('')
         with self.assertRaisesRegex(ValueError, r'skill lint failed:\nverdantflare-artifact:\nFAIL'):
             self.build()
 

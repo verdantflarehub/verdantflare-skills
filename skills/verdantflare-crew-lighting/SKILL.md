@@ -25,4 +25,4 @@ description: 为人物面部、关键动作与叙事揭示主动设计电影级�
 
 从现有片场灯位、白模、实拍预览或正式参考取证。需要新预览时按授权使用图像制作或片场工具，记录其来源和版本。
 
-通过宿主的 verdantflare-project 能力登记项目数据，按[专员接单与回交](../_shared/crew-task.md)领取委托、报告进展和恢复待审任务。
+通过宿主的 verdantflare-atomic-project 能力登记项目数据，按[专员接单与回交](../_shared/crew-task.md)领取委托、报告进展和恢复待审任务。

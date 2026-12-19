@@ -38,7 +38,7 @@ class CrewSessionTests(unittest.TestCase):
                     self.assertIn("_shared/crew-task.md#11-岗位分工与执行", path.read_text())
 
     def test_unknown_or_wrong_type(self):
-        for skill in ("Production", "verdantflare-crew-production", "verdantflare-video", "../story"):
+        for skill in ("Production", "verdantflare-crew-production", "verdantflare-atomic-video", "../story"):
             with self.assertRaises(ValueError):
                 self.check(order=dict(self.order, skill=skill))
 
@@ -70,7 +70,7 @@ class CrewSessionTests(unittest.TestCase):
             result = self.check(host=self.host, receipt=receipt, intake=self.receipt)
             self.assertEqual(result["action"], "verify_evidence")
         for changes in ({"phase": "return"}, {"session": "B"}, {"revision": "old"},
-                        {"generation": 1}, {"loaded_skill": "verdantflare-video"},
+                        {"generation": 1}, {"loaded_skill": "verdantflare-atomic-video"},
                         {"purpose": "training"}, {"reviewer": "other"}):
             with self.assertRaises(ValueError):
                 self.check(host=self.host, receipt=dict(self.receipt, **changes))

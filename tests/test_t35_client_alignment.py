@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-_SCRIPT = Path(__file__).resolve().parents[1] / "skills" / "verdantflare-video" / "scripts" / "video_client.py"
+_SCRIPT = Path(__file__).resolve().parents[1] / "skills" / "verdantflare-atomic-video" / "scripts" / "video_client.py"
 if str(_SCRIPT.parent) not in sys.path:
     sys.path.insert(0, str(_SCRIPT.parent))
 _SPEC = importlib.util.spec_from_file_location("video_client_t35", _SCRIPT)

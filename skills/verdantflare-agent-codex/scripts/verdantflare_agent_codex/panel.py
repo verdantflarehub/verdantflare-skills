@@ -155,7 +155,35 @@ async def connect_panel(config, task):
         for client, _ in candidates:
             await client.close()
 
+async def inspect_panel_host(socket, cwd):
+    """Read the bound VS Code window's permission database before creating a session."""
+    endpoint = Path(socket)
+    probe_id = str(uuid.uuid4())
+    request = endpoint.with_name(f'{endpoint.name}.open.{uuid.uuid4()}')
+    temporary = request.with_suffix('.tmp.' + str(uuid.uuid4()))
+    receipt = request.with_name(request.name + '.reply')
+    try:
+        temporary.write_text(json.dumps({'cwd': cwd, 'thread_id': probe_id, 'action': 'inspect'}), encoding='utf8')
+        temporary.replace(request)
+        async with asyncio.timeout(20):
+            while not receipt.is_file():
+                await asyncio.sleep(.1)
+        reply = json.loads(receipt.read_text(encoding='utf8'))
+        database = reply.get('permission_database')
+        if reply.get('thread_id') != probe_id or not isinstance(database, str) or not database:
+            raise BridgeError('OWNER_UNAVAILABLE', 'VS Code did not confirm the bound workspace permission store',
+                              reason=reply.get('reason') or 'panel_binding_mismatch')
+        return database
+    except TimeoutError:
+        raise BridgeError('OWNER_UNAVAILABLE', 'No window receipt; retry creation with the original request ID') from None
+    finally:
+        temporary.unlink(missing_ok=True)
+        request.unlink(missing_ok=True)
+        receipt.unlink(missing_ok=True)
+
+
 async def create_panel_session(config, store, args):
+    from .permissions import assert_effective_selection, assert_selection_current, read_selection
     hosts = [host for host in config['hosts'] if canonical(host['cwd']) == args['cwd']]
     if len(hosts) != 1:
         raise BridgeError('OWNER_UNAVAILABLE', 'Select a uniquely bound project window before creating a session')
@@ -165,7 +193,11 @@ async def create_panel_session(config, store, args):
     try:
         first, thread_id, opened = store.reserve_panel_creation(args)
         if first:
-            result = await client.call('thread/start', {'cwd': args['cwd']})
+            database = await inspect_panel_host(host['socket'], args['cwd'])
+            selection = await asyncio.to_thread(read_selection, database)
+            await asyncio.to_thread(assert_selection_current, database, selection)
+            result = await client.call('thread/start', {'cwd': args['cwd'], **selection.request_fields()})
+            assert_effective_selection(selection, result)
             thread = result['thread']
             thread_id = str(uuid.UUID(thread['id']))
             if canonical(thread['cwd']) != args['cwd']:
@@ -203,7 +235,11 @@ async def open_panel_tab(socket, cwd, thread_id, *, inspect_only=False):
                 await asyncio.sleep(.1)
         reply = json.loads(receipt.read_text(encoding='utf8'))
         if reply.get('opened') is not True or reply.get('thread_id') != thread_id:
-            raise BridgeError('OWNER_UNAVAILABLE', 'VS Code did not confirm the requested session tab')
+            if reply.get('thread_id') == thread_id and reply.get('opened') is False:
+                raise BridgeError('OWNER_UNAVAILABLE', 'Open the target session as an editor tab in the bound VS Code workspace',
+                                  reason='panel_tab_not_open')
+            raise BridgeError('OWNER_UNAVAILABLE', 'VS Code did not confirm the requested session tab',
+                              reason='panel_binding_mismatch')
         return reply
     except TimeoutError:
         raise BridgeError('OWNER_UNAVAILABLE', 'No window receipt; retry creation with the original request ID') from None

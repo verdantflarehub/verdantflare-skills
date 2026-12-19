@@ -1,0 +1,28 @@
+id: FH-001
+style_id: fan-hua
+title: 门开了一半
+identity_ref: null
+subject: 三十多岁的上海女子，齐肩黑发，深棕羊毛大衣。
+beat: 夜上海餐厅门前，玻璃门半开。听见有人叫她，眼睛先看向画左，双肩还朝门内，嘴角未动。右手在胸高处停握黄铜竖把。
+frame: 横幅胸上近景，人居右，左缘一线虚焦门框，右手与脸处在相近焦平面，手指完整入画。
+narrative:
+  emotion: 意外听见熟悉的声音，惊喜还没变成笑容。
+  first_read: 第一眼看她停住的眼神。
+  motivation: 门刚推开，门楣暖灯透过门缝落在她脸上。
+  reveal_hide: 一侧眉骨和鼻梁受光，另一侧眼窝和下颌隐入阴影，暗眼留一点反光。
+  focus_falloff: 脸最清楚，手与门把的接触可辨，门外人群和灯牌化成虚影。
+camera:
+  aspect: "16:9"
+  full_frame_mm: 85
+  f_number: 2.8
+  distance_m: 2.6
+  eye_offset_cm: -12
+  pitch_deg: 1
+  roll_deg: 0
+  perspective: 略低机位微仰，垂直门框端正，五官比例自然。
+  focus: 焦点落在近眼，睫毛清晰，仍能辨认手指扣住门把的关系，远处招牌字形消失。
+lighting:
+  key_kelvin: 3200
+  azimuth_deg: 45
+  elevation_deg: 30
+  effect: 画右上方餐厅门灯照亮颧骨，鼻影柔和，弱补光保留暗眼层次。街灯映入门玻璃，最亮灯芯落在肩外。

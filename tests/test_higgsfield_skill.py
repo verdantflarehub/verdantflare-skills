@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-SCRIPTS = Path(__file__).resolve().parents[1] / "skills/verdantflare-video/scripts"
+SCRIPTS = Path(__file__).resolve().parents[1] / "skills/verdantflare-atomic-video/scripts"
 sys.path.insert(0, str(SCRIPTS))
 sys.path.insert(0, str(SCRIPTS.parent / "tests"))
 from mcp_fixture import schemas

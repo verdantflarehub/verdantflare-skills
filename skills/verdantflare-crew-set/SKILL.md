@@ -28,7 +28,7 @@ description: 场景与数字片场设计专员，负责空间白模与先验导�
 
 ## 3. 工具与命令
 
-通过宿主取得固定的项目引用，按[专员接单与回交](../_shared/crew-task.md)记录输入、执行轮次和交付；白模与先验调用 `Blender MCP`（`scene.export_camera_depth_priors` / `scene.analyze_blindspots`），死角补拍与母带调用 `Image MCP` / `Video MCP`，5090 重建、作业轮询、取消回收与原子发布统一委托 [verdantflare-world](../verdantflare-world/SKILL.md)。AAA 写实世界交付附带确定性校验与采集脚本：
+通过宿主取得固定的项目引用，按[专员接单与回交](../_shared/crew-task.md)记录输入、执行轮次和交付；白模与先验调用 `Blender MCP`（`scene.export_camera_depth_priors` / `scene.analyze_blindspots`），死角补拍与母带调用 `Image MCP` / `Video MCP`，5090 重建、作业轮询、取消回收与原子发布统一委托 [verdantflare-atomic-world](../verdantflare-atomic-world/SKILL.md)。AAA 写实世界交付附带确定性校验与采集脚本：
 
 ```text
 python -X utf8 scripts/generate_capture_rig.py --center 0 0 0 --radius 12 --out .tmp/capture_rig.json

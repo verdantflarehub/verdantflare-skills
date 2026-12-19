@@ -5,4 +5,4 @@ __pycache__/
 .env
 
 # Private provider binaries and OAuth handover state belong to the local skill runtime.
-skills/verdantflare-video/.runtime/
+/skills/*/.runtime/

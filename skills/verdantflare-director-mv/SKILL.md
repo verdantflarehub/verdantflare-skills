@@ -7,6 +7,8 @@ description: 音乐 MV 总导演按舞台演唱、舞蹈、剧情叙事或舞台
 
 ## 1. 范围与边界
 
+**仅在 VF 服务端制作。** 用户电脑只做文字编排、查回执和 Studio 在线审看。禁止下载、中转、缓存制作素材，禁止本机预演、抽帧、剪辑、混音或渲染，也不能委托其他岗位或脚本代做。按本次最终交付目标，在首次生成前、换项目或目标、恢复拍摄时核实 VF 全程可用。多镜须有服务端素材交接、剪辑、所需声轨及交片能力。缺项交回已有成果与具体缺口，禁止拆成单镜绕过。
+
 首轮按[导演共享规范](../_shared/director-project-workflow.md#11-首轮镜头设计)沿母带定观看视点和切点，再委托分镜。项目建库、冻结归档、四区及岗位 Session 遵循同一规范。
 
 接单、续作与返修时须执行[岗位分工与执行](../_shared/crew-task.md#11-岗位分工与执行)，再按本岗方法处理本次委托。
@@ -39,7 +41,7 @@ description: 音乐 MV 总导演按舞台演唱、舞蹈、剧情叙事或舞台
 
 四种拍摄模板共用[音乐 MV 总导演默认工作流程（草稿）](references/00.common.workflow.md)，各模板补充对应形态的拍摄和审看要求。
 
-总导演依次接收委托、制定流程、制定数据库。首次制作派单前须由总导演完成建库，为本片所有过程与结果文档建立占位，制作期间由总导演持续登记审核意见。工作流必须遵循「做什么 / 谁做 / 验收门禁」铁三角与固定七章结构。[工作流编写与执行规范](references/00.common.workflow-spec.md) · [项目数据库模板](resources/templates/database.md)
+总导演依次接收委托、制定流程、制定数据库。首次制作派单前须由总导演完成建库，为本片所有过程与结果文档建立占位，制作期间由总导演持续登记审核意见。工作流必须遵循「做什么 / 谁做 / 验收门禁」铁三角与固定七章结构。[工作流编写与执行规范](references/workflow-spec.md) · [项目数据库模板](resources/templates/database.md)
 
 首次派单前，按[项目流程模板](resources/templates/01.Workflow.md)将所选拍摄形态落实到本片，写明从分镜、拍摄、审片、剪辑到后期交付的责任、依赖和审看位置。同时提交同版本的流程 SVG，由出品人审阅各阶段分工、提出要求或委托总导演代审。项目入口同时索引母带、资产、Take 与审核记录，供出品人定位当前版本，供各工种取用输入、交回成果。
 
@@ -47,24 +49,18 @@ description: 音乐 MV 总导演按舞台演唱、舞蹈、剧情叙事或舞台
 
 30 秒高潮版按 Block 精修，90 秒以上全长 TV 版可按素材池组织覆盖。根据委托指定的时长、画幅和发行规格选用相应做法。[30 秒高潮版](references/01.mv-30s.entrypoint.md) · [全长 TV 素材池](references/02.mv-tv-pool.entrypoint.md)
 
-角色设定与定妆由角色专员承接。单镜专员按正式输入调用图像或视频技能，自检后交回候选 Take。执行导演按母带交回段落粗剪，总导演连看相邻段落，记录选用版本及修改意见，按项目审核记录交付成片。歌曲修复交由音乐技能处理。[角色专员](../verdantflare-crew-character/SKILL.md) · [图像技能](../verdantflare-image/SKILL.md) · [视频技能](../verdantflare-video/SKILL.md) · [音乐技能](../verdantflare-music/SKILL.md) · [审核与验收](references/00.common.acceptance.md)
+角色设定与定妆由角色专员承接。单镜专员按正式输入调用图像或视频技能，自检后交回候选 Take。执行导演按母带交回段落粗剪，总导演连看相邻段落，记录选用版本及修改意见，按项目审核记录交付成片。歌曲修复交由音乐技能处理。[角色专员](../verdantflare-crew-character/SKILL.md) · [图像技能](../verdantflare-atomic-image/SKILL.md) · [视频技能](../verdantflare-atomic-video/SKILL.md) · [音乐技能](../verdantflare-atomic-music/SKILL.md) · [审核与验收](references/00.common.acceptance.md)
 
 阶段成果沿用原 Studio 项目的 `project_id`。根目录 `project.json` 保存本领域时钟与编排，`.vf/project.json` 由服务维护通用 ProjectManifest 投影。MCP 能力缺失时记录阻塞，模型变更、GPU 与部署操作遵循原授权范围。[配置排查](../ENVIRONMENT.md)
 
 ### 2.3 总导演对送审版本的质量负责
 
-总导演从可定位的作品片段学习导演手法。编制方案时先拉片，再把拆出的色彩、表演或剪辑方法用于一段带声预演，依据观看效果决定哪些手法贯穿全片。具体工作见[默认流程第 4 节](references/00.common.workflow.md#4-定导演意图审看粗分镜)。
-
-MV 总导演维护[哇塞库](references/wow-library.md)（含 101–110 思想的哇塞与开放叙事），对项目卖点的提案与兑现负责。出品人要求“三个哇塞”时，在导演方案阶段先交三个能向投资人复述的点子。题材混搭、经典致敬、视觉奇观、表演绝活或开放叙事都可独立成案。出品人选中后，再发展为具体场面并呈报样片。[本片三个哇塞提案](resources/templates/database/direction-result.md#2-本片三个哇塞)
-
-当作品采用冰山叙事、不可靠记忆或多义性表达时，按需启用[创作方法论（DM-002）](references/00.common.methodology.md)：先立可独立成立的明线娱乐体验，再配置场外世界与视觉母题，并在派单前登记「授权差异白名单」以防下游表演泄密、摄影寻证、剪辑复盘或审片误修叙事母题；直叙温情或纯舞台作品无需强加暗线。
-
-四种模板共用三次看片判断。拍前，总导演把音乐节拍、叙事节拍与情绪的积累和释放落实到带声分镜；拍中，承接段落的执行导演连看粗剪，判断重复段落有无推进；送审前，剪辑专员试剪有疑问的镜头，总导演连看全片决定保留、重剪或补拍。具体材料、退回对象与复看条件见[三次质量判断](references/00.common.acceptance.md#5-作品质量的三次判断)。
+从拉片到带声预演，按[默认流程](references/00.common.workflow.md)审看卖点、叙事和剪辑效果。
 
 ## 3. 工具与命令
 
 人工选片由导演在当前对话呈现候选、接收回复并按范围回写原 Studio 审核记录。材料、版本与接收方按[剧组交接](../_shared/crew-task.md#3-汇报与停止)核对。
 
-本技能经宿主 Studio MCP 调度 Project / Artifact / Image / Video / Music 工具链；本地环境加载辅助脚本见 [load_env.py](scripts/load_env.py)，各单元确定性拼图与切片脚本位于项目内 `units/<Block_ID>/source/build/`（如 `compose_inputs.go`、`split_wav.go`）。JSON 机器契约样例见 [schemas.md](references/schemas.md)。
+本技能经宿主 Studio MCP 调度 Project、Artifact、Image、Video、Music 和所需后期服务。拼图、母带切片均须 VF 执行。字段参考 [schemas.md](references/schemas.md)。
 
-收全长或节选工作片时，按[母带与工作片检查](scripts/check_master_cut.py)比对 Studio 固定母带、该版应覆盖的采样区间和画面结束位置。用法见[段落回收](references/00.common.rules.md#6-段落派单与粗剪回收)。
+收全长或节选工作片时，依据 VF 检测报告比对 Studio 固定母带、该版应覆盖的采样区间和画面结束位置。见[段落回收](references/00.common.rules.md#6-段落派单与粗剪回收)。

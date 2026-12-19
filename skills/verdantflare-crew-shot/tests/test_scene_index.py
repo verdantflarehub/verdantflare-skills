@@ -47,7 +47,7 @@ class SceneIndexTests(unittest.TestCase):
         imports = [dict(key=k, artifact_id=k, sha256=v['sha256']) for k,v in self.shot['references'].items()]
         request = dict(route='fal', model='bytedance-seedance-2.0-reference-to-video',
                        budget_limit='0.10', references={'images': slots})
-        video_scripts = Path(gate.__file__).resolve().parents[2] / 'verdantflare-video/scripts'
+        video_scripts = Path(gate.__file__).resolve().parents[2] / 'verdantflare-atomic-video/scripts'
         sys.path.insert(0, str(video_scripts))
         try:
             from shot_prompt import compile_request

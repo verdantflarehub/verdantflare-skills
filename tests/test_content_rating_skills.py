@@ -8,12 +8,12 @@ from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 MEDIA_SKILLS = {
-    "verdantflare-image": "image.rate_content",
-    "verdantflare-speech": "speech.rate_content",
-    "verdantflare-music": "music.rate_content",
-    "verdantflare-video": "video.rate_content",
+    "verdantflare-atomic-image": "image.rate_content",
+    "verdantflare-atomic-speech": "speech.rate_content",
+    "verdantflare-atomic-music": "music.rate_content",
+    "verdantflare-atomic-video": "video.rate_content",
     "verdantflare-music-mv": ".rate_content",
-    "x-verdantflare-short-drama": ".rate_content",
+    "verdantflare-director-shortdrama": ".rate_content",
 }
 
 
@@ -57,21 +57,21 @@ class ContentRatingSkillTests(unittest.TestCase):
         self.assertEqual(len(set(rubric_texts.values())), 1, "All skill rubric copies must be identical")
 
     def test_video_and_audio_specific_k09_requirements(self):
-        video_step = (ROOT / "skills" / "verdantflare-video" / "references" / "content-rating-step.md").read_text(
+        video_step = (ROOT / "skills" / "verdantflare-atomic-video" / "references" / "content-rating-step.md").read_text(
             encoding="utf-8"
         )
         self.assertIn("至少每 2 秒一帧", video_step)
         self.assertIn("不少于 8 帧", video_step)
         self.assertIn("镜头切换处的关键帧", video_step)
 
-        for audio_skill in ("verdantflare-speech", "verdantflare-music"):
+        for audio_skill in ("verdantflare-atomic-speech", "verdantflare-atomic-music"):
             step_text = (ROOT / "skills" / audio_skill / "references" / "content-rating-step.md").read_text(
                 encoding="utf-8"
             )
             self.assertIn("未转写音频", step_text)
 
     def test_image_skill_includes_moss_image_engine_notes(self):
-        image_dir = ROOT / "skills" / "verdantflare-image"
+        image_dir = ROOT / "skills" / "verdantflare-atomic-image"
         skill_md = (image_dir / "SKILL.md").read_text(encoding="utf-8")
         moss_ref = image_dir / "references" / "moss-image.md"
         self.assertTrue(moss_ref.is_file())

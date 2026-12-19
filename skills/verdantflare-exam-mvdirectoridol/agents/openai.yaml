@@ -1,0 +1,6 @@
+interface:
+  display_name: "VerdantFlare 实验 · 偶像团体 MV 导演"
+  short_description: "独立验证 HappyWan 女团 MV 的音乐拆解、中心交接和分镜设计"
+  default_prompt: "使用 $verdantflare-exam-mvdirectoridol，根据本轮素材独立设计偶像团体 MV，列出待审事项。"
+policy:
+  allow_implicit_invocation: false

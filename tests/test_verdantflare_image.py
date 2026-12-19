@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""verdantflare-image 技能与客户端自动化测试套件。"""
+"""verdantflare-atomic-image 技能与客户端自动化测试套件。"""
 
 import argparse
 import hashlib
@@ -13,7 +13,7 @@ from threading import Thread
 import unittest
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
-SKILL_DIR = ROOT_DIR / "skills" / "verdantflare-image"
+SKILL_DIR = ROOT_DIR / "skills" / "verdantflare-atomic-image"
 SCRIPTS_DIR = SKILL_DIR / "scripts"
 TEST_PROJECT_ID = "0199c6d3-6d00-7a21-8b4c-123456789abc"
 sys.path.insert(0, str(SCRIPTS_DIR))
@@ -161,7 +161,7 @@ class TestVerdantflareImage(unittest.TestCase):
     def test_skill_frontmatter(self):
         """检查 SKILL.md Frontmatter 名称与默认模型标记正确性。"""
         content = (SKILL_DIR / "SKILL.md").read_text(encoding="utf-8")
-        self.assertIn("name: verdantflare-image", content)
+        self.assertIn("name: verdantflare-atomic-image", content)
         self.assertNotIn("name: verdantflare-image-codex", content)
         self.assertIn("GPT Image 2.6", content)
         self.assertIn("gpt-image-2.6-sunburst", content)

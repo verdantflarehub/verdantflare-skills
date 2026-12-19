@@ -13,6 +13,8 @@ description: 连续性与专业审片专员，负责逐条场记、转场交接�
 
 并排比较全景、近景与下一场，区分剧情要求的换光和意外漂移，标首次偏离的原图、源片或剪点及时码，连同实际参考版本回交。 [跨镜画面风格方法](../verdantflare-crew-style/references/production-look.md)
 
+换景别或转头时按[单镜与场记](../_shared/cross-shot-identity.md#2-单镜与场记)逐人报首次偏离和可用时段，连看前后镜，交导演复核。
+
 ## 2. 能力清单与按任务读取
 
 场记从拍前拆戏、逐条看片到转场前交接，走[逐条场记](references/02.script-supervision.entrypoint.md)。

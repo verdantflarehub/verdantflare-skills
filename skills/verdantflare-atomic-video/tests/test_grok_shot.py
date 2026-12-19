@@ -1,0 +1,77 @@
+import copy
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import grok_shot as g
+
+
+class GrokShotTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.path = self.root / "Shot.yaml"
+        self.data = dict(id="s", subject="A", frame="B", beat="C", camera={"aspect":"9:16"},
+                         video=dict(target="Grok Video", duration_s=2, timeline=[
+                             dict(span_s=[0,1], line="等我", acting="smile"),
+                             dict(span_s=[1,2], line=None, acting="wait", sound="rain")]))
+
+    def compile(self, **kwargs):
+        self.path.write_text(json.dumps(self.data, ensure_ascii=False), encoding="utf8")
+        return g.compile_yaml(self.path, root=self.root, project="p", model="grok-imagine-video", **kwargs)
+
+    def test_repeat_and_sound(self):
+        with patch("socket.socket.connect",side_effect=AssertionError):
+            a = self.compile()
+            self.assertEqual(a,self.compile())
+            self.assertEqual(a["request"]["mode"],"text_to_video")
+            self.data["video"]["timeline"][1]["sound"]="wind"
+            b = self.compile()
+            self.assertEqual(a["request"]["prompt"].replace("rain","wind"),b["request"]["prompt"])
+
+    def test_yaml_limits(self):
+        for bad in ("a: 1\na: 2", "a: &a 1\nb: *a", "!!python/object:object {}", "["*18+"]"*18, "x"*262145):
+            self.path.write_text(bad,encoding="utf8")
+            with self.assertRaises(ValueError):
+                g.load_shot(self.path)
+
+    def test_model_and_shape(self):
+        for delta in [dict(schema_version=2),dict(generation={}),dict(video=None),
+                      dict(identity_ref="unknown"),dict(subject="x"*16001)]:
+            with self.assertRaises(ValueError):
+                g.render({**self.data,**delta},"grok-imagine-video") if "identity_ref" not in delta else g.compile_yaml(
+                    self.write_identity(),root=self.root,project="p",model="grok-imagine-video")
+        for field in ["audio_track","images","force_frame","target"]:
+            data=copy.deepcopy(self.data)
+            data["video"][field]="unsupported"
+            with self.assertRaises(ValueError):
+                g.render(data,"grok-imagine-video")
+
+    def write_identity(self):
+        self.path.write_text(json.dumps(dict(self.data,identity_ref="unknown")),encoding="utf8")
+        return self.path
+
+    def test_spans(self):
+        for span in [[1.1,2],[0.9,2],[1,3],[1,1],[1,1.8]]:
+            self.data["video"]["timeline"][1]["span_s"]=span
+            with self.assertRaises(ValueError):
+                self.compile()
+
+    def test_assets(self):
+        from PIL import Image
+        for path in ["../other","absent","C:/bad"]:
+            with self.assertRaises(ValueError):
+                self.compile(first_frame=path)
+        Image.new("RGB",(9,16)).save(self.root/"a.png")
+        result=self.compile(first_frame="a.png")
+        self.assertFalse(result["ready"])
+        receipt=dict(project_id="p",purpose="first_frame",artifact=dict(project_id="p",artifact_id="art_1",sha256=result["image_sha256"]))
+        self.assertTrue(self.compile(first_frame="a.png",receipt=receipt)["ready"])
+        receipt["project_id"]="other"
+        with self.assertRaises(ValueError):
+            self.compile(first_frame="a.png",receipt=receipt)

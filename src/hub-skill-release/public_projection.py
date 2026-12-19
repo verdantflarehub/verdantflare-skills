@@ -3,11 +3,14 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
+import json
+from pathlib import Path
 import posixpath
 import re
 from urllib.parse import unquote
 
 RESOURCES = {
+    'references/common-cross-shot-identity.md': 'skills/_shared/cross-shot-identity.md',
     'references/common-connection.md': 'src/desktop-skill-delivery/public-docs/common-connection.md',
     'references/common-project-world.md': 'src/desktop-skill-delivery/public-docs/common-project-world.md',
     'references/common-workspace.md': 'src/hub-skill-release/guides/workspace.md',
@@ -16,6 +19,7 @@ RESOURCES = {
     'references/common-crew-transfer.md': 'skills/_shared/crew-transfer.md',
 }
 REBASE = {
+    'skills/_shared/cross-shot-identity.md': 'references/common-cross-shot-identity.md',
     'skills/ENVIRONMENT.md': 'references/common-connection.md',
     'skills/_shared/project-world.md': 'references/common-project-world.md',
     'skills/_shared/project-world-client.md': 'references/common-workspace.md',
@@ -29,8 +33,23 @@ VIDEO_PROJECTOR = 'src/desktop-skill-delivery/video_projection.py'
 LINK = re.compile(r'(\]\()(<[^>\n]+>|[^\s)]+)(\))')
 
 
+SOURCE_NAMES = json.loads(Path(__file__).with_name('source_names.json').read_text(encoding='utf-8'))
+
+
+def source_id(sid):
+    return SOURCE_NAMES.get(sid, sid)
+
+
+def release_names(name, raw):
+    # Keep package metadata and cross-skill references on stable installation IDs.
+    if name.endswith(('.md', '.yaml', '.json', '.py', '.ps1')):
+        for old, new in SOURCE_NAMES.items():
+            raw = raw.replace(new.encode(), old.encode())
+    return raw
+
+
 def source_path(sid, name):
-    return RESOURCES.get(name, 'skills/' + sid + '/' + name)
+    return RESOURCES.get(name, 'skills/' + source_id(sid) + '/' + name)
 
 
 def document(sid, name, raw, *, source_commit=None):
@@ -52,13 +71,23 @@ def document(sid, name, raw, *, source_commit=None):
                 raise ValueError('workflow role reference requires a source commit')
             url = f'https://github.com/verdantflarehub/verdantflare-skills/blob/{source_commit}/{resolved}'
             return match[1] + url + (separator + anchor if separator else '') + match[3]
+        if resolved in {'skills/verdantflare-crew-character/SKILL.md',
+                        'skills/verdantflare-crew-style/references/production-look.md',
+                        'skills/_shared/visual-repair-consistency.md',
+                        'skills/_shared/director-project-workflow.md'}:
+            if not re.fullmatch(r'[0-9a-f]{40}', source_commit or ''):
+                raise ValueError('external source reference requires a source commit')
+            url = f'https://github.com/verdantflarehub/verdantflare-skills/blob/{source_commit}/{resolved}'
+            return match[1] + url + (separator + anchor if separator else '') + match[3]
         if resolved in REBASE:
             destination = posixpath.relpath(REBASE[resolved], posixpath.dirname(name))
             return match[1] + destination + (separator + anchor if separator else '') + match[3]
         return match[0]
 
+    if name == 'references/common-crew-task.md':
+        text = text.replace('[本地制作 MCP](../verdantflare-director-drama/references/local-production.md)', '本地制作 MCP')
     text = LINK.sub(link, text)
-    if sid == 'verdantflare-video':
+    if source_id(sid) == 'verdantflare-atomic-video':
         if name == 'SKILL.md':
             private = '，Higgsfield 管理员私有 CLI 为 [higgsfield.py](scripts/higgsfield.py)'
             if text.count(private) != 1:

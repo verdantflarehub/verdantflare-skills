@@ -15,9 +15,10 @@ def resolve():
         candidates.append(Path.home() / ".agents")
         for workspace in (Path.cwd(), *Path.cwd().parents):
             candidates.extend((workspace, workspace / "verdantflare-skills", workspace / ".agents", workspace / ".codex"))
-    for root in candidates:
-        client = root / "skills/verdantflare-video/scripts/video_client.py"
-        skill = root / "skills/verdantflare-video/SKILL.md"
+    for root, slug in ((base, name) for base in candidates for name in
+                       ("verdantflare-atomic-video", "verdantflare-video")):
+        client = root / "skills" / slug / "scripts/video_client.py"
+        skill = root / "skills" / slug / "SKILL.md"
         if client.is_file() and skill.is_file():
             try:
                 tree = ast.parse(client.read_text(encoding="utf-8-sig"))

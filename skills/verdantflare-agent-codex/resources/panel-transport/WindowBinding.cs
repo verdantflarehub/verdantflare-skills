@@ -18,7 +18,10 @@ internal static class WindowBinding
             return null;
         var file = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             "Code", "User", "globalStorage", "verdantflare.codex-panel-window", "windows", parent.Id + ".binding");
-        for (int attempt = 0; attempt < 60; attempt++)
+        // After a window reload the companion extension can write the binding
+        // ~13 s after Codex spawns this process; 6 s made the panel server fall
+        // back to plain stdio and silently drop the socket endpoint.
+        for (int attempt = 0; attempt < 200; attempt++)
         {
             if (File.Exists(file))
             {

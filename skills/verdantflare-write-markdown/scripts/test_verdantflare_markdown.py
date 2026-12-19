@@ -23,7 +23,7 @@ def codes(text, extra=None, newline="\n"):
 
 class CheckMdTest(unittest.TestCase):
     def test_clean_document_passes(self):
-        text = "# T\n\n## 1. A\n\n- a\n  - b\n\n### 1.1 B\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\n## 2. C\n"
+        text = "# T\n\n## 1. A\n\n- a\n  - b\n\n### 1.1 B\n\n表 1-1 示例\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\n## 2. C\n"
         self.assertEqual(codes(text), [])
 
     def test_crlf_line_endings_is_error(self):
@@ -36,7 +36,7 @@ class CheckMdTest(unittest.TestCase):
         self.assertEqual(codes("- a\n\n  ```txt\n  x\n  ```\n"), [("W", "block-in-list")])
 
     def test_table_columns_and_br(self):
-        self.assertEqual(codes("| a | b | c | d |\n| - | - | - | - |\n| 1 | 2 | 3 | 4 |\n"), [])
+        self.assertEqual(codes("表 1 示例\n\n| a | b | c | d |\n| - | - | - | - |\n| 1 | 2 | 3 | 4 |\n"), [])
         found = codes("| a | b | c | d | e |\n| - | - | - | - | - |\n| 1<br>2 | 2 | 3 | 4 | 5 |\n")
         self.assertIn(("E", "table-columns"), found)
         self.assertIn(("E", "table-br"), found)
@@ -45,7 +45,7 @@ class CheckMdTest(unittest.TestCase):
         tokens = check_md.parser().parse("| 中文 | ab |\n| - | - |\n| x | y |\n")
         self.assertEqual(check_md.table_width(tokens, 0), 14)
         ok = "| 维度 | 说明 |\n| - | - |\n| a | " + "字" * 50 + " |\n"
-        self.assertEqual(codes(ok), [])
+        self.assertEqual(codes("表 1 示例\n\n" + ok), [])
         wide = "| 维度 | 说明 |\n| - | - |\n| a | " + "字" * 60 + " |\n"
         self.assertIn(("E", "table-width"), codes(wide))
 
@@ -57,6 +57,51 @@ class CheckMdTest(unittest.TestCase):
         self.assertIn(("E", "table-columns"), codes(mixed, imgs))
         video = '| <video src="a.png"></video> | <video src="b.png"></video> | <video src="c.png"></video> |\n| - | - | - |\n| A | B | C |\n'
         self.assertEqual(codes(video, imgs), [])
+
+    def test_caption_order_and_reset(self):
+        fig = "[![示例](a.png)](a.png)\n\n"
+        table = "| A |\n| - |\n| B |\n\n"
+        text = ("## 1. A\n\n" + fig + "**图 1-1 示例**\n\n表 1-1 参数\n\n" + table
+                + "### 1.1 B\n\n~~~mermaid\ngraph LR\n~~~\n\n图 1-2 流程\n\n"
+                + "## 2. B\n\n" + fig + "图 2-1 示例\n\n表 2-1 参数\n\n" + table)
+        self.assertEqual(codes(text, {"a.png": ""}), [])
+        for bad in ("图 1 示例\n\n" + fig, table + "表 1 参数", fig + "图 1",
+                    "表 2 参数\n\n" + table, fig + "图 1 示例\n\n" + fig + "图 1 重复",
+                    "~~~plantuml\n~~~", '<img src="a.png">'):
+            with self.subTest(bad=bad):
+                self.assertIn(("E", "caption"), codes(bad, {"a.png": ""}))
+
+    def test_caption_lengths_and_examples(self):
+        for n, level in [(7, None), (8, "W"), (10, "W"), (11, "E")]:
+            title = "字" * n
+            expected = [(level, "caption-length")] if level else []
+            self.assertEqual(codes("~~~dot\n~~~\n\n图 1 " + title), expected)
+            self.assertEqual(codes(f"**表 1 {title}**\n\n| A |\n| - |\n| B |\n"), expected)
+        self.assertEqual(codes("~~~md\n![a](x)\n~~~\n\n正文 ![a](a.png)", {"a.png": ""}), [])
+
+    def test_project_numbers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            doc = Path(tmp) / "custom.md"
+
+            def run(text, *args):
+                doc.write_text(text, encoding="utf-8", newline="\n")
+                with contextlib.redirect_stdout(io.StringIO()) as out:
+                    status = check_md.main([*args, str(doc)])
+                return status, out.getvalue()
+
+            fig = "~~~dot\n~~~\n\n"
+            table = "\n\n| A |\n| - |\n| B |\n"
+            f = ["--figure-number", r"MM\d{2}[A-Z]\d"]
+            t = ["--table-number", r"T\d+"]
+            self.assertEqual(run(fig + "MM03A1 流程\n\n表 1 参数" + table, *f)[0], 0)
+            self.assertEqual(run(fig + "图 1 流程\n\nT2 参数" + table, *t)[0], 0)
+            self.assertEqual(run(fig + "MM03A1 流程\n\nT2 参数" + table, *f, *t)[0], 0)
+            for bad in (fig + "图 1 流程", "MM03A1 流程\n\n" + fig, "T2 参数" + table):
+                self.assertEqual(run(bad, *f)[0], 1)
+            self.assertIn("E caption-length", run(fig + "MM03A1 " + "字" * 11, *f)[1])
+            self.assertIn("W caption-length", run("T2 " + "字" * 8 + table, *t)[1])
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                run(fig, *f, "--external-captions")
 
     def test_heading_numbering(self):
         self.assertIn(("E", "heading-number"), codes("# T\n\n## 1. A\n\n## 3. B\n"))

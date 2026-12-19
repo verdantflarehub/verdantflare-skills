@@ -8,7 +8,7 @@ import yaml
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SKILLS = ('verdantflare-project', 'verdantflare-artifact', 'verdantflare-blender')
+SKILLS = ('verdantflare-atomic-project', 'verdantflare-atomic-artifact', 'verdantflare-atomic-blender')
 
 
 class FoundationSkillPackageTests(unittest.TestCase):
