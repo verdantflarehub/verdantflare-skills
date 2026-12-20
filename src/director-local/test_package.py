@@ -377,6 +377,40 @@ class Package(unittest.TestCase):
                     self.assertIn(marker, body)
                 self.assertNotEqual(self.routed(stage="board", problem="别演" + label)["issue"], issue)
 
+    def test_single_design_from_plain_requests(self):
+        for problem, issue, card in (
+                ("让她表现得很开心", "joy", "01.emotion/01.joy.md"),
+                ("她很悲伤，但不能哭", "sadness", "01.emotion/02.sadness.md"),
+                ("她刚刚受伤，走路很疼", "pain", "02.physiology/01.pain.md"),
+                ("她受了伤，很疼", "pain", "02.physiology/01.pain.md"),
+                ("她受伤了，走两步就疼", "pain", "02.physiology/01.pain.md"),
+                ("让她走路时很疼", "pain", "02.physiology/01.pain.md"),
+                ("让她表现出疼痛，但不想让别人发现", "pain", "02.physiology/01.pain.md"),
+                ("她病后没有力气梳头", "weakness", "02.physiology/11.weakness.md"),
+                ("她很高兴，只调整表情克制", "restraint", "03.expression/06.restraint.md"),
+                ("不要修改人物，只调整眼神，改为对视", "eye_contact", "04.gaze/06.eye_contact.md"),
+                ("请把她的眼神改为凝视", "fixation", "04.gaze/01.fixation.md"),
+                ("只调整眼神为凝视", "fixation", "04.gaze/01.fixation.md"),
+                ("只调整眼神，抬眼看他", "gaze_shift", "04.gaze/02.gaze_shift.md"),
+                ("她刚刚受伤，走路很疼，只练行走", "walk", "05.movement/03.walk.md"),
+                ("只调整话轮控制", "turn_taking", "06.dialogue/06.turn_taking.md")):
+            with self.subTest(problem=problem):
+                result = self.routed(stage="shoot", problem=problem)
+                self.assertEqual(result["issue"], issue)
+                card_text = result["candidate"]["text"]
+                self.assertEqual(result["candidate"]["role"], "crew-acting")
+                self.assertIn(f"只读 methods/{card} 第 1 至 4 节", card_text)
+                self.assertNotIn("01.performance.", card_text)
+        for problem, keyword in (("她突然感觉恶心", "反胃"), ("请表现出恶心", "反胃"),
+                                 ("不要修改人物，只调整眼神", "看向谁"),
+                                 ("她很高兴，只调整眼神", "看向谁"), ("只调整眼神，人物不动", "看向谁")):
+            result = self.routed(stage="shoot", problem=problem)
+            self.assertIsNone(result["candidate"], problem)
+            self.assertIn(keyword, result["blocked"])
+        for problem in ("她走路不疼", "走路很痛快", "她刚受伤，走路时很心疼他"):
+            self.assertNotEqual(self.routed(stage="story", problem=problem)["issue"], "pain")
+        self.assertEqual(self.routed(stage="board", problem="眼神方向该怎么画")["issue"], "gaze")
+
     def test_body_state_context_and_single_exercise(self):
         for text, issue in (("让观众看出她累得抬不起手", "fatigue"), ("她冻得发抖", "cold"),
                             ("她热得想吹风", "heat"), ("她肚子饿了", "hunger"),

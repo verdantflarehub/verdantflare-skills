@@ -97,6 +97,25 @@ class CrewRoleEntrypoints(unittest.TestCase):
                     labelled = rf"\[第 1\.1 节「岗位分工与执行」\]\({target}\)"
                     self.assertRegex(first_section, rf"须执行(?:{anchored}|{labelled})")
 
+    def test_acting_home_links_each_single_design_to_its_own_method(self):
+        role = SKILLS / "verdantflare-crew-acting"
+        home = (role / "SKILL.md").read_text(encoding="utf-8")
+        entry = (role / "references/01.performance.entrypoint.md").read_text(encoding="utf-8")
+        self.assertRegex(home, r"\| 单项表演设计\s*\| .*?\(references/01\.performance\.entrypoint\.md\)")
+        for text in (home, entry):
+            self.assertIn("演员口令", text)
+            self.assertIn("复核提示", text)
+            self.assertNotIn("表演节拍单", text)
+        expected = re.findall(r"^\| (\S+)\s*\|.*?\]\((methods/\d+\.[^/)]+/\d+\.[^)]+\.md)\)", entry, re.M)
+        actual = re.findall(r"\[([^\]]+)\]\(references/(methods/\d+\.[^/)]+/\d+\.[^)]+\.md)\)", home)
+        self.assertEqual(len(set(name for name, _ in expected)), 48)
+        self.assertEqual(len(set(path for _, path in expected)), 48)
+        self.assertCountEqual(actual, expected)
+        for name, path in actual:
+            with self.subTest(method=path):
+                method = (role / "references" / path).read_text(encoding="utf-8")
+                self.assertTrue(method.startswith(f"# {name}｜"))
+
     def test_acting_skill_links_are_files_with_explicit_section_labels(self):
         # VS Code's skill validator tests the literal path, including any '#...'.
         entry = SKILLS / "verdantflare-crew-acting" / "SKILL.md"

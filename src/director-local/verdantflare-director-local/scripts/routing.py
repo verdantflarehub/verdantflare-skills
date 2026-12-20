@@ -197,6 +197,14 @@ ACTING_CARDS = {
     **{title: name for name, title, _ in TECHNIQUES.values()},
 }
 
+# The action is the setting for this symptom, not a second request to design a walk.
+PAINFUL_STEP = re.compile(r"(?:走路|走[一两几]步|迈步|落脚)(?:时|的时候)?(?:就|很|特别|有点|会|也|又)?"
+                          r"(?:疼痛|[疼痛](?!快|心|爱|惜|恨|苦))")
+GAZE_ONLY = r"(?:只|单独|仅)(?:练习|练|改|调整)(?:一下)?(?:她的|他的|人物的)?眼神"
+GAZE_INSTRUCTION = re.compile(
+    rf"(?:{GAZE_ONLY}(?:[，,：:]\s*(?:改为|改成)?|为)|眼神(?:改为|改成|调整为))"
+    r"([^，,。；;？！?!\n]+)")
+
 
 def pain_question(text):
     # Require a physical cue or an explicit rehearsal request, not just a gesture.
@@ -220,6 +228,14 @@ def acting_context(text):
     # Restrict these rewrites to a local acting question. Never alter the shot or locks.
     # 没有 negates most symptoms, but 没有力气 describes a positive lack of strength.
     text = text.replace("没有力气", "没力气")
+    # A category can introduce a specific request, e.g. 只调整眼神，改为对视.
+    def gaze_detail(match):
+        detail = match[1]
+        if any(TECHNIQUES[key][0].startswith("04.gaze/") for key in technique_questions(detail, True)):
+            return "只练" + detail
+        return match[0]
+    text = GAZE_INSTRUCTION.sub(gaze_detail, text)
+    text = re.sub(r"受了?伤(?:了|后)?[，,]?(?:很|特别|有点)疼(?!爱|惜)", "疼痛", text)
     item = r"(?:机位|镜头|景别|构图|站位|轴线|运镜|原?台词|对白|配乐|音乐|光线|服装)"
     fixed = rf"{item}(?:[、和与及]{item})*"
     keep = (rf"{fixed}(?:都|也)?(?:保持)?(?:原样|不变|不动|一字不改|不改|固定|照旧)"
@@ -290,7 +306,7 @@ def technique_questions(clause, focused):
 
 def acting_questions(text):
     """Match one explicit exercise, without inferring feelings from gestures."""
-    focus = re.findall(r"(?:只|单独|仅|单)(?:练习|排演|练|排|改|演)(?:一下)?(?:一项[，,：:]\s*)?"
+    focus = re.findall(r"(?:只|单独|仅|单)(?:练习|排演|调整|练|排|改|演)(?:一下)?(?:一项[，,：:]\s*)?"
                        r"([^，,。；;？！?!\n]+)", text)
     if focus:
         text = "，".join(focus)
@@ -307,6 +323,7 @@ def acting_questions(text):
                         "", clause)
         if re.search(r"观众|观影|配乐|音乐|色调|滤镜|片名|标题", clause):
             continue
+        clause = PAINFUL_STEP.sub("疼痛", clause)
         hits.update(technique_questions(clause, bool(focus)))
         # A taut jaw is a visible choice, not evidence of the character's anxiety.
         clause = clause.replace("面部紧张", "")
@@ -555,13 +572,17 @@ def route(data, lib, manifest):
     if (not pick and not any(data.get(k) for k in ("role", "topic", "issue"))
             and issue not in ("highlights", "edge", "identity", "cause")):
         question = scene_question(stage, kind, local)
-        if not question and acting_stage and issue in ("", "acting"):
+        if (not question and acting_stage and issue == "gaze" and not hits
+                and re.search(GAZE_ONLY + r"(?:[，,](?:其他|其余|人物|动作|表情)不(?:变|动))?[ ，,。；;？！?!\n]*$", acting_text)):
+            acting_clarification = "这次眼神要看向谁、避开谁，或停在哪个目标上？"
+            owner = "acting"
+        elif not question and acting_stage and issue in ("", "acting"):
             if len(hits) == 1:
                 question = hits.pop()
             elif hits:
                 acting_clarification = "本次只练一项，请明确要练哪一项"
-            elif re.search(r"(?:^|只练|单练|练习|排演|表演|怎么演|如何演|怎样演)(?:她|他|人物|角色)?"
-                           r"(?:感到|觉得|有点|一阵)?恶心(?:怎么演|如何演|怎样演)?[。？！?!]?$", acting_text):
+            elif re.search(r"(?:^|只练|单练|只演|练习|排演|表演|表现出|怎么演|如何演|怎样演)(?:她|他|人物|角色)?"
+                           r"(?:突然|忽然)?(?:感到|感觉|觉得)?(?:有点|一阵)?恶心(?:怎么演|如何演|怎样演)?[。？！?!]?$", acting_text):
                 acting_clarification = "这里的恶心是身体反胃，还是对某件事反感？"
         if question and (issue != "drift" or question == "hand_match"):
             issue = question
