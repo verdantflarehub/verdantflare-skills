@@ -317,6 +317,7 @@ class Package(unittest.TestCase):
             ("疼痛", "pain"), ("疲惫", "fatigue"), ("寒冷", "cold"), ("炎热", "heat"),
             ("饥饿", "hunger"), ("口渴", "thirst"), ("醉酒", "intoxication"),
             ("困倦", "drowsiness"), ("呼吸急促", "breathlessness"), ("眩晕", "dizziness"),
+            ("虚弱", "weakness"), ("生理性恶心", "nausea"),
         )
         self.check_acting_lessons("02.physiology", entry, lessons)
 
@@ -403,6 +404,38 @@ class Package(unittest.TestCase):
                                ("只练饥饿，反应太早", "beat")):
             self.assertEqual(self.routed(stage="shoot", problem=problem)["issue"], issue, problem)
 
+    def test_strength_and_nausea_require_physical_context(self):
+        for problem, expected in (
+                ("她病后身体虚弱，机位不变", "weakness"), ("他四肢乏力", "weakness"),
+                ("她没有力气举手", "weakness"), ("让观众看出她浑身无力", "weakness"),
+                ("她很虚弱，只练疲惫", "fatigue"), ("她很疲惫，只练虚弱", "weakness"),
+                ("她说自己一阵反胃", "nausea"), ("胃里翻腾怎么演", "nausea"),
+                ("她有点恶心想吐", "nausea"), ("她反胃，只练眩晕", "dizziness"),
+                ("她很厌恶对方，只练生理性恶心", "nausea"), ("她只觉得反感，并不反胃", "disgust"),
+                ("只练虚弱，脸漂了", "identity"), ("生理性恶心时机位在哪", "space"),
+                ("只练反胃，反应太早", "beat")):
+            self.assertEqual(self.routed(stage="shoot", problem=problem)["issue"], expected, problem)
+        for problem in ("剧情乏力", "信号很虚弱", "她的声音很虚弱", "她没有力气再争辩", "她假装虚弱",
+                        "虚弱已经消失", "她扶着桌子", "她抿嘴低头", "观众看了想吐", "她想吐槽",
+                        "我想吐露心声", "剧情令人反胃", "镜头看得我想吐", "她不想吐", "她并未反胃",
+                        "她的反胃已经缓解", "她刚才反胃，现在好了", "她之前虚弱，如今已经恢复",
+                        "她只是假装反胃", "不要演生理性恶心"):
+            plan = self.routed(stage="board", problem=problem)
+            self.assertNotIn(plan["issue"], {"weakness", "nausea"}, problem)
+        for problem in ("恶心", "只练恶心", "她觉得恶心", "恶心怎么演"):
+            plan = self.routed(stage="shoot", problem=problem)
+            self.assertIsNone(plan["candidate"])
+            self.assertIn("身体反胃", plan["blocked"])
+            self.assertIn("反感", plan["blocked"])
+        for problem in ("只练疲惫和虚弱", "她眩晕又想吐", "只练生理性恶心和厌恶"):
+            plan = self.routed(stage="story", problem=problem)
+            self.assertIsNone(plan["candidate"])
+            self.assertIn("只练一项", plan["blocked"])
+        for problem in ("只练虚弱", "只练反胃"):
+            plan = self.routed(stage="shoot", problem=problem, locked="acting")
+            self.assertIsNone(plan["candidate"])
+            self.assertIn("锁定", plan["blocked"])
+
     def test_actor_intent_and_preserved_constraints(self):
         for problem, expected in (
                 ("让观众看出她很失望", "disappointment"),
@@ -482,6 +515,10 @@ class Package(unittest.TestCase):
              "她说到“了”后短收一下，在原来允许的空隙后接清“快走”。", "人在里面"),
             ("只练眩晕", "dizziness", "半身中景", "她坐在窗边，右手停在袖口。",
              "她先看稳窗框的竖边，再把袖扣扣上。", "桌角"),
+            ("只练虚弱", "weakness", "上身中景", "她病后第一次梳头，右手握着一把轻木梳。",
+             "她把梳子抬到耳边，右臂渐渐垂下，左手托住右前臂后，梳子才够到头顶。", "号码牌"),
+            ("只练生理性恶心", "nausea", "口部与双手近景", "她正系围巾，胃里又一阵翻腾。",
+             "围巾的活结系到一半，她双手停住，合唇轻咽一下，才把原来的结系完。", "船票"),
             ("只练礼貌笑", "smile", "电梯中景", "她替客人留住了即将关闭的电梯门。",
              "客人颔首后，她回以短暂的笑，手离开按钮时嘴角回平。", "翻谱"),
             ("只练低声啜泣", "cry", "车窗侧脸特写", "她右颊已经有一道泪痕，窗外站牌渐远。",
@@ -531,7 +568,7 @@ class Package(unittest.TestCase):
             ("只练抢话", "turn_taking", "双人侧景", "母亲说“明天再谈”，她原定插话“现在就说”。",
              "母亲的“谈”还未收完，她按原稿插入“现在就说”。", "你还去吗"),
         )
-        self.assertEqual(len({case[1] for case in cases}), 46)
+        self.assertEqual(len({case[1] for case in cases}), 48)
         for problem, issue, framing, opening, change, excluded in cases:
             with self.subTest(issue=issue):
                 result = self.routed(stage="shoot", problem=problem, shot=opening, locked="camera")

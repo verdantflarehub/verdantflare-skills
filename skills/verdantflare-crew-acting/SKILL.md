@@ -19,10 +19,10 @@ description: 将角色当下的任务排成可演的表演节拍。可单练基�
 | -------- | ----------------------------------------------------------------------- |
 | 表演节拍 | [01.performance.entrypoint.md](references/01.performance.entrypoint.md) |
 
-按[委托内容](references/01.performance.category.md#1-按委托选方法)定位类别，从[六类共 46 项文字练习](references/01.performance.entrypoint.md#2-分类)中选一项。只读对应方法，沿用本镜的人物、动作和原话。
+按[委托内容](references/01.performance.category.md#1-按委托选方法)定位类别，从[六类共 48 项文字练习](references/01.performance.entrypoint.md#2-分类)中选一项。只读对应方法，沿用本镜的人物、动作和原话。
 
 - **基础情绪**　从[十二项里选一项](references/01.performance.entrypoint.md#2-分类)。她没笑，怎么让人看出[喜悦](references/methods/01.emotion/01.joy.md)？她没哭，怎么演[悲伤](references/methods/01.emotion/02.sadness.md)？
-- **身体与生理状态**　手腕[疼痛](references/methods/02.physiology/01.pain.md)时，提包的动作怎样变？人[疲惫](references/methods/02.physiology/02.fatigue.md)时和[犯困](references/methods/02.physiology/08.drowsiness.md)时，重新接活的差别在哪儿？
+- **身体与生理状态**　手腕[疼痛](references/methods/02.physiology/01.pain.md)时，提包的动作怎样变？人[疲惫](references/methods/02.physiology/02.fatigue.md)时和[犯困](references/methods/02.physiology/08.drowsiness.md)时，重新接活的差别在哪儿？[虚弱](references/methods/02.physiology/11.weakness.md)时靠什么把动作做完？[反胃](references/methods/02.physiology/12.nausea.md)打断了哪一步？
 - **面部与微表情**　[笑给谁看](references/methods/03.expression/01.smile.md)，又在哪一步[忍住](references/methods/03.expression/06.restraint.md)？
 - **眼神**　听见名字后，[先看谁](references/methods/04.gaze/02.gaze_shift.md)，两人有没有[真正对视](references/methods/04.gaze/06.eye_contact.md)？
 - **肢体与动作**　两人递物时，[谁先松手](references/methods/05.movement/05.hands.md)，[重量由谁接住](references/methods/05.movement/06.load.md)？

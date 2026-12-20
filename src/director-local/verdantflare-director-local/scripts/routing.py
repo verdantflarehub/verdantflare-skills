@@ -121,6 +121,10 @@ BODY_STATES = {
                        r"呼吸(?:变得|很|有些)?急促|气喘吁吁|气促|喘着粗气|喘得|上气不接下气"),
     "dizziness": ("10.dizziness.md", "眩晕时先找哪个固定参照",
                   r"眩晕|(?<!镜)头晕(?:目眩)?|发晕|天旋地转"),
+    "weakness": ("11.weakness.md", "虚弱时哪一步要借力",
+                 r"(?:身体)?虚弱|体力不支|力气不足|没力气|(?:全身|浑身|四肢|手脚|双腿|两腿|身体)(?:乏力|无力|没劲|使不上劲)"),
+    "nausea": ("12.nausea.md", "反胃打断哪一步",
+               r"生理(?:性|上的?)?恶心|胃里(?:一阵|有点)?(?:翻腾|翻涌|恶心)|犯恶心|反胃|恶心想吐|想吐(?!槽|露|出|气|一口)"),
 }
 # A named rehearsal can target an observable action without specifying an emotion.
 # Do not infer a rehearsal request from actions already present in a shot.
@@ -214,6 +218,8 @@ def pain_question(text):
 def acting_context(text):
     """Keep the requested change separate from unchanged staging and dialogue."""
     # Restrict these rewrites to a local acting question. Never alter the shot or locks.
+    # 没有 negates most symptoms, but 没有力气 describes a positive lack of strength.
+    text = text.replace("没有力气", "没力气")
     item = r"(?:机位|镜头|景别|构图|站位|轴线|运镜|原?台词|对白|配乐|音乐|光线|服装)"
     fixed = rf"{item}(?:[、和与及]{item})*"
     keep = (rf"{fixed}(?:都|也)?(?:保持)?(?:原样|不变|不动|一字不改|不改|固定|照旧)"
@@ -227,6 +233,14 @@ def acting_context(text):
 
 def body_cue(word, left, right, focused):
     """A character's physical state, not weather, camera feedback or a resolved cue."""
+    if word in ("虚弱", "反胃", "想吐") and re.search(
+            r"(?:剧情|剧本|台词|市场|信号|论证|声音|说话|声线|语气|节奏|气势|票房|口碑)"
+            r"(?:显得|听着|变得|令人|让人|让我)?(?:很|太|真|有点)?$", left):
+        return False
+    if word in ("反胃", "想吐") and re.search(r"(?:令人|让人|看得我|听得我|看得人|看着就)(?:很|真|直|都)?$", left):
+        return False
+    if word == "没力气" and re.match(r"(?:再)?(?:反驳|解释|争论|争辩|吐槽|吵架)", right):
+        return False
     if re.search(r"(?:天气|气温|气候|环境|夏日|冬日|画面|镜头|运镜|空气|屋里|室内|室外|场地|视觉|审美|金属|材料)"
                  r"(?:变得|让人|令人|十分|比较|很|太|非常|格外|有点)?$", left):
         return False
@@ -280,6 +294,9 @@ def acting_questions(text):
                        r"([^，,。；;？！?!\n]+)", text)
     if focus:
         text = "，".join(focus)
+    # Keep an immediate recovery with the preceding symptom. Do not absorb
+    # another character or an explicit instruction in the next clause.
+    text = re.sub(r"[，,]\s*(?:现在|如今|这会儿)(?=(?:已经|已|完全)?(?:缓解|恢复|消退|好了))", "", text)
     hits = set()
     for clause in re.split(r"[，,。；;？！?!\n]", text):
         # 让观众看出她紧张 describes her. 让观众紧张 describes the audience.
@@ -495,15 +512,16 @@ def route(data, lib, manifest):
         exercise = data.get("shot", "")
     # Remove a protected attribute before affirmative() strips its prohibition.
     exercise_text = re.sub(r"(?:笑容|表情|语速|音量|站姿|坐姿|重音|停顿)(?:不要|别)(?:动|改)", "", exercise)
-    question = affirmative(acting_context(re.sub(r"但(?:是)?(?=要|得|还要|希望|想让)", "，", exercise_text)))
-    hits = acting_questions(question) if stage in ("story", "board", "shoot") else set()
+    acting_text = affirmative(acting_context(re.sub(r"但(?:是)?(?=要|得|还要|希望|想让)", "，", exercise_text)))
+    acting_stage = stage in ("story", "board", "shoot")
+    hits = acting_questions(acting_text) if acting_stage else set()
     if hits and exercise == source:
-        local = question
+        local = acting_text
     for part in parts:
         if issue:
             break
         # An explicit problem takes precedence over scenery and older context.
-        text = question if hits and part == exercise else affirmative(part)
+        text = acting_text if hits and part == exercise else affirmative(part)
         if hits and part == exercise:
             # A named gaze exercise is not a storyboard request, even when excluded
             # ("不练视线转移，只练喜悦"). Retain actual shot and timing problems.
@@ -532,16 +550,19 @@ def route(data, lib, manifest):
                 issue, focus = creative, text
                 break
     _, owner, expert, title, advice = ISSUES.get(issue, ("", STAGES[stage], "", "", ""))
-    ambiguous_acting = False
+    acting_clarification = ""
     # Preserve explicit routes, exposure/continuity diagnoses and reveal timing.
     if (not pick and not any(data.get(k) for k in ("role", "topic", "issue"))
             and issue not in ("highlights", "edge", "identity", "cause")):
         question = scene_question(stage, kind, local)
-        if not question and hits and issue in ("", "acting"):
+        if not question and acting_stage and issue in ("", "acting"):
             if len(hits) == 1:
                 question = hits.pop()
-            else:
-                ambiguous_acting = True
+            elif hits:
+                acting_clarification = "本次只练一项，请明确要练哪一项"
+            elif re.search(r"(?:^|只练|单练|练习|排演|表演|怎么演|如何演|怎样演)(?:她|他|人物|角色)?"
+                           r"(?:感到|觉得|有点|一阵)?恶心(?:怎么演|如何演|怎样演)?[。？！?!]?$", acting_text):
+                acting_clarification = "这里的恶心是身体反胃，还是对某件事反感？"
         if question and (issue != "drift" or question == "hand_match"):
             issue = question
             owner, title, expert, advice = SCENE_ROUTES[issue]
@@ -600,8 +621,8 @@ def route(data, lib, manifest):
                   expert=advisor, candidate=None)
     if owner in locked or (stage != "frame" and STAGES[stage] in locked) or role.removeprefix("crew-") in locked:
         result.update(expert=None, blocked="保留锁定项，改选能动的岗位或重排")
-    elif ambiguous_acting:
-        result.update(expert=None, blocked="本次只练一项，请明确要练哪一项")
+    elif acting_clarification:
+        result.update(expert=None, blocked=acting_clarification)
     elif target:
         for name, number, line in topics(lib, role):
             if name == target:
