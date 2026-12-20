@@ -14,6 +14,7 @@ import hashlib
 import http.cookiejar
 import json
 import os
+import re
 import sys
 import time
 import urllib.error
@@ -524,20 +525,82 @@ def prepare_body(card, request_id, force=False, action=None):
             'cardKey': card['cardKey'], 'actionId': resolved, 'expectedBindingRevision': card['bindingRevision']}
 
 
-def _recover_unknown_submission(studio, app, previous_op_id):
-    """Recover an accepted operation ID when command submission returns 502 APPCENTER_SUBMISSION_UNKNOWN."""
+def _recover_unknown_submission(studio, command, previous_op_id):
+    """Only resume our own operation after an ambiguous response, never resubmit."""
     try:
-        card = pick_card(studio.view(), app)
+        card = pick_card(studio.view(), command['app_id'])
+        op_id = (card.get('operation') or {}).get('operationId')
+        if not op_id or op_id == previous_op_id:
+            return None
+        status, receipt = studio.request('GET', f'/api/operations/{op_id}')
+        if status != 200 or not isinstance(receipt, dict) or receipt.get('operation_id') != op_id:
+            return None
+        for key in ('request_id', 'organization_id', 'station_id', 'app_id', 'app_version', 'action'):
+            if not command.get(key) or receipt.get(key) != command[key]:
+                return None
+        return op_id
     except Exception:
         return None
-    op = card.get('operation') or {}
-    op_id = op.get('operationId')
-    if op_id and op_id != previous_op_id and op.get('status') in ('accepted', 'running', 'succeeded'):
-        return op_id
-    return None
 
 
-def studio_install(env, app, state_dir, apply, poll_seconds, wait_candidate_seconds=0, new_operation=False):
+def checked_prepare(studio, view, card, body, target_version, manifest_digest):
+    """Bind a new command to the caller's release, the selected card and the current scope."""
+    def reject(reason):
+        print(json.dumps({'not_submitted': True, 'reason': reason}))
+        return None
+
+    if not target_version or card.get('candidateVersion') != target_version:
+        return reject('TARGET_VERSION_REQUIRED' if not target_version else 'TARGET_VERSION_CHANGED')
+    scope = view.get('scope') or {}
+    helm = card.get('helm') or {}
+    digest = helm.get('manifestDigest') if isinstance(helm, dict) else None
+    if (not isinstance(digest, str) or not re.fullmatch('sha256:[a-f0-9]{64}', digest)
+            or (manifest_digest is not None and digest != manifest_digest)):
+        return reject('RELEASE_DIGEST_MISSING_OR_CHANGED')
+    installation = card.get('installation')
+    installing = body['actionId'] == 'install'
+    if installing:
+        if installation is not None:
+            return reject('INSTALLATION_ALREADY_BOUND')
+        installation = {}
+    elif (not isinstance(installation, dict) or not installation.get('installationId')
+          or type(installation.get('revision')) is not int or installation['revision'] < 1):
+        return reject('INSTALLATION_NOT_BOUND')
+    if not scope.get('organizationId') or not scope.get('stationId'):
+        return reject('SCOPE_NOT_BOUND')
+
+    status, core = studio.request('POST', '/studio/appcenter/v1/commands/prepare', body)
+    if status != 200:
+        return reject('PREPARE_FAILED_' + str(status))
+    if not isinstance(core, dict) or core.get('schemaVersion') != 1:
+        return reject('INVALID_PREPARED_COMMAND')
+    # Core maps force_upgrade to an upgrade bound to its failed predecessor.
+    command = {'app_id': card['appId'], 'app_version': target_version,
+               'request_id': body['requestId'], 'idempotency_key': body['idempotencyKey'],
+               'action': 'install' if installing else 'upgrade',
+               'organization_id': scope['organizationId'], 'station_id': scope['stationId']}
+    expected = {'appVersion': target_version, 'releaseDigest': digest,
+                'installationId': installation.get('installationId'),
+                'installationRevision': installation.get('revision')}
+    for section, fields in (('command', command), ('expected', expected)):
+        actual = core.get(section)
+        if not isinstance(actual, dict) or any(
+                key not in actual or type(actual[key]) is not type(value) or actual[key] != value
+                for key, value in fields.items()):
+            return reject('PREPARED_TARGET_CHANGED')
+    basis = core['expected'].get('forceBasisOperationId')
+    if body['actionId'] == 'force_upgrade':
+        blocked = card.get('upgradeBlocked')
+        if (not isinstance(blocked, dict) or not isinstance(basis, str)
+                or basis != blocked.get('forceBasisOperationId') or blocked.get('appVersion') != target_version):
+            return reject('FORCE_BASIS_CHANGED')
+    elif basis is not None:
+        return reject('UNEXPECTED_FORCE_UPGRADE')
+    return core
+
+
+def studio_install(env, app, state_dir, apply, poll_seconds, wait_candidate_seconds=0, new_operation=False,
+                   target_version=None, manifest_digest=None):
     if wait_candidate_seconds < 0 or wait_candidate_seconds > MAX_WAIT_CANDIDATE_SECONDS:
         raise SystemExit(f'--wait-candidate-seconds must be between 0 and {MAX_WAIT_CANDIDATE_SECONDS}')
     os.makedirs(state_dir, exist_ok=True)
@@ -547,6 +610,10 @@ def studio_install(env, app, state_dir, apply, poll_seconds, wait_candidate_seco
     if os.path.exists(state_file) and not new_operation:
         with open(state_file, encoding='utf-8') as handle:
             state = json.load(handle)
+        if ((target_version and state.get('to') != target_version)
+                or (manifest_digest and state.get('manifestDigest') != manifest_digest)):
+            print(json.dumps({'not_submitted': True, 'reason': 'SAVED_TARGET_DIFFERS'}))
+            return 1
         final_op = state.get('final') if isinstance(state.get('final'), dict) else {}
         if final_op.get('status') in ('succeeded', 'failed'):
             print(json.dumps({
@@ -596,19 +663,19 @@ def studio_install(env, app, state_dir, apply, poll_seconds, wait_candidate_seco
             print(json.dumps({'dry_run': True, 'card': summary, 'prepare': body}, ensure_ascii=False, indent=1))
             return 0
         prev_op_id = (summary.get('last_operation') or {}).get('operationId') if isinstance(summary, dict) else None
-        status, core = studio.request('POST', '/studio/appcenter/v1/commands/prepare', body)
-        if status != 200:
-            print(json.dumps({'prepare_failed': status, 'body': core}, ensure_ascii=False))
+        core = checked_prepare(studio, view, card, body, target_version, manifest_digest)
+        if core is None:
             return 1
         status, operation = studio.request('POST', '/studio/appcenter/v1/commands', {'schemaVersion': 1, 'prepared': core})
         op_id = operation.get('operation_id') if status == 202 and isinstance(operation, dict) else None
-        if not op_id and status == 502 and isinstance(operation, dict) and operation.get('code') == 'APPCENTER_SUBMISSION_UNKNOWN':
-            op_id = _recover_unknown_submission(studio, app, prev_op_id)
+        if not op_id and status in (502, 503) and isinstance(operation, dict) and operation.get('code') == 'APPCENTER_SUBMISSION_UNKNOWN':
+            op_id = _recover_unknown_submission(studio, core['command'], prev_op_id)
         if not op_id:
-            print(json.dumps({'submit_failed': status, 'body': operation}, ensure_ascii=False))
+            print(json.dumps({'submit_failed': status, 'requestId': request_id, 'body': operation}, ensure_ascii=False))
             return 1
         state = {'requestId': request_id, 'operationId': op_id, 'action': 'install', 'from': None,
-                 'to': core['command']['app_version'], 'submittedAt': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}
+                 'to': core['command']['app_version'], 'manifestDigest': core['expected']['releaseDigest'],
+                 'submittedAt': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}
         with open(state_file, 'w', encoding='utf-8') as handle:
             json.dump(state, handle)
     deadline = time.time() + poll_seconds
@@ -655,7 +722,8 @@ def build_publish_payload(app, listing, args):
     return payload
 
 
-def studio_upgrade(env, app, state_dir, apply, poll_seconds, force=False, wait_candidate_seconds=0):
+def studio_upgrade(env, app, state_dir, apply, poll_seconds, force=False, wait_candidate_seconds=0,
+                   target_version=None, manifest_digest=None):
     if wait_candidate_seconds < 0 or wait_candidate_seconds > MAX_WAIT_CANDIDATE_SECONDS:
         raise SystemExit(f'--wait-candidate-seconds must be between 0 and {MAX_WAIT_CANDIDATE_SECONDS}')
     os.makedirs(state_dir, exist_ok=True)
@@ -665,6 +733,10 @@ def studio_upgrade(env, app, state_dir, apply, poll_seconds, force=False, wait_c
     if os.path.exists(state_file):
         with open(state_file, encoding='utf-8') as handle:
             state = json.load(handle)
+        if ((target_version and state.get('to') != target_version)
+                or (manifest_digest and state.get('manifestDigest') != manifest_digest)):
+            print(json.dumps({'not_submitted': True, 'reason': 'SAVED_TARGET_DIFFERS'}))
+            return 1
         print(f'resuming operation {state["operationId"]} from {state_file}')
     else:
         view = studio.view()
@@ -700,19 +772,19 @@ def studio_upgrade(env, app, state_dir, apply, poll_seconds, force=False, wait_c
             print(json.dumps({'dry_run': True, 'card': summary, 'prepare': body}, ensure_ascii=False, indent=1))
             return 0
         prev_op_id = (summary.get('last_operation') or {}).get('operationId') if isinstance(summary, dict) else None
-        status, core = studio.request('POST', '/studio/appcenter/v1/commands/prepare', body)
-        if status != 200:
-            print(json.dumps({'prepare_failed': status, 'body': core}, ensure_ascii=False))
+        core = checked_prepare(studio, view, card, body, target_version, manifest_digest)
+        if core is None:
             return 1
         status, operation = studio.request('POST', '/studio/appcenter/v1/commands', {'schemaVersion': 1, 'prepared': core})
         op_id = operation.get('operation_id') if status == 202 and isinstance(operation, dict) else None
-        if not op_id and status == 502 and isinstance(operation, dict) and operation.get('code') == 'APPCENTER_SUBMISSION_UNKNOWN':
-            op_id = _recover_unknown_submission(studio, app, prev_op_id)
+        if not op_id and status in (502, 503) and isinstance(operation, dict) and operation.get('code') == 'APPCENTER_SUBMISSION_UNKNOWN':
+            op_id = _recover_unknown_submission(studio, core['command'], prev_op_id)
         if not op_id:
-            print(json.dumps({'submit_failed': status, 'body': operation}, ensure_ascii=False))
+            print(json.dumps({'submit_failed': status, 'requestId': request_id, 'body': operation}, ensure_ascii=False))
             return 1
         state = {'requestId': request_id, 'operationId': op_id, 'force': force, 'from': summary['installed'],
-                 'to': core['command']['app_version'], 'submittedAt': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}
+                 'to': core['command']['app_version'], 'manifestDigest': core['expected']['releaseDigest'],
+                 'submittedAt': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}
         with open(state_file, 'w', encoding='utf-8') as handle:
             json.dump(state, handle)
     deadline = time.time() + poll_seconds
@@ -1161,10 +1233,10 @@ def _run_cli(args, env):
         return 0 if status == 200 else 1
     elif args.command == 'studio-install':
         return studio_install(env, args.app, args.state_dir, args.apply, args.poll_seconds,
-                              args.wait_candidate_seconds, args.new_operation)
+                              args.wait_candidate_seconds, args.new_operation, args.target_version, args.manifest_digest)
     elif args.command == 'studio-upgrade':
         return studio_upgrade(env, args.app, args.state_dir, args.apply, args.poll_seconds,
-                              args.force, args.wait_candidate_seconds)
+                              args.force, args.wait_candidate_seconds, args.target_version, args.manifest_digest)
     elif args.command == 'snapshot':
         value = snapshot(env, args.app)
         os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
@@ -1219,12 +1291,16 @@ def main(argv=None):
     p = sub.add_parser('studio-nav'); p.add_argument('apps', nargs='*')
     p = sub.add_parser('studio-operation'); p.add_argument('operation_id')
     p = sub.add_parser('studio-install'); p.add_argument('app'); p.add_argument('--state-dir', default='.tmp/app-update')
+    p.add_argument('--target-version', help='required for a fresh --apply; exact app version')
+    p.add_argument('--manifest-digest', help='pin the verified OCI manifest digest')
     p.add_argument('--poll-seconds', type=int, default=600); p.add_argument('--apply', action='store_true')
     p.add_argument('--new', action='store_true', dest='new_operation',
                    help='ignore any terminal state file and submit a fresh install operation')
     p.add_argument('--wait-candidate-seconds', type=int, default=0,
                    help='wait up to N seconds (0..300) when a newly released app card or install action is not yet visible')
     p = sub.add_parser('studio-upgrade'); p.add_argument('app'); p.add_argument('--state-dir', default='.tmp/app-update')
+    p.add_argument('--target-version', help='required for a fresh --apply; exact app version')
+    p.add_argument('--manifest-digest', help='pin the verified OCI manifest digest')
     p.add_argument('--poll-seconds', type=int, default=600); p.add_argument('--apply', action='store_true')
     p.add_argument('--force', action='store_true', help='admin force upgrade: replace the app without waiting for in-flight work to drain')
     p.add_argument('--wait-candidate-seconds', type=int, default=0,

@@ -47,9 +47,9 @@ Hub 发布业务按应用、模型、技能、官方创意资产四个流程选�
 python -X utf8 scripts/app_update.py --env-file <项目 .env> hub-get <appId>
 python -X utf8 scripts/app_update.py --env-file <项目 .env> hub-studio-policy <appId>
 python -X utf8 scripts/app_update.py --env-file <项目 .env> studio-nav [appId...]
-python -X utf8 scripts/app_update.py --env-file <项目 .env> studio-install <appId> --wait-candidate-seconds 60 --apply
+python -X utf8 scripts/app_update.py --env-file <项目 .env> studio-install <appId> --target-version <目标版本> --manifest-digest <清单摘要> --wait-candidate-seconds 60 --apply
 python -X utf8 scripts/app_update.py --env-file <项目 .env> snapshot <appId> --out before.json
-python -X utf8 scripts/app_update.py --env-file <项目 .env> studio-upgrade <appId> --wait-candidate-seconds 60 --apply
+python -X utf8 scripts/app_update.py --env-file <项目 .env> studio-upgrade <appId> --target-version <目标版本> --manifest-digest <清单摘要> --wait-candidate-seconds 60 --apply
 python -X utf8 scripts/app_update.py compare before.json after.json
 ```
 

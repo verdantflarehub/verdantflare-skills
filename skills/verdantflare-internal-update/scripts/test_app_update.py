@@ -14,6 +14,36 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import app_update as A  # noqa: E402
 
 
+DIGEST = 'sha256:' + '1' * 64
+
+
+def command_view(card):
+    bound = dict(card, helm={'manifestDigest': DIGEST})
+    if card.get('installedVersion'):
+        bound['installation'] = {'installationId': 'install-1', 'revision': 3}
+    return {'scope': {'stationId': 'station-1', 'organizationId': 'org-1'}, 'items': [bound]}
+
+
+def prepared(body, app, version):
+    installing = body['actionId'] == 'install'
+    return {'schemaVersion': 1,
+            'command': {'request_id': body['requestId'], 'idempotency_key': body['idempotencyKey'],
+                        'organization_id': 'org-1', 'station_id': 'station-1', 'app_id': app,
+                        'app_version': version, 'action': 'install' if installing else 'upgrade'},
+            'expected': {'appVersion': version, 'releaseDigest': DIGEST,
+                         'installationId': None if installing else 'install-1',
+                         'installationRevision': None if installing else 3}}
+
+
+def responses(app, version, *results):
+    rest = iter(results)
+    def respond(method, path, body=None):
+        if path.endswith('/prepare'):
+            return 200, prepared(body, app, version)
+        return next(rest)
+    return respond
+
+
 class AppUpdateTests(unittest.TestCase):
     def test_navigation_continuity(self):
         studio = mock.Mock()
@@ -162,6 +192,66 @@ class AppUpdateTests(unittest.TestCase):
         body = A.prepare_body(forced, 'rid', force=True)
         self.assertEqual((body['actionId'], body['idempotencyKey']), ('force_upgrade', 'force-upgrade-rid'))
 
+    def test_pin_release_before_any_install_or_upgrade_submission(self):
+        for action in ('install', 'upgrade'):
+            card = {'appId': 'image-mcp', 'cardKey': 'image', 'bindingRevision': DIGEST,
+                    'installedVersion': '0.2.130' if action == 'upgrade' else None,
+                    'candidateVersion': '0.2.131', 'actions': [{'id': action, 'enabled': True}]}
+            for section, key, value in (
+                    ('command', 'app_version', '0.2.132'), ('command', 'station_id', 'other'),
+                    ('command', 'organization_id', 'other'), ('command', 'app_id', 'other'),
+                    ('command', 'request_id', 'stale'), ('expected', 'appVersion', '0.2.132'),
+                    ('expected', 'releaseDigest', 'sha256:' + '2' * 64), ('expected', 'installationId', 'y'),
+                    ('expected', 'installationRevision', 7), ('expected', 'releaseDigest', None),
+                    ('expected', 'forceBasisOperationId', 'unrequested'), ('expected', 'forceBasisOperationId', ''),
+                    ('command', 'idempotency_key', 'wrong'), ('command', 'action', 'delete'),
+                    ('input', 'target_version', None), ('input', 'target_version', '0.2.132'),
+                    ('input', 'manifest_digest', 'sha256:' + '3' * 64), ('ok', '', None)):
+                with self.subTest(action=action, section=section, key=key), tempfile.TemporaryDirectory() as work, \
+                        mock.patch.object(A, 'Studio') as client:
+                    studio = client.return_value
+                    studio.view.return_value = command_view(card)
+                    pins = {'target_version': '0.2.131', 'manifest_digest': DIGEST}
+                    if section == 'input':
+                        pins[key] = value
+                    sent = []
+                    def respond(method, path, payload=None):
+                        if path.endswith('/prepare'):
+                            core = prepared(payload, 'image-mcp', '0.2.131')
+                            if section != 'ok':
+                                core[section][key] = value
+                            return 200, core
+                        if path.endswith('/commands'):
+                            sent.append(payload)
+                            return 202, {'operation_id': 'op-1'}
+                        return 200, {'status': 'succeeded'}
+                    studio.request.side_effect = respond
+                    call = A.studio_install if action == 'install' else A.studio_upgrade
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        rc = call({}, 'image-mcp', work, True, 10, **pins)
+                    self.assertEqual(rc, 0 if section == 'ok' else 1)
+                    self.assertEqual(len(sent), 1 if section == 'ok' else 0)
+
+    def test_force_upgrade_requires_same_basis_and_candidate_digest(self):
+        st = mock.Mock()
+        view = command_view({'appId': 'image-mcp', 'installedVersion': '0.2.130',
+                             'candidateVersion': '0.2.131', 'cardKey': 'card', 'bindingRevision': DIGEST,
+                             'upgradeBlocked': {'appVersion': '0.2.131', 'forceBasisOperationId': 'op-a'}})
+        card = view['items'][0]
+        body = A.prepare_body(card, 'req', force=True)
+        cmd = prepared(body, 'image-mcp', '0.2.131')
+        st.request.return_value = 200, cmd
+        for basis in (None, 'op-b', 'op-a'):
+            with self.subTest(basis=basis), contextlib.redirect_stdout(io.StringIO()):
+                cmd['expected']['forceBasisOperationId'] = basis
+                result = A.checked_prepare(st, view, card, body, '0.2.131', DIGEST)
+                self.assertEqual(result is not None, basis == 'op-a')
+        card.pop('helm')
+        st.reset_mock()
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertIsNone(A.checked_prepare(st, view, card, body, '0.2.131', DIGEST))
+        st.request.assert_not_called()
+
     def test_wait_candidate_seconds_all_branches(self):
         env = {'STUDIO_URL': 'https://studio.example', 'STUDIO_USERNAME': 'u', 'STUDIO_PASSWORD': 'p'}
         no_cand = {'appId': 'chatgpt', 'cardKey': 'installation:x', 'bindingRevision': 'sha256:' + 'a' * 64,
@@ -182,13 +272,12 @@ class AppUpdateTests(unittest.TestCase):
         # 2. Candidate appears during wait -> single submit
         with tempfile.TemporaryDirectory() as d, mock.patch.object(A, 'Studio') as studio_cls, mock.patch.object(A.time, 'sleep'):
             st = studio_cls.return_value
-            st.view.side_effect = [{'items': [no_cand]}, {'items': [ready_cand]}]
-            st.request.side_effect = [
-                (200, {'command': {'app_version': '0.1.24'}}),
+            st.view.side_effect = [{'items': [no_cand]}, command_view(ready_cand)]
+            st.request.side_effect = responses('chatgpt', '0.1.24',
                 (202, {'operation_id': 'op-1'}),
                 (200, {'status': 'succeeded', 'phase': 'done'}),
-            ]
-            rc = A.studio_upgrade(env, 'chatgpt', d, apply=True, poll_seconds=30, wait_candidate_seconds=15)
+            )
+            rc = A.studio_upgrade(env, 'chatgpt', d, apply=True, poll_seconds=30, wait_candidate_seconds=15, target_version='0.1.24')
             self.assertEqual(rc, 0)
             submit_calls = [c for c in st.request.call_args_list if c.args[:2] == ('POST', '/studio/appcenter/v1/commands')]
             self.assertEqual(len(submit_calls), 1)
@@ -214,7 +303,7 @@ class AppUpdateTests(unittest.TestCase):
         # 5. Dry-run (apply=False) after candidate appears -> 0 submits, returns 0
         with tempfile.TemporaryDirectory() as d, mock.patch.object(A, 'Studio') as studio_cls, mock.patch.object(A.time, 'sleep'):
             st = studio_cls.return_value
-            st.view.side_effect = [{'items': [no_cand]}, {'items': [ready_cand]}]
+            st.view.side_effect = [{'items': [no_cand]}, command_view(ready_cand)]
             rc = A.studio_upgrade(env, 'chatgpt', d, apply=False, poll_seconds=30, wait_candidate_seconds=15)
             self.assertEqual(rc, 0)
             st.request.assert_not_called()
@@ -322,7 +411,7 @@ class AppUpdateTests(unittest.TestCase):
                  mock.patch.object(A.time, 'sleep'):
                 self.assertEqual(A.studio_install(env, 'image-sr', d, apply=True, poll_seconds=10, wait_candidate_seconds=0), 1)
 
-            with mock.patch.object(A.Studio, 'login'), mock.patch.object(A.Studio, 'view', return_value={'items': [card]}):
+            with mock.patch.object(A.Studio, 'login'), mock.patch.object(A.Studio, 'view', return_value=command_view(card)):
                 rc_dry = A.studio_install(env, 'image-sr', d, apply=False, poll_seconds=10)
             self.assertEqual(rc_dry, 0)
             self.assertFalse(os.path.exists(os.path.join(d, 'image-sr.install-operation.json')))
@@ -332,7 +421,7 @@ class AppUpdateTests(unittest.TestCase):
             def fake_request(self_studio, method, path, payload=None):
                 calls.append((method, path, payload))
                 if path == '/studio/appcenter/v1/commands/prepare':
-                    return 200, {'command': {'action': 'install', 'app_version': '0.1.1'}}
+                    return 200, prepared(payload, 'image-sr', '0.1.1')
                 if path == '/studio/appcenter/v1/commands':
                     return 202, {'operation_id': 'op-install-1'}
                 if path == '/api/operations/op-install-1':
@@ -340,9 +429,9 @@ class AppUpdateTests(unittest.TestCase):
                 raise AssertionError(path)
 
             with mock.patch.object(A.Studio, 'login'), \
-                 mock.patch.object(A.Studio, 'view', return_value={'items': [card]}), \
+                 mock.patch.object(A.Studio, 'view', return_value=command_view(card)), \
                  mock.patch.object(A.Studio, 'request', fake_request):
-                rc_apply = A.studio_install(env, 'image-sr', d, apply=True, poll_seconds=30)
+                rc_apply = A.studio_install(env, 'image-sr', d, apply=True, target_version='0.1.1', poll_seconds=30)
             self.assertEqual(rc_apply, 0)
             self.assertTrue(os.path.exists(os.path.join(d, 'image-sr.install-operation.json')))
             self.assertEqual(calls[0][2]['actionId'], 'install')
@@ -359,9 +448,9 @@ class AppUpdateTests(unittest.TestCase):
                 self.assertEqual(A.studio_install(env, 'image-sr', d, apply=True, poll_seconds=10), 1)
                 req_mock.assert_not_called()
             with mock.patch.object(A.Studio, 'login'), \
-                 mock.patch.object(A.Studio, 'view', return_value={'items': [card]}), \
+                 mock.patch.object(A.Studio, 'view', return_value=command_view(card)), \
                  mock.patch.object(A.Studio, 'request', fake_request):
-                self.assertEqual(A.studio_install(env, 'image-sr', d, apply=True, poll_seconds=30, new_operation=True), 0)
+                self.assertEqual(A.studio_install(env, 'image-sr', d, apply=True, target_version='0.1.1', poll_seconds=30, new_operation=True), 0)
 
     def test_build_publish_payload(self):
         listing = {
@@ -649,6 +738,12 @@ class AppUpdateTests(unittest.TestCase):
         self.assertIn('%USERPROFILE%', out['detail'])
 
     def test_studio_upgrade_recovers_502_submission_unknown(self):
+        self._check_unknown_submission(502)
+
+    def test_studio_upgrade_recovers_503_submission_unknown(self):
+        self._check_unknown_submission(503)
+
+    def _check_unknown_submission(self, status):
         env = {'STUDIO_URL': 'https://studio.example', 'STUDIO_USERNAME': 'u', 'STUDIO_PASSWORD': 'p'}
         before_card = {
             'appId': 'resources', 'cardKey': 'installation:r', 'bindingRevision': 'sha256:' + 'f' * 64,
@@ -659,17 +754,36 @@ class AppUpdateTests(unittest.TestCase):
         after_card = before_card | {'operation': {'operationId': 'op-recovered', 'status': 'running'}}
         with tempfile.TemporaryDirectory() as d, mock.patch.object(A, 'Studio') as studio_cls, mock.patch.object(A.time, 'sleep'):
             st = studio_cls.return_value
-            st.view.side_effect = [{'items': [before_card]}, {'items': [after_card]}]
-            st.request.side_effect = [
-                (200, {'command': {'app_version': '0.1.12'}}),
-                (502, {'code': 'APPCENTER_SUBMISSION_UNKNOWN'}),
-                (200, {'status': 'succeeded', 'phase': 'completed'}),
-            ]
-            rc = A.studio_upgrade(env, 'resources', d, apply=True, poll_seconds=30)
+            st.view.side_effect = [command_view(before_card), {'items': [after_card]}]
+            def respond(method, path, body=None):
+                if path.endswith('/prepare'):
+                    return 200, prepared(body, 'resources', '0.1.12')
+                if method == 'POST':
+                    self.receipt = body['prepared']['command']
+                    return status, {'code': 'APPCENTER_SUBMISSION_UNKNOWN'}
+                return 200, {**self.receipt, 'operation_id': 'op-recovered',
+                             'status': 'succeeded', 'phase': 'completed'}
+            st.request.side_effect = respond
+            rc = A.studio_upgrade(env, 'resources', d, apply=True, poll_seconds=30, target_version='0.1.12')
             self.assertEqual(rc, 0)
             with open(os.path.join(d, 'resources.operation.json'), encoding='utf-8') as f:
                 saved = json.load(f)
             self.assertEqual(saved['operationId'], 'op-recovered')
+            submits = [call for call in st.request.call_args_list
+                       if call.args[:2] == ('POST', '/studio/appcenter/v1/commands')]
+            self.assertEqual(len(submits), 1)
+
+    def test_recovery_rejects_foreign_receipts(self):
+        st = mock.Mock()
+        st.view.return_value = {'items': [{'appId': 'image-mcp', 'operation': {'operationId': 'other'}}]}
+        cmd = prepared({'actionId': 'upgrade', 'requestId': 'req', 'idempotencyKey': 'up'},
+                       'image-mcp', '0.2.131')['command']
+        for field in ('request_id', 'operation_id', 'app_version', 'app_id', 'action',
+                      'organization_id', 'station_id'):
+            with self.subTest(field=field):
+                st.request.return_value = 200, {**cmd, 'operation_id': 'other', field: 'unexpected'}
+                self.assertIsNone(A._recover_unknown_submission(st, cmd, 'old'))
+        self.assertTrue(all(call.args[0] == 'GET' for call in st.request.call_args_list))
 
 
 if __name__ == '__main__':
