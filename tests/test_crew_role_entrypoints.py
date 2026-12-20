@@ -92,4 +92,25 @@ class CrewRoleEntrypoints(unittest.TestCase):
                 with self.subTest(role=role.name):
                     entry = (role / "SKILL.md").read_text(encoding="utf-8")
                     first_section = re.split(r"^## ", entry, maxsplit=2, flags=re.M)[1]
-                    self.assertRegex(first_section, rf"须执行\[[^\]]+\]\(\.\./{re.escape(POLICY)}#{ANCHOR}\)")
+                    target = re.escape(f"../{POLICY}")
+                    anchored = rf"\[[^\]]+\]\({target}#{ANCHOR}\)"
+                    labelled = rf"\[第 1\.1 节「岗位分工与执行」\]\({target}\)"
+                    self.assertRegex(first_section, rf"须执行(?:{anchored}|{labelled})")
+
+    def test_acting_skill_links_are_files_with_explicit_section_labels(self):
+        # VS Code's skill validator tests the literal path, including any '#...'.
+        entry = SKILLS / "verdantflare-crew-acting" / "SKILL.md"
+        text = entry.read_text(encoding="utf-8")
+        targets = re.findall(r"\[[^\]]+\]\((?![a-z]+://)([^)]+)\)", text)
+        for target in targets:
+            with self.subTest(target=target):
+                self.assertTrue((entry.parent / target).is_file(), target)
+        for target, heading in (
+            (f"../{POLICY}", "### 1.1 岗位分工与执行"),
+            ("references/01.performance.category.md", "## 1. 按委托选方法"),
+            ("references/01.performance.entrypoint.md", "## 2. 分类"),
+        ):
+            with self.subTest(heading=heading):
+                self.assertIn(heading, (entry.parent / target).read_text(encoding="utf-8").splitlines())
+                _, number, title = heading.split()
+                self.assertIn(f"[第 {number.rstrip('.')} 节「{title}」]({target})", text)

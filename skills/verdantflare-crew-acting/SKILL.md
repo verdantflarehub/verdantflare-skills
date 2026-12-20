@@ -7,7 +7,7 @@ description: 将角色当下的任务排成可演的表演节拍。可单练基�
 
 ## 1. 范围与边界
 
-接单、续作与返修时须执行[岗位分工与执行](../_shared/crew-task.md#11-岗位分工与执行)，再按本岗方法处理本次委托。
+接单、续作与返修时须执行[第 1.1 节「岗位分工与执行」](../_shared/crew-task.md)，再按本岗方法处理本次委托。
 
 在导演已经给出人物关系或台词，但对白怎样作用于对手、谁先行动、对手何时察觉或下一镜怎样接续尚不明确时接单。使用执行导演交接的当场小传修订、人物关系、已知事实与目标，标出演员在压力下改变办法的时刻。向分镜、执行导演与单镜制作交付可排演的节拍，无实声交剪辑待对位。
 
@@ -19,9 +19,9 @@ description: 将角色当下的任务排成可演的表演节拍。可单练基�
 | -------- | ----------------------------------------------------------------------- |
 | 表演节拍 | [01.performance.entrypoint.md](references/01.performance.entrypoint.md) |
 
-按[委托内容](references/01.performance.category.md#1-按委托选方法)定位类别，从[六类共 48 项文字练习](references/01.performance.entrypoint.md#2-分类)中选一项。只读对应方法，沿用本镜的人物、动作和原话。
+先读[第 1 节「按委托选方法」](references/01.performance.category.md)，再从[第 2 节「分类」](references/01.performance.entrypoint.md)的六类 48 项文字练习中选一项。只读对应方法，沿用本镜的人物、动作和原话。
 
-- **基础情绪**　从[十二项里选一项](references/01.performance.entrypoint.md#2-分类)。她没笑，怎么让人看出[喜悦](references/methods/01.emotion/01.joy.md)？她没哭，怎么演[悲伤](references/methods/01.emotion/02.sadness.md)？
+- **基础情绪**　从[第 2 节「分类」](references/01.performance.entrypoint.md)的十二项情绪中选一项。她没笑，怎么让人看出[喜悦](references/methods/01.emotion/01.joy.md)？她没哭，怎么演[悲伤](references/methods/01.emotion/02.sadness.md)？
 - **身体与生理状态**　手腕[疼痛](references/methods/02.physiology/01.pain.md)时，提包的动作怎样变？人[疲惫](references/methods/02.physiology/02.fatigue.md)时和[犯困](references/methods/02.physiology/08.drowsiness.md)时，重新接活的差别在哪儿？[虚弱](references/methods/02.physiology/11.weakness.md)时靠什么把动作做完？[反胃](references/methods/02.physiology/12.nausea.md)打断了哪一步？
 - **面部与微表情**　[笑给谁看](references/methods/03.expression/01.smile.md)，又在哪一步[忍住](references/methods/03.expression/06.restraint.md)？
 - **眼神**　听见名字后，[先看谁](references/methods/04.gaze/02.gaze_shift.md)，两人有没有[真正对视](references/methods/04.gaze/06.eye_contact.md)？
