@@ -231,7 +231,15 @@ def routed_take(gate, args, manifest, frozen):
     require(inputs["request"] == frozen, "routing request changed")
     request = frozen.get("arguments", frozen)
     gate.check_rule_reads(request, unit, inputs["semantics"])
-    trace = routing.verify_choice(unit, inputs["semantics"], request, LIB, manifest)
+    def read_handoff():
+        root = Path(args.basis).parent
+        shot = gate.reviewed_shot(unit, root)
+        intent = gate.strict_load(gate.verified(unit["prompt_intent"], root))
+        require(intent.get("id") == unit["shot_id"] and intent.get("book_sha256") == unit["book_sha256"],
+                "acting handoff: wrong shot or book")
+        return shot["direction"]["events"], intent
+
+    trace = routing.verify_choice(unit, inputs["semantics"], request, LIB, manifest, read_handoff=read_handoff)
     return dict(trace, basis_sha256=args.digest, project_id=request["project_id"])
 
 

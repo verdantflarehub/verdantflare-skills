@@ -13,21 +13,21 @@ ISSUES = {
                   "shot", "", "", ""),
     "drift": (r"纹理.{0,5}(漂|游移|闪)|静帧.{0,8}视频.{0,6}(变|漂)|穿帮|跳轴|手.{0,4}跳了位置",
               "continuity", "editing", "", ""),
-    "identity": (r"换脸|脸漂|不像本人|人物.{0,4}(漂移|不一致)", "character", "", "", ""),
+    "identity": (r"换脸|脸漂|不像本人|身份漂移|人物.{0,4}(漂移|不一致)", "character", "", "", ""),
     "highlights": (r"高光.{0,6}(白|过曝|刺眼)|表面.{0,5}(全白|死白|过曝)|反光.{0,6}(强|白|过曝)|材质读不出",
                    "lighting", "lighting", "可读的表面变化", "材质读不出来先查光"),
     "edge": (r"(轮廓|外缘|边缘|暗部).{0,8}(消失|看不|分不|融|糊|丢)|融进.{0,4}(桌面|背景)|糊成一片|黑成一团",
              "lighting", "lighting", "黑车旁先保住哪一条边", "暗部糊成一片先判哪一层丢了"),
     "cause": (r"因果|动机不|先.{0,5}(落笔|写完).{0,6}(同意|答应)|为什么.{0,8}答应",
               "story", "dialogue", "分别写阻止的理由和答应的代价", "必要说明能否删"),
-    "cut": (r"说完.{0,6}切|画内.{0,6}(说|讲)|切.{0,5}突兀|剪点|切早|切晚|正反打.{0,4}单一",
+    "cut": (r"说完.{0,6}切|画内.{0,6}(说|讲)|切.{0,5}突兀|剪点|切早|切晚|正反打.{0,4}单一|怎么切正反打",
             "editing", "editing", "先后顺序与听者切点", "区分停顿和信息变化"),
     "gaze": (r"眼神|视线|看向|目光|航向", "storyboard", "camera", "把目光经过的地方画出来", ""),
     "beat": (r"反应.{0,6}(早|晚|慢)|抢戏|抢拍|演早|提前.{0,5}(反应|抬眼)",
              "acting", "acting", "台词还没轮到自己", "反应从哪一刻开始"),
     "acting": (r"低头|争取|被拒|等.{0,3}答复|改口|情绪|表演|听答",
                "acting", "acting", "把等待演给对手", "看懂表情却不明动机"),
-    "space": (r"空间|站位|机位|景别|越轴|同框|构图|比例",
+    "space": (r"空间|站位|机位|景别|越轴|轴线|同框|构图|比例",
               "camera", "camera", "", ""),
     "move": (r"运镜|推镜|跟拍|转焦|移动镜头", "movement", "camera", "", ""),
     "light": (r"光影|逆光|光线|窗光|照明", "lighting", "lighting", "", ""),
@@ -84,7 +84,258 @@ SCENE_ROUTES = {
     "move": ("movement", "沉默时该推到多近", "camera", ""),
     "choice_cut": ("story", "说给谁听，东西先到谁手里", "", ""),
     "hold_face": ("storyboard", "一句话之后还要不要留脸", "", ""),
+    "pain": ("acting", "疼痛从哪一拍露出来", "acting", "动作照常就不疼吗"),
 }
+
+# Keep the lookup title, card and affirmative terms together. No inference from facial cues.
+EMOTIONS = {
+    "joy": ("01.joy.md", "高兴从哪一刻开始", r"高兴|(?<!打)开心(?!果|麻花)|喜悦|欣喜"),
+    "sadness": ("02.sadness.md", "悲伤怎样改变手头的事", r"悲伤|悲痛|哀伤|难过|伤心"),
+    "anger": ("03.anger.md", "愤怒在哪一步划出界限", r"愤怒|恼怒|动怒|压怒|暴怒|发怒|气愤|(?<!有)(?<!充满)(?<!富有)生气(?!勃勃|盎然)"),
+    "fear": ("04.fear.md", "恐惧让人给自己留哪条退路", r"恐惧|害怕|惊恐|畏惧|恐慌"),
+    "surprise": ("05.surprise.md", "惊讶在哪个字后打断预判", r"惊讶|吃惊|震惊|惊愕|难以置信"),
+    "disgust": ("06.disgust.md", "厌恶让哪一次附和停下来", r"厌恶|反感|嫌弃|厌憎"),
+    "nervousness": ("07.nervousness.md", "紧张时多核对的是哪一步", r"紧张|忐忑|焦虑|慌乱"),
+    "grievance": ("08.grievance.md", "委屈时还想让对方听清什么", r"委屈(?!你|他|她|自己|一下)|受了冤枉"),
+    "disappointment": ("09.disappointment.md", "失望让哪一步准备失去用途", r"失望|失落|灰心"),
+    "shame": ("10.shame.md", "羞愧时怎样重新面对见证者", r"羞愧|羞耻|惭愧|无地自容"),
+    "guilt": ("11.guilt.md", "内疚时补救的手在哪里停", r"内疚|愧疚|自责"),
+    "anticipation": ("12.anticipation.md", "期待为还没发生的事留哪一步", r"期待(?!值|感|已久)|期盼|盼望"),
+}
+BODY_STATES = {
+    "fatigue": ("02.fatigue.md", "疲惫时卸力后多久再起",
+                r"疲惫|疲倦|疲劳|精疲力尽|筋疲力尽|累坏了|累得|累到|累(?=了|又|$)"),
+    "cold": ("03.cold.md", "寒冷时哪一处舍不得离开暖意",
+             r"寒冷|受冻|冻得|冷得|冻僵|冷(?=了|又|$)"),
+    "heat": ("04.heat.md", "炎热时把哪一处让给凉风",
+             r"炎热|闷热|热得|热(?=了|又|$)"),
+    "hunger": ("05.hunger.md", "饥饿时被打断的那一口怎样接回",
+               r"饥饿|肚子饿|饿得|饿坏了|饿(?=了|又|$)"),
+    "thirst": ("06.thirst.md", "口渴时哪句话先让给一口水",
+               r"口渴|渴得|渴坏了|渴(?=了|又|$)"),
+    "intoxication": ("07.intoxication.md", "醉酒后熟悉的动作怎样校正",
+                     r"醉酒|喝醉|酒意上头|醉醺醺|醉(?=了|又|$)"),
+    "drowsiness": ("08.drowsiness.md", "困倦时从哪里找回漏掉的进度",
+                   r"困倦|犯困|打瞌睡|昏昏欲睡|困得|困(?=了|又|$)"),
+    "breathlessness": ("09.breathlessness.md", "呼吸急促在哪个词后换气",
+                       r"呼吸(?:变得|很|有些)?急促|气喘吁吁|气促|喘着粗气|喘得|上气不接下气"),
+    "dizziness": ("10.dizziness.md", "眩晕时先找哪个固定参照",
+                  r"眩晕|(?<!镜)头晕(?:目眩)?|发晕|天旋地转"),
+    "weakness": ("11.weakness.md", "虚弱时哪一步要借力",
+                 r"(?:身体)?虚弱|体力不支|力气不足|没力气|(?:全身|浑身|四肢|手脚|双腿|两腿|身体)(?:乏力|无力|没劲|使不上劲)"),
+    "nausea": ("12.nausea.md", "反胃打断哪一步",
+               r"生理(?:性|上的?)?恶心|胃里(?:一阵|有点)?(?:翻腾|翻涌|恶心)|犯恶心|反胃|恶心想吐|想吐(?!槽|露|出|气|一口)"),
+}
+# A named rehearsal can target an observable action without specifying an emotion.
+# Do not infer a rehearsal request from actions already present in a shot.
+TECHNIQUES = {
+    "smile": ("03.expression/01.smile.md", "笑容从哪一刻给到对方",
+              r"礼貌笑|职业笑|微笑|大笑|苦笑|冷笑|笑容|(?<!忍)(?<!不)(?<!玩)笑(?!声|话|点|场|料|脸|容图)"),
+    "cry": ("03.expression/02.cry.md", "哭到哪一步仍能接着办事",
+            r"哭戏|含泪|落泪|流泪|啜泣|痛哭|哭泣|(?<!忍)(?<!不)哭(?!声|腔|戏海报)"),
+    "brows": ("03.expression/03.brows.md", "眉峰在哪个字后改变",
+              r"眉眼变化|眉间收紧|皱眉|挑眉|抬眉|眉头紧锁"),
+    "lips": ("03.expression/04.lips.md", "嘴唇要开口时怎样收回",
+             r"嘴部变化|唇部变化|抿[嘴唇]|咬唇|嘴角[颤抖]动|合唇"),
+    "jaw": ("03.expression/05.jaw.md", "下颌何时松开",
+            r"面部紧张|下颌(?:绷紧|收紧|放松)|咬紧牙关|松开下颌"),
+    "restraint": ("03.expression/06.restraint.md", "表情露到哪一步被收住",
+                  r"表情克制|克制表情|收住(?:表情|笑意)|忍(?:住)?(?:不[笑哭]|[笑泪])|憋笑"),
+    "fixation": ("04.gaze/01.fixation.md", "目标已经停住还要看多久",
+                 r"凝视|持续注视|盯视|盯住"),
+    "gaze_shift": ("04.gaze/02.gaze_shift.md", "哪条线索使目光换了目标",
+                   r"视线转移|转移视线|目光转移|转移目光|抬眼|垂眼|侧目|回望"),
+    "aversion": ("04.gaze/03.aversion.md", "哪一次目光本可相接却让开",
+                 r"(?:视线|眼神|目光)回避|回避(?:视线|目光|眼神|对视)|避开(?:视线|目光|眼神|对视)|眼神躲闪|不敢直视"),
+    "search": ("04.gaze/04.search.md", "没找到时目光再往哪里找",
+               r"目光搜索|搜索目光|眼神搜索|扫视|用眼睛找[人物]"),
+    "blank_gaze": ("04.gaze/05.blank_gaze.md", "失神时哪一次没有跟上",
+                   r"失神|发呆|目光放空|走神|回神"),
+    "eye_contact": ("04.gaze/06.eye_contact.md", "两道目光何时真正接上",
+                    r"对视|四目相接|目光相接|眼神接触|眼神交流"),
+    "standing": ("05.movement/01.standing.md", "站定后哪只脚还留着去意",
+                 r"站姿|站立姿态|站着的姿势|站立"),
+    "sitting": ("05.movement/02.sitting.md", "坐下后身体交给椅子多少",
+                r"坐姿|端坐|瘫坐|坐着的姿势|坐在椅沿"),
+    "walk": ("05.movement/03.walk.md", "走到哪里脚步该有变化",
+             r"行走|走路|步幅|步频|快走|缓行|走姿"),
+    "balance": ("05.movement/04.balance.md", "重心在哪一拍交给新支点",
+                r"重心变化|重心转移|转移重心|换重心|起身|换支撑脚"),
+    "hands": ("05.movement/05.hands.md", "手指哪一刻才真正松开",
+              r"手部动作|手指动作|握紧|松手|撤手|伸手|收手"),
+    "load": ("05.movement/06.load.md", "重量或阻力何时换了去处",
+             r"物体受力|道具受力|物件受力|托举|承重|推拉阻力|提重物|重量交接"),
+    "speech_rate": ("06.dialogue/01.speech_rate.md", "哪一段话需要赶哪一段要听清",
+                    r"语速|说话速度|加快语速|放慢语速|说[快慢]一?点"),
+    "pause": ("06.dialogue/02.pause.md", "话在哪儿悬住又凭什么接回",
+              r"停顿|欲言又止|停连"),
+    "stress": ("06.dialogue/03.stress.md", "同一句话到底在纠正哪一处",
+               r"重音|重读|逻辑重音"),
+    "volume": ("06.dialogue/04.volume.md", "这句话要送到哪个人耳边",
+               r"音量控制|控制音量|说话音量|轻声说话|耳语|喊话"),
+    "listening": ("06.dialogue/05.listening.md", "听到哪个词才有理由改变",
+                  r"倾听反应|听者反应|聆听反应|倾听|听完再反应"),
+    "turn_taking": ("06.dialogue/06.turn_taking.md", "说话的机会在哪一拍换了人",
+                    r"话轮控制|话轮交替|接话|抢话|插话|让话|打断对方"),
+}
+ACTING_EXERCISES = {**EMOTIONS, **BODY_STATES, **TECHNIQUES}
+TECHNIQUE_TERMS = re.compile("|".join(
+    f"(?P<{key}>{terms})" for key, (_, _, terms) in TECHNIQUES.items()
+))
+ACTING_TERMS = re.compile("|".join(
+    f"(?P<{key}>{terms})" for key, (_, _, terms) in {**EMOTIONS, **BODY_STATES}.items()
+))
+EMOTION_CONSULTS = {"joy": "笑了就一定高兴吗", "sadness": "停顿就能说明悲伤吗"}
+SCENE_ROUTES.update({
+    key: ("acting", title, "acting", EMOTION_CONSULTS.get(key, ""))
+    for key, (_, title, _) in ACTING_EXERCISES.items()
+})
+ACTING_CARDS = {
+    SCENE_ROUTES["pain"][1]: "02.physiology/01.pain.md",
+    **{title: "01.emotion/" + name for name, title, _ in EMOTIONS.values()},
+    **{title: "02.physiology/" + name for name, title, _ in BODY_STATES.values()},
+    **{title: name for name, title, _ in TECHNIQUES.values()},
+}
+
+
+def pain_question(text):
+    # Require a physical cue or an explicit rehearsal request, not just a gesture.
+    site = r"(?:手(?:指|腕)?|腕子?|肩[膀上部]?|膝盖?|肋(?:骨|部)?|腿|脚|腰|背部?|腹部?|伤口|旧伤|用力)"
+    change = r"(?:一动就|一阵阵?|隐隐(?:作)?|突然一?|忽然一?|一直(?:在|很)?|持续|还在?|开始|就|又|很|发|一)?"
+    cue = rf"忍(?:着)?(?:伤痛|[痛疼])|疼痛|剧痛|(?<![心悲伤沉哀])[疼痛](?:得|出声)|{site}{change}[疼痛]"
+    if re.fullmatch(r"(?:练习|演出|排演|练|演)?[疼痛][。？！?]?", text.strip()):
+        return True
+    for clause in re.split(r"[，,。；;？！?!\n]", text):
+        clause = re.sub(r"忍痛割爱|(?:毫无|无|不再有|未感到|并无)(?:疼痛|剧痛)|(?:不再|不必|别|无须|停止).{0,4}(?:忍痛|忍疼|疼痛|剧痛)", "", clause)
+        for match in re.finditer(cue, clause):
+            if re.search(r"(?:毫无|并无|无|不再|不再感到|不觉|没再|假装|装作|装出)$", clause[:match.start()]):
+                continue
+            if not re.match(r"(?:已经|已|完全)?(?:消失|消退|好了)", clause[match.end():]):
+                return True
+    return False
+
+
+def acting_context(text):
+    """Keep the requested change separate from unchanged staging and dialogue."""
+    # Restrict these rewrites to a local acting question. Never alter the shot or locks.
+    # 没有 negates most symptoms, but 没有力气 describes a positive lack of strength.
+    text = text.replace("没有力气", "没力气")
+    item = r"(?:机位|镜头|景别|构图|站位|轴线|运镜|原?台词|对白|配乐|音乐|光线|服装)"
+    fixed = rf"{item}(?:[、和与及]{item})*"
+    keep = (rf"{fixed}(?:都|也)?(?:保持)?(?:原样|不变|不动|一字不改|不改|固定|照旧)"
+            rf"|(?:固定|锁定|保留|(?:别|不能|不得|不要|不许)(?:改动?|动|换)){fixed}")
+    text = re.sub(rf"(?:{keep})(?=$|[，,。；;！!\n]|但|只练)", "", text)
+    text = re.sub(r"(?:只改|只练)表演(?=$|[，,。；;？！?!\n])", "", text)
+    if re.search(r"只练|单独练|仅练", text):
+        text = re.sub(r"(?:两人|两个人|双人|二人)同框(?=[，,。；;])", "", text)
+    return text
+
+
+def body_cue(word, left, right, focused):
+    """A character's physical state, not weather, camera feedback or a resolved cue."""
+    if word in ("虚弱", "反胃", "想吐") and re.search(
+            r"(?:剧情|剧本|台词|市场|信号|论证|声音|说话|声线|语气|节奏|气势|票房|口碑)"
+            r"(?:显得|听着|变得|令人|让人|让我)?(?:很|太|真|有点)?$", left):
+        return False
+    if word in ("反胃", "想吐") and re.search(r"(?:令人|让人|看得我|听得我|看得人|看着就)(?:很|真|直|都)?$", left):
+        return False
+    if word == "没力气" and re.match(r"(?:再)?(?:反驳|解释|争论|争辩|吐槽|吵架)", right):
+        return False
+    if re.search(r"(?:天气|气温|气候|环境|夏日|冬日|画面|镜头|运镜|空气|屋里|室内|室外|场地|视觉|审美|金属|材料)"
+                 r"(?:变得|让人|令人|十分|比较|很|太|非常|格外|有点)?$", left):
+        return False
+    if re.match(r"的?(?:天气|季节|夏天|夏日|冬天|冬夜|气候|环境|街道|空气|房间|场景|镜头|效果|滤镜|营销|驾驶|感的运镜)", right):
+        return False
+    if re.match(r"(?:感)?(?:已经|已|完全)?(?:缓解|恢复|消失|消退|解除|好了)", right):
+        return False
+    if re.search(r"(?:假装|装作|假扮|不再|没再|并未|装)(?:感到|觉得|有)?(?:有点|很)?$", left):
+        return False
+    # Short words such as 冷/热/困 need a personal subject or a direct exercise.
+    if len(word) == 1:
+        if focused and not left:
+            return True
+        return bool(re.search(r"(?:她|他|我|人物|主角|角色|女主|男主|演员|练习|排演|练|演|又)"
+                              r"(?:觉得|感到|已经)?(?:有点|非常|很|太|真|好|又)?$", left))
+    return True
+
+
+def technique_questions(clause, focused):
+    """Require a named drill, a performance direction or an explicit acting question."""
+    if re.search(r"混音|音轨|增益|分贝|音效|剪辑|变速播放|播放速度|转焦|画面重心|构图重心|"
+                 r"镜头停顿|运镜|表情包|表情图|定妆|海报|拍摄机位|字幕|配音软件", clause):
+        return set()
+    # A bare title is a valid task. In prose, require a request directed at a performer.
+    prompt = focused or re.search(
+        r"(?:^|请|想|先|再|来|要|连着|试着)练|(?:练习|排演|表演|试演)(?!者|中|时|后|前|结束)|"
+        r"^(?:请)?(?:演(?!出)|排一下|试一下)|(?:想|请|要|演员)演出|让(?:她|他|演员|主角|角色)|指导演员|"
+        r"我(?:想要|希望)(?:她|他|演员|主角|角色)?|把(?:逻辑)?重音放在|说[快慢]一?点$|"
+        r"(?:怎么|怎样|如何)(?:演|处理|控制|表现|调|回避|练)|放慢|加快|改一下|调整", clause)
+    hits = set()
+    for match in TECHNIQUE_TERMS.finditer(clause):
+        left, right = clause[:match.start()], clause[match.end():]
+        # "演出高兴又忍住不笑" limits the display of one emotion. A direct
+        # request for restraint, or an explicit pair of drills, stays distinct.
+        if (not focused and match.lastgroup == "restraint" and "不" in match[0]
+                and re.search(r"(?:又|却|但|还要)$", left) and ACTING_TERMS.search(left)):
+            continue
+        if re.search(r"(?:不|没|无|别|避免|无需|不能|禁止|不许)(?:再|要|让|是|做|用|想|打算)?"
+                     r"(?:练习|排演|练|演|表现)?(?:她|他|演员)?的?$", left):
+            continue
+        if re.match(r"(?:不变|照旧|保持|已定|固定|不要动|不要改|别动|别改|时的)", right):
+            continue
+        if prompt or match[0] == clause.strip() or re.match(r"太(?:快|慢|大|小|早|晚|长|短)", right):
+            hits.add(match.lastgroup)
+    return hits
+
+
+def acting_questions(text):
+    """Match one explicit exercise, without inferring feelings from gestures."""
+    focus = re.findall(r"(?:只|单独|仅|单)(?:练习|排演|练|排|改|演)(?:一下)?(?:一项[，,：:]\s*)?"
+                       r"([^，,。；;？！?!\n]+)", text)
+    if focus:
+        text = "，".join(focus)
+    # Keep an immediate recovery with the preceding symptom. Do not absorb
+    # another character or an explicit instruction in the next clause.
+    text = re.sub(r"[，,]\s*(?:现在|如今|这会儿)(?=(?:已经|已|完全)?(?:缓解|恢复|消退|好了))", "", text)
+    hits = set()
+    for clause in re.split(r"[，,。；;？！?!\n]", text):
+        # 让观众看出她紧张 describes her. 让观众紧张 describes the audience.
+        if re.search(r"(?:别|不要|不想|不让|不能)让?观众", clause):
+            continue
+        clause = re.sub(r"观众也?(?:能够|可以|能)?(?:看|听|读|察觉|感受)(?:得出来|出来|得出|出|到)"
+                        r"(?=她|他|角色|人物|主角|女主|男主|演员|对方|[\u4e00-\u9fff]{2,4}(?:很|正在|感到|觉得))",
+                        "", clause)
+        if re.search(r"观众|观影|配乐|音乐|色调|滤镜|片名|标题", clause):
+            continue
+        hits.update(technique_questions(clause, bool(focus)))
+        # A taut jaw is a visible choice, not evidence of the character's anxiety.
+        clause = clause.replace("面部紧张", "")
+        if pain_question(clause):
+            hits.add("pain")
+        for match in ACTING_TERMS.finditer(clause):
+            left, right = clause[:match.start()], clause[match.end():]
+            if match.lastgroup in BODY_STATES and not body_cue(match[0], left, right, bool(focus)):
+                continue
+            if re.search(r"(?:不|没|无|别|假装|装作|装出|佯装|强装|谈不上)"
+                         r"(?:再|是|演|显得|觉得|感到|需要|要|表现|练习|练)?(?:太|那么|这么|真的|很|的)?$", left):
+                continue
+            if re.match(r"不起来|(?:已|已经)?(?:消失|消退|过去了)", right):
+                continue
+            if match.lastgroup == "nervousness" and (
+                    re.search(r"气氛|氛围|节奏|工期|时间|人手|预算|资金|关系|肌肉|局势|排期|供需", left[-6:])
+                    or re.match(r"的?(?:气氛|氛围|节奏|悬念|局势|关系)", right)):
+                continue
+            # A hoped-for or feared response by somebody else is not a second performed beat.
+            if re.search(r"(?:担心|生怕|害怕|期待|盼望)(?:我|他|她|对方|同伴|别人)(?:会|很)?$", left):
+                continue
+            if match.lastgroup == "anticipation":
+                if re.match(r"(?:已|已经|全都)?(?:落空|破灭|成真)", right):
+                    continue
+                if (not left or re.search(r"(?:我|我们|大家)(?:都|很|非常|也)?$|^(?:很|很是|非常)$", left)) and re.match(
+                        r"看(?:到)?成片|看到|你|成片|上线|下次|发布|更新|结果反馈", right):
+                    continue
+            hits.add(match.lastgroup)
+    return hits
 
 
 def edit_question(text):
@@ -250,20 +501,44 @@ def route(data, lib, manifest):
     locked = data.get("locked", "").split()
     if any("crew-" + name not in manifest["roles"] for name in locked):
         raise ValueError("route: unknown locked department")
+    source = problem or data.get("shot", "")
+    local = affirmative(source)
+    # A single exercise may be the entire brief. Never mine a script for other emotions.
+    exercise = source
+    if not any(parts[:3]):
+        exercise = brief
+    elif re.fullmatch(r"(?:(?:如何|怎么|怎样)?(?:演|表演|排演)(?:得|再)?(?:(?:自然|克制)(?:一点|些)?)?"
+                      r"|再(?:自然|克制)(?:一点|些))[。?？]?", problem):
+        exercise = data.get("shot", "")
+    # Remove a protected attribute before affirmative() strips its prohibition.
+    exercise_text = re.sub(r"(?:笑容|表情|语速|音量|站姿|坐姿|重音|停顿)(?:不要|别)(?:动|改)", "", exercise)
+    acting_text = affirmative(acting_context(re.sub(r"但(?:是)?(?=要|得|还要|希望|想让)", "，", exercise_text)))
+    acting_stage = stage in ("story", "board", "shoot")
+    hits = acting_questions(acting_text) if acting_stage else set()
+    if hits and exercise == source:
+        local = acting_text
     for part in parts:
         if issue:
             break
         # An explicit problem takes precedence over scenery and older context.
-        text = affirmative(part)
+        text = acting_text if hits and part == exercise else affirmative(part)
+        if hits and part == exercise:
+            # A named gaze exercise is not a storyboard request, even when excluded
+            # ("不练视线转移，只练喜悦"). Retain actual shot and timing problems.
+            text = TECHNIQUE_TERMS.sub(
+                lambda m: "单练" if m.lastgroup in hits or re.search(ISSUES["gaze"][0], m[0])
+                else m[0], text)
+            if hits.intersection(TECHNIQUES):
+                text = re.sub(r"(?:原?台词|对白|眼神|目光|视线)的?(?=单练|表演|$|[，,。；;？！?!\n])", "", text)
+                text = text.replace("表演", "")
         issue = next((key for key, spec in ISSUES.items() if re.search(spec[0], text)), "")
-        if problem:
+        if problem or (hits and part):
             break
     pick = None if data.get("issue") or data.get("topic") or consult else intent(stage, kind, parts)
     if pick:
         issue = "reveal"
     primary_issue = issue
     focus = affirmative(problem) if problem else " ".join(map(affirmative, parts))
-    local = affirmative(problem or data.get("shot", ""))
     if stage == "shoot" and primary_issue == "execution":
         # Keep execution as the reported problem. Recover one creative question
         # from this shot only, without inferring it from the whole script.
@@ -275,10 +550,19 @@ def route(data, lib, manifest):
                 issue, focus = creative, text
                 break
     _, owner, expert, title, advice = ISSUES.get(issue, ("", STAGES[stage], "", "", ""))
+    acting_clarification = ""
     # Preserve explicit routes, exposure/continuity diagnoses and reveal timing.
     if (not pick and not any(data.get(k) for k in ("role", "topic", "issue"))
             and issue not in ("highlights", "edge", "identity", "cause")):
         question = scene_question(stage, kind, local)
+        if not question and acting_stage and issue in ("", "acting"):
+            if len(hits) == 1:
+                question = hits.pop()
+            elif hits:
+                acting_clarification = "本次只练一项，请明确要练哪一项"
+            elif re.search(r"(?:^|只练|单练|练习|排演|表演|怎么演|如何演|怎样演)(?:她|他|人物|角色)?"
+                           r"(?:感到|觉得|有点|一阵)?恶心(?:怎么演|如何演|怎样演)?[。？！?!]?$", acting_text):
+                acting_clarification = "这里的恶心是身体反胃，还是对某件事反感？"
         if question and (issue != "drift" or question == "hand_match"):
             issue = question
             owner, title, expert, advice = SCENE_ROUTES[issue]
@@ -337,11 +621,25 @@ def route(data, lib, manifest):
                   expert=advisor, candidate=None)
     if owner in locked or (stage != "frame" and STAGES[stage] in locked) or role.removeprefix("crew-") in locked:
         result.update(expert=None, blocked="保留锁定项，改选能动的岗位或重排")
+    elif acting_clarification:
+        result.update(expert=None, blocked=acting_clarification)
     elif target:
         for name, number, line in topics(lib, role):
             if name == target:
+                revision = digest(line)
+                if role == "crew-acting":
+                    method = ACTING_CARDS.get(name)
+                    if method:
+                        page = lib / "roles" / role / "methods" / method
+                        if not page.is_file():
+                            result["blocked"] = "缺少表演单项方法，请恢复原文件"
+                            break
+                        # The offline reader keeps link labels, not Markdown URLs.
+                        # Give it the same method whose contents are signed here.
+                        line += f" 只读 methods/{method} 第 1 至 4 节。"
+                        revision = digest([line, page.read_text(encoding="utf-8")])
                 result["candidate"] = dict(role=role, topic=name, line=number,
-                                           revision=digest(line), text=line)
+                                           revision=revision, text=line)
                 break
         if not result["candidate"]:
             result["missing"] = target
@@ -378,7 +676,7 @@ def route(data, lib, manifest):
     return result
 
 
-def verify_choice(unit, semantics, request, lib, manifest):
+def verify_choice(unit, semantics, request, lib, manifest, *, read_handoff=None):
     """The director pins the choice in basis. Existing gate validates rule fields and sessions."""
     choice = unit.get("routing")
     if not isinstance(choice, dict):
@@ -398,6 +696,17 @@ def verify_choice(unit, semantics, request, lib, manifest):
     cue = choice["cue"]
     if len(cue.strip()) < 2 or cue not in request.get("prompt", "") or (candidate and candidate["topic"] in request["prompt"]):
         raise ValueError("routing cue missing from actual prompt")
+    if decision == "adopt" and candidate["role"] == "crew-acting" and candidate["topic"] in ACTING_CARDS:
+        if read_handoff is None:
+            raise ValueError("acting handoff requires signed event and shot intent")
+        events, intent = read_handoff()
+        signed = [e["description"] for e in events]
+        rendered = [line.removeprefix("本镜节拍　") for line in request["prompt"].splitlines()
+                    if line.startswith("本镜节拍　")]
+        selected = [e["description"] for e in events if e["id"] == intent.get("acting_event_id")]
+        if (signed != intent.get("beats") or signed != rendered or signed.count(cue) != 1 or selected != [cue]
+                or unit.get("execution", {}).get("changes") != [cue]):
+            raise ValueError("acting handoff: preserve event order and use the signed change verbatim")
     rule = candidate["topic"] if decision == "adopt" else "岗位基本方法"
     phases = {"before_submit", "after_compaction"} if unit["after_compaction"] else {"before_submit"}
     actual = {e["phase"] for e in semantics["rule_reads"] if e.get("field") == "prompt"

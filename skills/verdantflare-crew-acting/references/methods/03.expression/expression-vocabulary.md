@@ -4,77 +4,9 @@
 
 ## 1. 按部位取用的中英文动作词条
 
-每项是一对可替换的中英短句。眼角用外眼角的浅褶、内眼角的湿光、下睑和上颊的联动来描述；眼神写起点、落点与停留理由。按角色本来的面部形态与日常习惯试演，变化幅度由景别和人物关系决定。
+每项是一对可替换的中英短句。眼角用外眼角的浅褶、内眼角的湿光、下睑和上颊的联动来描述；眼神写起点、落点与停留理由。按角色本来的面部形态与日常习惯试演，变化幅度由景别和人物关系决定。 视线的起点、落点和对视查[眼神词条](../04.gaze/gaze-vocabulary.md)。
 
-### 1.1 眼神一：视线从哪里到哪里
-
-- **先看物再看人**　目光从[物件上的细节]移到[对手]脸上，头仍朝着物件。
-
-  Her eyes lift from [detail] to [person]; her head stays angled toward [object].
-
-- **先找人再确认物**　听到[信息]，先看[知情人]，等他移开目光才低头核对[物件]。
-
-  She looks to [witness] first, then checks [object] when he looks away.
-
-- **视线折返**　目光已越过[细节]，读到[触发]后折回，停在刚才略过的位置。
-
-  Her gaze passes [detail], then returns to it at [cue] and holds.
-
-- **越肩看第三人**　对手还在说话，视线越过其肩头找到[第三人]，下巴保持原位。
-
-  Her gaze slips past the speaker’s shoulder to [third person], chin still.
-
-- **侧看再归位**　脸朝[公开对象]，眼睛短暂偏向[秘密对象]，在对方转身前看回原处。
-
-  Facing [person A], she glances at [person B] and looks back before B turns.
-
-- **沿运动追看**　视线跟随[移动物]到[终点]；物体停下，眼睛仍留在那里。
-
-  Her eyes follow [moving object] to [endpoint] and stay there after it stops.
-
-- **看向声源**　[画外声音]从左侧传来，眼睛先移到已建立的左侧门口，下巴随后才转。
-
-  At [sound] from the left, her eyes reach the doorway before her chin turns.
-
-- **从远到近**　原本越过[对手]看远处；听到对方叫自己的名字，视线才落回眼前这张脸。
-
-  She looks past [person] into the distance, then meets their eyes at her name.
-
-### 1.2 眼神二：接住、避开、等待与重新对视
-
-- **接住目光**　[对手]抬眼，她等到两人目光相遇才把话说完。
-
-  She waits for [person] to meet her eyes before finishing the line.
-
-- **延后对视**　[对手]问完，她仍看着[手头工作]；听见第二次叫名才抬眼。
-
-  She keeps her eyes on [task] through the question, looking up only at the second call.
-
-- **让出目光**　发现[对手]难以开口，她把视线从对方脸上移到两人之间的桌面，留在那里。
-
-  As [person] struggles to speak, she lowers her gaze to the space between them.
-
-- **主动断开**　[关键词]一出口，她先移开目光，稍后身体才转开。
-
-  At [word], she breaks eye contact; her body turns a beat later.
-
-- **留在空位**　[对手]已经走出画面，她的目光仍停在刚才那双眼睛所在的高度。
-
-  After [person] leaves frame, her gaze stays at their former eye level.
-
-- **找见证者**　听完[说法]她仍望着发言人；对方要求她回答时，才转看[见证者]。
-
-  She watches the speaker until asked to answer, then looks to [witness].
-
-- **等对方先避开**　说完[短句]，她保持目光相接；对方先低头，她才看向[下一步任务]。
-
-  She holds eye contact after [line] and turns to [task] only when they look down.
-
-- **错开后再接**　两人同时抬眼，她先看开；听到对方把[称呼]说完整，又回来看他。
-
-  Their eyes meet and she looks away, returning when [person] finishes [name].
-
-### 1.3 眼睑、眨眼与泪线
+### 1.1 眼睑、眨眼与泪线
 
 - **上眼睑轻抬**　听清[细节]时，上眼睑略抬，眉毛留在原来的高度。
 
@@ -108,7 +40,7 @@
 
   Moisture rests on the lower lid. After [action], one blink releases a tear down her [side] cheek.
 
-### 1.4 外眼角、内眼角与上颊
+### 1.2 外眼角、内眼角与上颊
 
 - **眼尾随后起褶**　她先以礼貌微笑回应；认出[共同记忆]时，上颊轻抬，外眼角才出现浅褶。
 
@@ -142,7 +74,7 @@
 
   One cheek lifts first at [cue]; the smile reaches the other side a moment later.
 
-### 1.5 同镜核对眉眼与唇部
+### 1.3 同镜核对眉眼与唇部
 
 面部近景先静音原速看人物在对谁做什么，再取同一镜中起态、变化、收势的完整脸。旁边的眉眼和嘴部放大图必须来自同一帧。记录眉内端是抬拢还是向下压、动作维持多久；同时观察中央唇缝、下唇与嘴角，写明哪处先动、哪处滞后、切出时还留着什么。被遮挡、失焦或须放大才看见的变化，分别标明。转头、开口说话和切镜都会改变外观，须回完整镜头辨认。
 
@@ -150,7 +82,7 @@
 
 试演在同画幅、原速下对看参考与候选。眉形相似而嘴提前合死、唇缝机械开合或伴随动作抢过主动作，分别定位到首个偏离时点。判断是首帧、演法还是剪辑选段引入，交对应岗位局部返修。只在放大图辨出细节时，同时注明观众在原速下能读到什么。
 
-### 1.6 眉头、眉峰与眉间
+### 1.4 眉头、眉峰与眉间
 
 - **眉头轻聚**　读到[不符的信息]，两眉内端稍稍靠近；她将那行重新读一遍。
 
@@ -176,7 +108,7 @@
 
   A brow starts to rise; as [third person] enters view, it settles and she keeps listening.
 
-### 1.7 嘴角：位置、左右差与收势
+### 1.5 嘴角：位置、左右差与收势
 
 - **单侧先扬**　[触发]之后，靠镜头一侧嘴角先扬起一点，另一侧仍平。
 
@@ -210,7 +142,7 @@
 
   Her polite closed-lip smile opens into a short audible laugh at [private name].
 
-### 1.8 上下唇、下巴与下颌
+### 1.6 上下唇、下巴与下颌
 
 - **欲言又止**　[对手]停顿时双唇刚分开；对方接着说，她合唇，目光仍留在对方脸上。
 
@@ -244,7 +176,7 @@
 
   Her lower lip trembles once after [name]; she closes her mouth, breathes, and steadies the next line.
 
-### 1.9 鼻翼、呼气与面部衔接
+### 1.7 鼻翼、呼气与面部衔接
 
 - **鼻翼随吸气轻张**　[意外消息]传来，她先听完，鼻翼随一次短吸气略张，手上的任务才停。
 

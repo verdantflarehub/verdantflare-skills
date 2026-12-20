@@ -184,7 +184,7 @@
 
 - **竖屏短剧。** 演员 Nick Skonberg 在访谈里谈到窄画幅下演员的相互距离和身体活动空间。排同一句对话，横版允许退一步，竖版试手刚松开、身体仍留在画内。看哪一版在手机上更容易读到疏离。[演员访谈](https://umsu.unimelb.edu.au/news/article/7797/INTERVIEW-Vertical-Auditions-with-Nick-Skonberg/)
 
-- **独立短片。** 看 Marshall Curry 的《The Neighbors’ Window》，分别记下主人公隔窗观察他人的段落，以及后来获得新信息的段落。选两个相近的视线动作，写清哪些意义来自演员，哪些来自前后镜头；再读导演创作说明。[官方正片](https://www.theneighborswindow.com/) · [导演阐述](https://theneighborswindow.com/Downloadables/The%20Neighbors%20Window%20Press%20Notes%20v13.pdf)
+- **独立短片。** 看 Marshall Curry 的《The Neighbors’ Window》，分别记下主人公隔窗观察他人的段落，以及后来获得新信息的段落。选两个相近的视线动作，写清哪些意义来自演员，哪些来自前后镜头。对照导演讲述的故事来源和两间公寓的拍摄条件，复核哪些视线关系必须在现场成立。[官方正片](https://www.theneighborswindow.com/) · [导演访谈中的 Marshall Curry 部分](https://nofilmschool.com/2020/02/oscar-shorts-directors-live-action)
 
 - **长片镜前表演。** 用 Michael Caine 的《Acting in Film》练习准备、同场多条和人物连续性。挑自己项目中前后呼应的两场，固定习惯动作，只改最后一次是否做完；从全片顺序看人物弧，再单看结尾镜头查可读性。[出版社教材页](https://www.bloomsbury.com/us/acting-in-film-9781617746079/)
 

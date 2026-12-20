@@ -195,6 +195,46 @@ class ShotPromptTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "matching review book"):
             self.compile()
 
+    def test_acting_order_preserved_without_duplicate_instructions(self):
+        direction = self.entry["direction"]
+        direction["performance"] = "对方先抽走合同，她才扣上笔帽。"
+        first, last = "合同离开笔尖。", "她扣上笔帽。"
+        direction["events"] = [dict(id="E1", description=first), dict(id="E2", description=last)]
+        for channel in ("h3", "fal"):
+            if channel == "fal":
+                self.fal()
+            self.shot.update(beats=[first, last], acting_event_id="E2")
+            prompt = self.compile()["prompt"]
+            self.assertLess(prompt.index(first), prompt.index(last))
+            self.assertEqual(prompt.count(last), 1)
+            for beats in ([last, first], [first], [first, "他扣上笔帽。"], [first, last, "她又放开笔帽。"]):
+                self.shot["beats"] = beats
+                with self.assertRaisesRegex(ValueError, "acting handoff"):
+                    self.compile()
+            self.shot.update(beats=[first, last], acting_event_id="missing")
+            with self.assertRaisesRegex(ValueError, "acting handoff"):
+                self.compile()
+            del self.shot["acting_event_id"]
+            for beats in ([last, first], ["她先扣上笔帽，对方随后才把合同抽走。"]):
+                self.shot["beats"] = beats
+                with self.assertRaisesRegex(ValueError, "beat order"):
+                    self.compile()
+            self.shot["beats"] = ["对方把合同抽走后，她才扣上笔帽。"]
+            self.assertIn(self.shot["beats"][0], self.compile()["prompt"])
+
+    def test_acting_order_separates_a_conflict_from_a_deliberate_second_event(self):
+        direction = self.entry["direction"]
+        first, last = "她先低头，他才抬眼。", "他先抬眼，她才低头。"
+        direction["events"] = [dict(id="E1", description=first), dict(id="E2", description=last)]
+        self.shot.update(beats=[first, last], acting_event_id="E2")
+        direction["performance"] = "两次见面，彼此态度已变。"
+        self.assertIn(last, self.compile()["prompt"])
+        direction["performance"] = first
+        direction["events"] = direction["events"][1:]
+        self.shot["beats"] = [last]
+        with self.assertRaisesRegex(ValueError, "beat order"):
+            self.compile()
+
     def test_packet_beats_cannot_drop_or_replace_signed_action(self):
         self.shot["beats"] = ["话音刚落。"]
         for key in ("performance", "camera", "edit", "purpose"):

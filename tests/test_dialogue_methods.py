@@ -13,6 +13,10 @@ ROLES = {
 REQUIRED = {"编号", "状态", "触发", "来源", "判断", "做法", "代价与例外", "交给", "复核"}
 
 
+def reply_doc(role):
+    return "methods/06.dialogue/negotiation.md" if role == "crew-acting" else "negotiation.md"
+
+
 def validate_method(text, expected):
     fields = {}
     for key, value in re.findall(r"^- ([^：\n]+)：([^\n]*)$", text, re.M):
@@ -41,11 +45,11 @@ class DialogueMethods(unittest.TestCase):
                 skill = (folder / "SKILL.md").read_text(encoding="utf-8")
                 entry = next((folder / "references").glob("01.*.entrypoint.md"))
                 workflow = entry.read_text(encoding="utf-8")
-                self.assertIn("(references/negotiation.md)", skill)
-                self.assertIn("(negotiation.md)", workflow)
+                self.assertIn(f"(references/{reply_doc(role)})", skill)
+                self.assertIn(f"({reply_doc(role)})", workflow)
                 self.assertIn("(scene-examples.md)", workflow)
                 self.assertNotIn("《", skill + workflow)
-                selected = (folder / "references/negotiation.md").read_text(encoding="utf-8")
+                selected = (folder / "references" / reply_doc(role)).read_text(encoding="utf-8")
                 self.assertNotIn("](scene-examples.md", selected)
                 self.assertEqual(set(re.findall("《([^》]+)》", selected)), {"听见"})
                 fields = validate_method(selected, expected)
@@ -57,7 +61,7 @@ class DialogueMethods(unittest.TestCase):
     def test_different_delivery_requirements(self):
         for role, indication in (("director-film", "观众"), ("crew-acting", "单镜"),
                                  ("craft-acting", "对手")):
-            p = SKILLS / ("verdantflare-" + role) / "references/negotiation.md"
+            p = SKILLS / ("verdantflare-" + role) / "references" / reply_doc(role)
             fields = validate_method(p.read_text(encoding="utf-8"), ROLES[role])
             self.assertIn(indication, fields["判断"] + fields["做法"])
         refs = SKILLS / "verdantflare-crew-acting/references"
