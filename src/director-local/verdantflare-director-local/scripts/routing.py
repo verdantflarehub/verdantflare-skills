@@ -227,7 +227,8 @@ def acting_context(text):
     """Keep the requested change separate from unchanged staging and dialogue."""
     # Restrict these rewrites to a local acting question. Never alter the shot or locks.
     # 没有 negates most symptoms, but 没有力气 describes a positive lack of strength.
-    text = text.replace("没有力气", "没力气")
+    # 分别练 asks for separate exercises; its last two characters are not a veto.
+    text = text.replace("没有力气", "没力气").replace("分别练", "分开练")
     # A category can introduce a specific request, e.g. 只调整眼神，改为对视.
     def gaze_detail(match):
         detail = match[1]
@@ -282,7 +283,7 @@ def technique_questions(clause, focused):
         return set()
     # A bare title is a valid task. In prose, require a request directed at a performer.
     prompt = focused or re.search(
-        r"(?:^|请|想|先|再|来|要|连着|试着)练|(?:练习|排演|表演|试演)(?!者|中|时|后|前|结束)|"
+        r"(?:^|请|想|先|再|来|要|连着|试着|分开|另外|另|同时)练|(?:练习|排演|表演|试演)(?!者|中|时|后|前|结束)|"
         r"^(?:请)?(?:演(?!出)|排一下|试一下)|(?:想|请|要|演员)演出|让(?:她|他|演员|主角|角色)|指导演员|"
         r"我(?:想要|希望)(?:她|他|演员|主角|角色)?|把(?:逻辑)?重音放在|说[快慢]一?点$|"
         r"(?:怎么|怎样|如何)(?:演|处理|控制|表现|调|回避|练)|放慢|加快|改一下|调整", clause)
@@ -304,9 +305,46 @@ def technique_questions(clause, focused):
     return hits
 
 
+def acting_goals(clause, states, techniques):
+    """A named feeling can motivate several actions without adding more exercises."""
+    goals = states | techniques
+    if not states or len(goals) < 2 or re.search(
+            r"(?:分开|单独|另外|另|同时|还要|再)(?:练|排演|调整|改)|训练|(?:又|再|还)让[他她]", clause):
+        return goals
+    # Only an explicit causal link makes breathing a symptom here. Keep
+    # 紧张和呼吸急促 and requests in separate clauses as independent goals.
+    if "breathlessness" in states:
+        breath = re.search(BODY_STATES["breathlessness"][2], clause)
+        cause = clause[:breath.start()]
+        if ("pain" in states and re.search(r"[疼痛]得$", cause)
+                or any(m.lastgroup in states and cause[m.end():] == "得"
+                       for m in ACTING_TERMS.finditer(cause))):
+            states = states - {"breathlessness"}
+    if len(states) != 1:
+        return goals
+    if not techniques:
+        return states
+    action = next(m for m in TECHNIQUE_TERMS.finditer(clause) if m.lastgroup in techniques)
+    before, after = clause[:action.start()], clause[action.end():]
+    # 用皱眉和收手表现疼痛. Keep the actual wording for the actor and handoff.
+    purpose = re.search(r"表现|表达|演出|体现", after)
+    if purpose and not re.search(r"另|分别|分开|同时", after):
+        target = after[purpose.end():]
+        if ("pain" in states and pain_question(target)
+                or any(m.lastgroup in states for m in ACTING_TERMS.finditer(target))):
+            return states
+    # 疼得皱眉、开心地笑. A list such as 喜悦和微笑 has no such link.
+    if "pain" in states and re.search(r"[疼痛](?:得|时|就|后)", before):
+        return states
+    for term in ACTING_TERMS.finditer(before):
+        if term.lastgroup in states and re.match(r"得|地|时|就|后", before[term.end():]):
+            return states
+    return goals
+
+
 def acting_questions(text):
     """Match one explicit exercise, without inferring feelings from gestures."""
-    focus = re.findall(r"(?:只|单独|仅|单)(?:练习|排演|调整|练|排|改|演)(?:一下)?(?:一项[，,：:]\s*)?"
+    focus = re.findall(r"(?:只|单独|仅|单)(?:练习|排演|调整|调|练|排|改|演)(?:一下)?(?:一项[，,：:]\s*)?"
                        r"([^，,。；;？！?!\n]+)", text)
     if focus:
         text = "，".join(focus)
@@ -324,13 +362,14 @@ def acting_questions(text):
         if re.search(r"观众|观影|配乐|音乐|色调|滤镜|片名|标题", clause):
             continue
         clause = PAINFUL_STEP.sub("疼痛", clause)
-        hits.update(technique_questions(clause, bool(focus)))
+        techniques = technique_questions(clause, bool(focus))
+        states = set()
         # A taut jaw is a visible choice, not evidence of the character's anxiety.
-        clause = clause.replace("面部紧张", "")
-        if pain_question(clause):
-            hits.add("pain")
-        for match in ACTING_TERMS.finditer(clause):
-            left, right = clause[:match.start()], clause[match.end():]
+        state_text = clause.replace("面部紧张", " ")
+        if pain_question(state_text):
+            states.add("pain")
+        for match in ACTING_TERMS.finditer(state_text):
+            left, right = state_text[:match.start()], state_text[match.end():]
             if match.lastgroup in BODY_STATES and not body_cue(match[0], left, right, bool(focus)):
                 continue
             if re.search(r"(?:不|没|无|别|假装|装作|装出|佯装|强装|谈不上)"
@@ -351,7 +390,8 @@ def acting_questions(text):
                 if (not left or re.search(r"(?:我|我们|大家)(?:都|很|非常|也)?$|^(?:很|很是|非常)$", left)) and re.match(
                         r"看(?:到)?成片|看到|你|成片|上线|下次|发布|更新|结果反馈", right):
                     continue
-            hits.add(match.lastgroup)
+            states.add(match.lastgroup)
+        hits.update(acting_goals(clause, states, techniques))
     return hits
 
 
