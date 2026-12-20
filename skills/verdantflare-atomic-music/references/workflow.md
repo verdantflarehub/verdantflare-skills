@@ -2,7 +2,7 @@
 
 ## 1. 开始与恢复
 
-先从当前 Studio 会话取得 `project_id` 并打开该 Project 的最近修订。按 `preflight.md` 核对当前阶段的必要条件。原创企划可立即写；首次远端调用前，若 MCP 提供 `workflow.preflight` 则使用，否则按旧版兼容路径执行。已有项目从最后一项未完成且适用的决定继续，不重复已获批或已完成的任务。用户明确选择旧版服务时不转向部署排障。
+先从当前 Studio 会话取得 `project_id` 并打开该 Project 的最近修订。按 `preflight.md` 核对当前阶段的必要条件。原创企划可立即写；首次远端调用前，若 MCP 提供 `music.workflow.preflight` 则使用，否则按旧版兼容路径执行。已有项目从最后一项未完成且适用的决定继续，不重复已获批或已完成的任务。用户明确选择旧版服务时不转向部署排障。
 
 ProjectManifest 由 Studio 生成并通过 `.vf/project.json` 投影；本 Skill 只维护领域文件、MD 和实际任务输入，不维护第二份通用库存。需要已批准人声模型时，先以 `asset_id + asset_version_id` 调用 `world.get`，检查 `voice-model.json`、权重、索引和配置是否都在该固定版本的授权文件集合内，再将解析的文件引用交给 Music MCP。使用模型只写入当前歌曲 Project 的 `asset_refs`，不会自动升级 World 或重训模型。
 
@@ -23,9 +23,11 @@ ProjectManifest 由 Studio 生成并通过 `.vf/project.json` 投影；本 Skill
 
 取得 Studio 当前工具定义，先核实每条分轨的来源。已有同项目 Music 原生素材号的轨道直接进入混音。取自项目清单或 Speech 的轨道按下面的步骤交接。
 
+已有固定 ContentRef 时直接复用。外部文件仅在发现并获准使用 `artifact.import` 时统一导入一次，核对返回的存储、成果与版本。按混音器实际签名使用固定引用或已授权的音轨适配器。缺少可用入口时保留引用并停止，不猜测素材号。旧 `asset.import` 仅准备音轨。选用文件后由 Project 单独提交固定引用，Music 不发起项目导入。
+
 1. 当线上 `asset.import` 同时列出 `source` 与 `content_ref` 时，传当前项目、文件名、预期 SHA-256 和固定 ContentRef。项目文件用 `kind=project_file`、修订号和文件号定位。配音用 `kind=speech_output`、原任务号和 WAV 输出名定位。核对回执中的来源、内容摘要与 Music 素材号。配音来源另查 `source.speech_review_at_import` 中的候选和听审状态。交剪辑时同时附项目审核本中的具体原话和适用声段；旧回执缺字段时沿原 Speech 任务查证。重复引用同一分轨时复用该号。
 2. 当线上导入只支持 S3 时，检查是否已有同一固定源的 Music 导入回执或获准的 S3 副本。若私有原轨只有中央引用，保存源定位、摘要和时间线，待入口可用后从此恢复。仅有 Project 文件号或中央版本号时不能填入混音器的原生素材号字段。
-3. 用原生素材号按时间线顺序提交 `mix.render`，核对渲染回执中的输入摘要顺序、输出长度及摘要。用原速在相邻剪点听辨独立声源，沿用每条表演原有的审核状态。
+3. 用原生素材号按时间线顺序提交 `music.mix.render`，核对渲染回执中的输入摘要顺序、输出长度及摘要。用原速在相邻剪点听辨独立声源，沿用每条表演原有的审核状态。
 
 跨岗位交接时，若接收人读不到原 Speech 任务，先查交接单指定的项目修订。修订中已共享该音轨时，用接收人自己的项目权限，核对文件号、完整 ContentRef 及 SHA-256 后按项目文件导入。回执分别保留实际导入来源和原表演的审核状态。找不到该固定版本时，把缺少的项目文件定位交回派单方。
 
@@ -33,10 +35,10 @@ ProjectManifest 由 Studio 生成并通过 `.vf/project.json` 投影；本 Skill
 
 当用户明确指定一首其有权处理的完整歌曲，并选择已批准的人声模型时，采用重新演绎分支：
 
-1. 客户端将原始音频上传到批准的外部 S3，计算 SHA-256；不得将媒体提交 Git。
-2. 调用 `asset.import`，只提供项目 ID、临时可读的 S3 对象 URL、安全文件名和预期 SHA-256。导入完成后只记录 Artifact ID、文件名、大小和 SHA-256，不记录签名 URL。
+1. 优先复用已授权的同项目音轨。外部音频先核对来源和 SHA-256，按第 3 节处理。不得将媒体提交 Git。
+2. 仅在旧服务明确列出音轨准备工具 `asset.import` 且确需使用已批准的 S3 副本时调用，只提供项目 ID、临时可读的 S3 对象 URL、安全文件名和预期 SHA-256。导入完成后只记录 Artifact ID、文件名、大小和 SHA-256，不记录签名 URL。
 3. 用户指定该歌曲即明确批准制作范围和源歌曲选择。在审核记录中将审核点 1、2 分别记为“已批准（用户指定既有歌曲）”，保留用户原始决定；不创建伪企划、不调用 `music.generate`、不生成无意义的双候选。
-4. 将导入 Artifact 登记为 `Demo_Selected`，从阶段 2 的 `stems.separate` 继续。分轨、已批准模型复用、音色转换、歌词对齐、母带和审核点 3 至 5 继续使用下述标准流程。
+4. 将导入 Artifact 登记为 `Demo_Selected`，从阶段 2 的 `music.stems.separate` 继续。分轨、已批准模型复用、音色转换、歌词对齐、母带和审核点 3 至 5 继续使用下述标准流程。
 
 若用户未确认有权处理来源歌曲，或既有人声模型未批准，停在导入或转换前，不用其他素材替代。
 
@@ -71,26 +73,26 @@ ProjectManifest 由 Studio 生成并通过 `.vf/project.json` 投影；本 Skill
 
 ## 6. 阶段 2：分轨与音色
 
-对 `Demo_Selected` 调用 `stems.separate`，预期得到：
+对 `Demo_Selected` 调用 `music.stems.separate`，预期得到：
 
 - `instrumental.wav`
 - `vocal_dry_original.wav`
 
 若服务额外返回 `vocal_wet_original.wav`、`vocal_reverb_original.wav`，也要保存其 Artifact ID。这两轨不是独立和声。指定音色换声时按 [换声保真与返工](04.voice-replace.entrypoint.md) 对照候选层次；发现损失后只返工受影响的分轨或混音。
 
-分轨后核对格式和时长；能试听时检查伴奏漏声与干声残留，不能试听则把该风险带到转换干声审核，不把哈希通过当成音质通过。已知问题只返工分轨。若输入为已批准的人声模型，登记并复用，不重复审核点 3。若输入为原始人声录音，将录音归档到 `<创作者>/voice/recordings/`，按 `voice-preparation.md` 调用 `voice.prepare`。预期得到逐来源 WAV、合并训练 WAV、分段 ZIP 和分析报告；训练材料需经用户审核。批准后才以 `voice-training.wav` Artifact 调用 `voice.train`，预期得到不可覆盖的新模型 ID、模型权重、检索索引和真实转换验证音频，再归档到 `<创作者>/voice/models/<模型ID>/`。训练仍需确认录音授权。
+分轨后核对格式和时长；能试听时检查伴奏漏声与干声残留，不能试听则把该风险带到转换干声审核，不把哈希通过当成音质通过。已知问题只返工分轨。若输入为已批准的人声模型，登记并复用，不重复审核点 3。若输入为原始人声录音，将录音归档到 `<创作者>/voice/recordings/`，按 `voice-preparation.md` 调用 `music.voice.prepare`。预期得到逐来源 WAV、合并训练 WAV、分段 ZIP 和分析报告；训练材料需经用户审核。批准后才以 `voice-training.wav` Artifact 调用 `music.voice.train`，预期得到不可覆盖的新模型 ID、模型权重、检索索引和真实转换验证音频，再归档到 `<创作者>/voice/models/<模型ID>/`。训练仍需确认录音授权。
 
 训练材料审核不是新的歌曲编号审核点，也不替代审核点 3。它只控制是否允许训练：用户可以批准当前材料、剔除指定来源后重新准备、补充录音后重新准备，或终止训练。每次重新准备都保留新的 Artifact ID 与报告，不覆盖历史结果。
 
-新训练模型在审核点 3 评价音色，不把歌曲转换质量混入该结论；既有批准模型直接复用。模型可用后调用 `voice.convert` 将 `vocal_dry_original.wav` 转换为 `vocal_dry_cloned.wav`，然后进入审核点 4。选择 Music3 原始人声时不执行分轨、训练和转换。
+新训练模型在审核点 3 评价音色，不把歌曲转换质量混入该结论；既有批准模型直接复用。模型可用后调用 `music.voice.convert` 将 `vocal_dry_original.wav` 转换为 `vocal_dry_cloned.wav`，然后进入审核点 4。选择 Music3 原始人声时不执行分轨、训练和转换。
 
 对唱或合唱时按 [多声部制作](03.duet-ensemble.workflow.md) 为每位歌手准备独立且全曲对齐的轨道，分别转换和审核；不能从单条混合主唱推断出多个人声模型。
 
 ## 7. 阶段 3：歌词对齐与母带
 
-以 `vocal_dry_cloned.wav` 为音频依据，将已批准歌词去除 Music3 段落标签和空行后，调用 `lyrics.align`，得到 `Aligned_Lyrics.lrc` Artifact。输出必须保持歌词行数和逐行文字完全一致，毫秒级时间戳严格递增且不超过实际人声时长。任一检查失败时阻止错误结果进入母带，自主排查并在已授权范围内修复、复验；不使用原曲 LRC、线性缩放时间轴或手工伪造时间戳。
+以 `vocal_dry_cloned.wav` 为音频依据，将已批准歌词去除 Music3 段落标签和空行后，调用 `music.lyrics.align`，得到 `Aligned_Lyrics.lrc` Artifact。输出必须保持歌词行数和逐行文字完全一致，毫秒级时间戳严格递增且不超过实际人声时长。任一检查失败时阻止错误结果进入母带，自主排查并在已授权范围内修复、复验；不使用原曲 LRC、线性缩放时间轴或手工伪造时间戳。
 
-调用 `mix.master` 时提供：
+调用 `music.mix.master` 时提供：
 
 - `instrumental.wav`
 - `vocal_dry_cloned.wav`
@@ -104,12 +106,12 @@ ProjectManifest 由 Studio 生成并通过 `.vf/project.json` 投影；本 Skill
 - 企划、歌词或制作方向问题：返回阶段 1，修复并复查受影响的预审项；若改变已批准创作方向或歌词，重新经过审核点 1。
 - 旋律或编曲问题：保留企划，从候选生成重做并重新经过审核点 2。
 - 有界区间问题且预检确认局部重绘可用：按 `local-redraw.md` 调用 `music.redraw`，保留源资产，以新修订号进入审核点 2；若能力不可用，在付费前说明只能切换候选或整曲重生成。
-- 分轨污染：只重做 `stems.separate`。
-- 训练材料含空白、噪声、伴奏、错唱或音域覆盖不足：调整来源集合或补充授权录音，重新执行 `voice.prepare` 并再次完成人工材料审核；不得用 AI 修音改变训练事实。
+- 分轨污染：只重做 `music.stems.separate`。
+- 训练材料含空白、噪声、伴奏、错唱或音域覆盖不足：调整来源集合或补充授权录音，重新执行 `music.voice.prepare` 并再次完成人工材料审核；不得用 AI 修音改变训练事实。
 - 人物音色不像或已批准材料仍不足：补充授权录音，重新准备后用新模型 ID 重训并重新经过审核点 3。
-- 原始干声清楚、转换后出现音高、咬字或机械感问题：调整转换参数，只重做 `voice.convert` 并重新经过审核点 4。
+- 原始干声清楚、转换后出现音高、咬字或机械感问题：调整转换参数，只重做 `music.voice.convert` 并重新经过审核点 4。
 - 原始干声已有快句吞字或不可辨识歌词：返回审核点 2 修改歌词密度或重新生成候选，不能靠 RVC 或母带修复。
-- 字幕时间问题：只重做 `lyrics.align`；单纯响度、峰值或编码问题只重做 `mix.master`。人声融合或候选和声、编曲层流失时按 [换声保真与返工](04.voice-replace.entrypoint.md) 定位，不把重复双轨混音当作修复。返工成品均重新经过审核点 5。
+- 字幕时间问题：只重做 `music.lyrics.align`；单纯响度、峰值或编码问题只重做 `music.mix.master`。人声融合或候选和声、编曲层流失时按 [换声保真与返工](04.voice-replace.entrypoint.md) 定位，不把重复双轨混音当作修复。返工成品均重新经过审核点 5。
 
 不得为了方便返工而重复已经批准且与问题无关的昂贵阶段。
 
