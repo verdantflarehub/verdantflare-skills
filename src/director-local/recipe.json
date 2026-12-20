@@ -234,6 +234,7 @@
         "scripts/delivery.py",
         "scripts/destination.py",
         "scripts/project_start.py",
+        "scripts/remote_shot.py",
         "scripts/routing.py",
         "scripts/vf.py"
       ]

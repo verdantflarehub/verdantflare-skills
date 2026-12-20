@@ -27,7 +27,7 @@ project.list project.open project.create project.commit project.commit_status
 project.crew_task project.crew_task_list project.crew_task_opinions project.use_asset
 project.review_open project.review_append project.review_status artifact.read
 image.capabilities image.status image.result image.rate_content image.create image.edit
-video.capabilities video.preflight video.status video.result video.list video.rate_content
+video.import_status video.capabilities video.preflight video.status video.result video.list video.rate_content
 """.split())
 # Only the metadata and creative work is local. Edit names are discovery
 # hints, not permission to submit an unimplemented server protocol.
@@ -41,16 +41,17 @@ LOCAL_GATE = {"check", "fingerprints", "shoot"}
 
 
 def readiness(goal, tools, image=None, video=None, operation="image.create"):
-    required = PROJECT.copy()
+    required = {"project.open"} if goal=="shot" else PROJECT.copy()
     gaps = []
     if goal in ("film", "edit"):
         required.update(EDIT)
         gaps.append("尚未接通 VF 剪辑工程、声轨、成片归档与播放核验")
     if goal in ("film", "shot"):
-        required.update(VIDEO_TOOLS)
+        required.update(VIDEO_TOOLS, ["video.import_status"])
         if not video:
             gaps.append("未确认免费 H3 能力")
-        gaps.append("缺 VF 服务端原图审核、首帧交接与单镜归档适配，不能跳过身份审核")
+        if goal=="shot" and video and not isinstance(video,dict):
+            gaps.append("缺少实际线路回执")
     if goal in ("film", "image"):
         required.update(IMAGE, [operation])
         if not image:
@@ -164,16 +165,38 @@ def retry_read(fn):
             if n==2 or not any(x in str(e) for x in ("unavailable","HTTP 502","HTTP 503","HTTP 504")):raise
             time.sleep(1+n)
 
-def inventory(v,c):
+def inventory(v,c,domains=(),exact=None):
     out,params,seen={},{},set()
     while True:
         result=retry_read(lambda:v._mcp_json_request(c,"tools/list",params))
         out.update({t["name"]:t.get("inputSchema",{}) for t in result["tools"]})
         cursor=result.get("nextCursor")
-        if not cursor:return out
+        if not cursor:break
         require(cursor not in seen and len(seen)<100,"bad cursor")
         seen.add(cursor)
         params={"cursor":cursor}
+
+    if "studio.discover_tools" in out:
+        # Studio Lite keeps calls by their original names available. Query only
+        # relevant domains and fetch full schemas only for explicit requests.
+        for domain in domains:
+            offset=0
+            for _ in range(40):
+                query=dict(domain=domain,limit=30,offset=offset)
+                page=retry_read(lambda:v.call_mcp_tool(c,"studio.discover_tools",query))
+                for item in page["tools"]:
+                    if item["name"].startswith(domain+"."):
+                        out.setdefault(item["name"],{})
+                if "next_offset" not in page:break
+                nxt=page["next_offset"]
+                require(type(nxt) is int and nxt>offset, "bad Studio discovery offset")
+                offset=nxt
+            else:raise ValueError("Studio discovery too many pages")
+        if exact and not out.get(exact):
+            page=retry_read(lambda:v.call_mcp_tool(c,"studio.discover_tools",{"name":exact}))
+            for item in page["tools"]:
+                if item["name"]==exact:out[exact]=item["inputSchema"]
+    return out
 
 def moss(caps):
     return next((x for x in caps.get("engines",[]) if x.get("engine")==ENGINE and
@@ -192,7 +215,10 @@ def h3(caps):
                 or x.get("provider","self-hosted")!="self-hosted"):
             continue
         if x.get("operator_managed") is True:
-            return x
+            if x.get("readiness") in ("ready","scaled_to_zero") and (
+                    x["readiness"]=="ready" or x.get("wake_on_task") is True):
+                return x
+            continue
         if ("operator_managed" not in x and cluster.get("configured") is True
                 and ROUTE in cluster.get("services",[]) and x.get("readiness")=="ready"
                 and x.get("limit_scope")=="adapter"
@@ -288,7 +314,7 @@ def run(args):
     require(goal in GOALS, "未知交付目标")
     require(args.command not in RETIRED, "仅限 VF 服务端制作。旧媒体传输命令已停用，请在 Studio 查原任务")
     if args.command in LOCAL_GATE:
-        raise ValueError("旧单镜门禁需要本机原图，已停用。缺 VF 服务端原图验证与交接；已有任务用 collect 查原号")
+        raise ValueError("旧单镜命令停用。服务端原图用 shot-prepare、shot-check、shot-submit。已有任务查原号")
     if args.command == "frame-request":
         return delivery.image_request(read(args.start),args.prompt.read_text(encoding="utf-8"),
                                       args.ratio,args.shot)
@@ -300,6 +326,9 @@ def run(args):
     sys.path[:0]=[str(SHOT),str(VIDEO)]
     import video_client as v
     v.DIRECTOR_MARKER=manifest["vf_director"]
+    if args.command in ("shot-prepare","shot-check","shot-submit"):
+        import remote_shot
+        return remote_shot.run(args,manifest,v)
     if args.command=="compile":
         return production(args, manifest)
     if args.command=="packet":
@@ -356,7 +385,8 @@ def run(args):
         fresh=retry_read(lambda:v.call_mcp_tool(c,"project.list",destination.QUERY))
         destination.check_create(fresh,a)
     if args.command=="doctor":
-        tools=inventory(v,c)
+        domains={"shot":["video"],"image":["image"],"film":["video","image","edit"],"edit":["edit"]}
+        tools=inventory(v,c,domains[goal])
         im=moss(retry_read(lambda:v.call_mcp_tool(c,"image.capabilities",{}))) if goal in ("film","image") and "image.capabilities" in tools else None
         route=h3(retry_read(lambda:v.call_mcp_tool(c,"video.capabilities",{}))) if goal in ("film","shot") and "video.capabilities" in tools else None
         locations=None
@@ -364,14 +394,18 @@ def run(args):
             locations=destination.destinations(retry_read(lambda:v.call_mcp_tool(c,"project.list",destination.QUERY)))
         guidance = destination.DENIED if locations and not (
             locations["creation_groups"] or locations["can_create_personal"]) else None
-        return dict(readiness(goal,tools,im,route),destinations=locations,creation_guidance=guidance,tools=len(tools),image=im and im["model"],
+        return dict(readiness(goal,tools,im,route),
+          scope="existing_video_import_only" if goal=="shot" else goal,
+          submission_authorized=False,destinations=locations,creation_guidance=guidance,tools=len(tools),image=im and im["model"],
           video=route and {k:route.get(k) for k in ["route","quality_profiles","wake_on_task","readiness","duration_seconds"]},
           generated=False)
     if args.command=="schema":
         require(args.tool in TOOLS|{"video.create"},"unsupported schema")
-        return inventory(v,c)[args.tool]
+        tools=inventory(v,c,exact=args.tool)
+        require(args.tool in tools,"Studio 工具未发现")
+        return tools[args.tool]
     if args.tool in ("image.create","image.edit"):
-        tools=inventory(v,c)
+        tools=inventory(v,c,["image"])
         im=moss(invoke("image.capabilities",{})) if "image.capabilities" in tools else None
         check=readiness(goal,tools,im,operation=args.tool)
         require(check["state"]=="available", "VF 图片预检失败 "+str(check["missing"]+check["blockers"]))
@@ -395,8 +429,11 @@ def run(args):
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
     sub=ap.add_subparsers(dest="command",required=True)
-    for name in ("frame-request","collect","deliver","doctor","route","roles","verify","role","shared","read","find","schema","call","destinations","project-start","project","project-check","packet","ingest","frame","check","shoot","fingerprints","compile"):
+    for name in ("shot-prepare","shot-check","shot-submit","frame-request","collect","deliver","doctor","route","roles","verify","role","shared","read","find","schema","call","destinations","project-start","project","project-check","packet","ingest","frame","check","shoot","fingerprints","compile"):
         p=sub.add_parser(name)
+        if name.startswith("shot-"):
+            p.add_argument("folder",type=Path)
+            p.add_argument("--host",action="store_true")
         if name in ("doctor","call"):
             p.add_argument("--goal",choices=GOALS,default="film")
         if name in ("role","shared","read","find"):p.add_argument("role")

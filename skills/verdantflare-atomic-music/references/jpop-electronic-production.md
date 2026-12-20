@@ -26,16 +26,16 @@
 
 ## 4. 独立制作能力路由
 
-先读取当前 Studio tools/list。只有实际出现 music.production_capabilities 后，才能读取其中的 config Schema 并调用 voice.tune、voice.process、music.instrument_render、mix.render；缺失时不能把文字描述写成已执行效果。
+先读取当前 Studio tools/list。只有实际出现 music.production_capabilities 后，才能读取其中的 config Schema 并调用 music.voice.tune、music.voice.process、music.instrument_render、music.mix.render；缺失时不能把文字描述写成已执行效果。
 
-- voice.tune：独立单声部人声；目标音符或音阶、修正强度、过渡、颤音和共振峰分别调节。自动检测不等于已确认曲谱；低置信度、人声串音和辅音段先保留。
-- voice.process：有序效果链。声码器需要明确载波音频；干湿比和主唱可懂度一起判断，不默认全湿。
+- music.voice.tune：独立单声部人声；目标音符或音阶、修正强度、过渡、颤音和共振峰分别调节。自动检测不等于已确认曲谱；低置信度、人声串音和辅音段先保留。
+- music.voice.process：有序效果链。声码器需要明确载波音频；干湿比和主唱可懂度一起判断，不默认全湿。
 - music.instrument_render：提交原创结构化音符事件及音色参数，保留独立轨。先确认实际节拍／调性及进入位置；不能凭生成提示词里的 BPM 给现有音频叠加固定网格。
-- mix.render：有序独立轨、增益、声像、区间及侧链，生成预混。已混合伴奏上的叠加不能冒充重新编曲或精确替换乐器。
+- music.mix.render：有序独立轨、增益、声像、区间及侧链，生成预混。已混合伴奏上的叠加不能冒充重新编曲或精确替换乐器。
 
 提交前保存 project_id、request_id、固定输入和配置。返回 queued／running 后只查询 music.production_status；超时或未知状态先恢复。取消活动任务的 cancelling 状态不等于 CPU 已停止。输出新版本；读取 report 和字节校验后归档到同一 Project。
 
-首期事件以秒计时，所选人声区间输出独立片段，音符相对该片段计时。超过满幅的浮点轨需先降低混音增益；不把其当母带。旧 mix.master 自带默认人声链，已处理人声不要未经核对再次经过该链。前述服务能力以发现和当前 Schema 为准，技能版本不证明部署版本。
+首期事件以秒计时，所选人声区间输出独立片段，音符相对该片段计时。超过满幅的浮点轨需先降低混音增益；不把其当母带。旧 music.mix.master 自带默认人声链，已处理人声不要未经核对再次经过该链。前述服务能力以发现和当前 Schema 为准，技能版本不证明部署版本。
 
 ## 5. 验证与返工
 

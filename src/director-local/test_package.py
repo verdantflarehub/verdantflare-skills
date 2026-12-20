@@ -27,7 +27,7 @@ class Package(unittest.TestCase):
         cls.root=cls.base/build.NAME
         # Coverage imports the source CLI. Package tests must import only the
         # extracted CLI even when both suites share the unittest process.
-        for key in ("vf","assemble","destination","project_start","routing","delivery","production_gate","video_client","validate_reference_reuse"):
+        for key in ("vf","remote_shot","assemble","destination","project_start","routing","delivery","production_gate","video_client","validate_reference_reuse"):
             previous=sys.modules.pop(key,None)
             cls.addClassCleanup(lambda k=key,old=previous:
                 sys.modules.pop(k,None) if old is None else sys.modules.__setitem__(k,old))
@@ -1152,7 +1152,7 @@ class Package(unittest.TestCase):
             a=first["arguments"]
             self.assertEqual(a["vf_destination"],"auto")
             self.assertNotIn("group_id",a)
-            self.assertTrue(a["vf_director"].startswith("0.1.8:"))
+            self.assertTrue(a["vf_director"].startswith("0.1.9:"))
             b=json.loads(invoke().stdout)["arguments"]
             self.assertNotEqual(a["vf_director"],b["vf_director"])
             self.assertEqual(a["commit_id"],b["commit_id"])
@@ -1248,7 +1248,7 @@ class Package(unittest.TestCase):
             import vf, video_client, production_gate
             evidence=json.loads(self.invoke("verify"))
             digest=hashlib.sha256((self.root/"manifest.json").read_bytes()).hexdigest()
-            prefix="0.1.8:"+digest+":"
+            prefix="0.1.9:"+digest+":"
             self.assertRegex(evidence["vf_director"],"^"+re.escape(prefix)+"[0-9a-f]{32}$")
             self.assertNotEqual(evidence["vf_director"],json.loads(self.invoke("verify"))["vf_director"])
             req=self.base/"diagnostic.json"
@@ -1355,7 +1355,7 @@ class Package(unittest.TestCase):
             live=dict(route,readiness='ready',limit_scope='adapter',runtime_version=version,
                       configured_runtime_version=version,runtime_capabilities={'image_guidance_modes':['first_frame']})
             ops={'video-engine-cluster':dict(configured=True,services=[vf.ROUTE])}
-            self.assertTrue(vf.h3(dict(routes=[dict(route,operator_managed=True,readiness='scaled_to_zero')])))
+            self.assertTrue(vf.h3(dict(routes=[dict(route,operator_managed=True,readiness='scaled_to_zero',wake_on_task=True)])))
             self.assertTrue(vf.h3(dict(routes=[live],operator_apps=ops)))
             self.assertIsNone(vf.h3(dict(routes=[live])))
             for change in [dict(operator_managed=False),dict(runtime_version="other"),dict(can_submit=False),
@@ -1379,6 +1379,131 @@ class Package(unittest.TestCase):
             client=next(self.root.rglob("video_client.py"))
             self.assertNotIn("load_env",client.read_text())
         finally:env.unlink()
+    def test_lite_video_inventory_and_denials(self):
+        from unittest.mock import Mock
+        with patch.object(sys,"path",[str(self.root/"scripts")]+sys.path):
+            import vf
+            api=Mock()
+            api._mcp_json_request.return_value={"tools":[{"name":n} for n in ["project.open","studio.discover_tools"]]}
+            names=sorted(vf.VIDEO_TOOLS | {"video.import_status"})
+            api.call_mcp_tool.side_effect=[dict(tools=[dict(name=names[0])],next_offset=1),
+                dict(tools=[dict(name=n) for n in names[1:]])]
+            tools=vf.inventory(api,None,["video"])
+            self.assertEqual(api.call_mcp_tool.call_args.args[-1]["offset"],1)
+            caps=dict(route=vf.ROUTE,model=vf.MODEL,configured=True,operator_managed=True,
+                      readiness="scaled_to_zero",wake_on_task=True,quality_profiles=[vf.PROFILE])
+            route=vf.h3(dict(routes=[caps]))
+            self.assertEqual(vf.readiness("shot",tools,video=route)["state"],"available")
+            for k in names+["project.open"]:
+                self.assertIn(k,vf.readiness("shot",set(tools)-{k},video=route)["missing"])
+            for bad in ({"paid":True},{"wake_on_task":False},{"readiness":"stopped"},{"enabled":False}):
+                self.assertIsNone(vf.h3(dict(routes=[dict(caps,**bad)])))
+            api.call_mcp_tool.side_effect=[dict(tools=[],next_offset=0)]
+            with self.assertRaises(ValueError):vf.inventory(api,None,["video"])
+
+    def test_remote_take(self):
+        import argparse
+        from unittest.mock import Mock
+        runtime=self.root/"assets/runtime"
+        with patch.object(sys,"path",[str(self.root/"scripts"),str(runtime/"verdantflare-crew-shot/scripts"),
+            str(runtime/"verdantflare-atomic-video/scripts")]+sys.path),tempfile.TemporaryDirectory() as tmp:
+            import vf, remote_shot as remote
+            folder=Path(tmp)
+            def save(name,obj):
+                (folder/(name+".json")).write_text(json.dumps(obj))
+            manifest=vf.verify()
+            a=argparse.Namespace(folder=folder,host=False,command="shot-prepare")
+            sha="b"*64
+            cue="她抬眼望向门口"
+            prompt="她低头看书。"+cue+"。视线停在门上。"
+            spec=dict(project_id="P",revision_id="R",shot_id="S1",sha256=sha,import_id="imp_a",
+                      idempotency_key="test-1",duration_seconds=6,aspect_ratio="16:9",prompt=prompt)
+            save("shot",spec)
+            api=Mock()
+            media=dict(type="image",width=1344,height=768)
+            art=dict(project_id="P",operation="video.import",artifact_id="art_a",sha256=sha,size=12,media_type="image/png")
+            src=dict(project_id="P",import_id="imp_a",artifact=art,sha256=sha,size=12,media=media,status="committed")
+            req=remote.frame_request(spec,src)
+            mapping=[dict(tag="<Picture 1>",role="images",artifact_id="art_a",purpose="first frame")]
+            head=dict(project_id="P",can_write=True,revision_id="R")
+            quote=dict(input_digest="sha256:"+"1"*64,image_guidance="first_frame",prompt=prompt,status="validated",
+                reference_mapping=mapping,reference_media=dict(images=[media]),resolved_output=dict(frames=158,width=1344,height=768))
+            tools={k:{"properties":dict.fromkeys(req,{})} for k in vf.VIDEO_TOOLS|{"video.import_status","project.open"}}
+            results={"project.open":head,"video.import_status":src,"video.preflight":quote,
+                "video.capabilities":dict(routes=[dict(route=vf.ROUTE,model=vf.MODEL,quality_profiles=[vf.PROFILE],
+                    configured=True,operator_managed=True,readiness="ready")])}
+            accepted=dict(task_id="task",request_id="test-1",project_id="P",route=vf.ROUTE,
+                          image_guidance="first_frame",reference_mapping=mapping,status="queued")
+            sent=[]
+            def call(config,tool,data):
+                if tool=="video.create":
+                    sent.append(data)
+                    if len(sent)>1:raise RuntimeError("lost")
+                    return accepted
+                return results[tool]
+            api.call_mcp_tool.side_effect=call
+            with patch.object(remote.vf,"config",return_value=None),patch.object(remote.vf,"inventory",return_value=tools):
+                b=remote.run(a,manifest,api)
+                self.assertEqual(b["state"],"needs_review")
+                for target,key,invalid in [(src,"status","prepared"),(src,"project_id","X"),(art,"sha256","c"*64),
+                       (head,"can_write",False),(head,"revision_id","x"),(quote,"prompt","different"),
+                       (quote,"can_submit",False),(mapping[0],"artifact_id","art_b")]:
+                    with patch.dict(target,{key:invalid}), self.assertRaises(ValueError):
+                        remote.run(a,manifest,api)
+                fp=b["fingerprint"]
+                case=dict(stage="shoot",shot_id="S1",brief="书房",shot=prompt,problem="动作")
+                plan=remote.routing.route(case,vf.LIB,manifest)
+                unit=dict(shot_id="S1",fingerprint=fp,actors=["人"],sessions=dict(identity="I",director="D",submitter="S"),
+                    after_compaction=False,execution=dict(opening="她低头看书",changes=[cue],ending="视线停在门上"),
+                    routing=dict(input=case,plan_sha256=plan["plan_sha256"],decision="decline" if plan["candidate"] else "basic",
+                                 cue=cue,test="视线落在门口",reason="保留落点"))
+                save("unit",unit)
+                common=dict(first_frame_sha256=sha,fingerprint=fp)
+                sem=dict(rule_reads=[dict(shot_id="S1",session="S",idempotency_key="test-1",phase="before_submit",
+                         field="prompt",value=prompt,rule=r,decision=cue) for r in ("岗位基本方法",remote.gate.EXECUTION_RULE)],
+                         execution=dict(common,reviewer="D",opening_ready=True,prompt_consistent=True,single_change=True,conflicts=[]),
+                         checks={role:dict(common,reviewer=name,passed=True,remaining_defects=[],observation="视线在书上")
+                                 for role,name in (("identity","I"),("director","D"))})
+                sem["checks"]["director"]["unit_sha256"]=remote.digest(unit)
+                sem["checks"]["identity"]["people"]={"人":dict(passed=True,basis="定脸原图",observation="眼形一致")}
+                a.command="shot-submit"
+                with self.assertRaisesRegex(ValueError,"缺审核"):remote.run(a,manifest,api)
+                for target,key,bad in [(sem["checks"]["identity"],"passed",False),(sem["checks"]["identity"],"reviewer","S"),
+                      (sem["checks"]["identity"],"first_frame_sha256","a"*64),(sem["execution"],"conflicts",["开口"]),
+                      (sem,"rule_reads",[]),(sem["execution"],"opening_ready",False)]:
+                    with patch.dict(target,{key:bad}),self.assertRaises(ValueError):
+                        save("semantics",sem)
+                        remote.run(a,manifest,api)
+                save("semantics",sem)
+                with patch.dict(art,artifact_id="art_b"),patch.dict(mapping[0],artifact_id="art_b"),self.assertRaisesRegex(ValueError,"签发"):
+                    remote.run(a,manifest,api)
+                self.assertFalse(sent)
+                a.command="shot-check"
+                self.assertEqual(remote.run(a,manifest,api)["state"],"review_checked")
+                a.command="shot-submit"
+                self.assertEqual(remote.run(a,manifest,api)["task_id"],"task")
+                self.assertEqual(sent,[req])
+                with tempfile.TemporaryDirectory() as other:
+                    dest=Path(other)
+                    for name in ("unit","semantics","shot"):
+                        (dest/(name+".json")).write_bytes((folder/(name+".json")).read_bytes())
+                    host=dict(schemas=tools)
+                    pre={k:v for k,v in req.items() if k!="idempotency_key"}
+                    for name,args in [("project.open",dict(project_id="P",require_write=True)),
+                            ("video.capabilities",{}),("video.preflight",pre),
+                            ("video.import_status",dict(project_id="P",import_id="imp_a"))]:
+                        host[name]=dict(arguments=args,result=results[name])
+                    (dest/"host.json").write_text(json.dumps(host))
+                    handoff=remote.run(argparse.Namespace(folder=dest,command="shot-submit",host=True),manifest,api)
+                    self.assertEqual(handoff["arguments"],req)
+                    self.assertFalse(handoff["generated"])
+                    self.assertEqual(len(sent),1)
+                with self.assertRaisesRegex(ValueError,"已有"):remote.run(a,manifest,api)
+                for name in ("attempt.json","journal.json"):(folder/name).unlink()
+                with self.assertRaisesRegex(ValueError,"待核实"):remote.run(a,manifest,api)
+                with self.assertRaisesRegex(ValueError,"已有"):remote.run(a,manifest,api)
+                self.assertEqual(len(sent),2)
+
     def test_integrity(self):
         f=self.root/'assets/roles/crew-shot/role.md'
         data=f.read_bytes()
@@ -1390,7 +1515,7 @@ class Package(unittest.TestCase):
         self.invoke('read','crew-shot','../../../../SKILL.md',ok=False)
         for f in [self.root/'SKILL.md',*(self.root/'references').glob('*.md')]:
             for ref in re.findall(r'\]\(([^)]+)\)',f.read_text()):
-                self.assertTrue((f.parent/ref).is_file(),ref)
+                self.assertTrue((f.parent/ref.partition("#")[0]).is_file(),ref)
 
 if __name__=='__main__':
     unittest.main()
