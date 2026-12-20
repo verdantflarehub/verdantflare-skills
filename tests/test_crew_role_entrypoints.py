@@ -116,6 +116,29 @@ class CrewRoleEntrypoints(unittest.TestCase):
                 method = (role / "references" / path).read_text(encoding="utf-8")
                 self.assertTrue(method.startswith(f"# {name}｜"))
 
+    def test_acting_l1_limits_the_goal_not_the_number_of_reactions(self):
+        refs = SKILLS / "verdantflare-crew-acting/references"
+        cards = sorted((refs / "methods").glob("*/[0-9][0-9].*.md"))
+        self.assertEqual(len(cards), 48)
+        # Controlled contrasts in section 4 may deliberately vary just one detail.
+        quota = re.compile(
+            r"只[改转]一处|唯一变化|才改变一个可见动作|只选一个变化|"
+            r"只(?:能|允许|许|准)?(?:做|演|保留|改变|安排)(?:一|1)(?:个|种)动作|"
+            r"其余部位(?:必须|保持)?静止"
+        )
+        index = (refs / "scene-examples.md").read_text(encoding="utf-8")
+        for card in cards:
+            with self.subTest(card=card.name):
+                link = f"]({card.relative_to(refs).as_posix()})"
+                summaries = [line for line in index.splitlines() if link in line]
+                self.assertEqual(len(summaries), 1)
+                self.assertNotRegex(summaries[0], quota)
+                text = card.read_text(encoding="utf-8")
+                guidance, _, tests = text.partition("## 4. 测试")
+                self.assertIn("- 做法：", guidance)
+                self.assertIn("**换题。**", tests)
+                self.assertNotRegex(guidance, quota)
+
     def test_acting_skill_links_are_files_with_explicit_section_labels(self):
         # VS Code's skill validator tests the literal path, including any '#...'.
         entry = SKILLS / "verdantflare-crew-acting" / "SKILL.md"
