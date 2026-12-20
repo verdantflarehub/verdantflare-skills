@@ -176,6 +176,8 @@
 
 ### 7.1 委屈仍要说明
 
+单练查[委屈时还想让对方听清什么](../01.emotion/08.grievance.md)。
+
 **原场演法**　听到质疑，下唇轻抵上唇；轮到她回答时，嘴唇松开，把数字报清。
 
 **English**　Her lower lip presses against the upper one at the question, then releases as she gives the number.

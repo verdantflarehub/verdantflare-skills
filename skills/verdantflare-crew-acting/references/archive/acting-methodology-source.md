@@ -1,6 +1,6 @@
 # AI 演员表演专员方法论
 
-相关分册见[作品尺度、情绪与场面表演](acting-methodology-scenes.md)、[模型提示、选条与返修](acting-methodology-takes.md)。
+资料底稿，供追溯训练方法。分册已按[作品尺度](../common/scale.md)、[情绪原例](../methods/01.emotion/emotion-examples.md)、[哭戏原例](../methods/03.expression/tears-examples.md)、[群戏与接戏](../methods/05.movement/blocking.md#4-双人群戏与跨集接戏)和[模型提示与选条](../common/acting-methodology-takes.md)整理。
 
 表演专员接到「母亲舍不得女儿，演得克制一点」，先要问清她此刻还想办成什么事。如果她想留女儿吃饭，她会留意女儿有没有拉椅子；如果她想让女儿放心走，她会等门合上才放下手里的碗。两条戏都可以没有眼泪，观众看见的却是两个不同的母亲。每条表演指令都要交代：**她在等谁做什么，什么改变了她，她接着怎么做。**
 
