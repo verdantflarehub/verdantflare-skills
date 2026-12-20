@@ -94,6 +94,21 @@ detailed_description:
 
 驾驶和物体交互同样要写因果：手先操作，机械部件响应，主体和环境随后变化。避免只写 `dynamic`、`natural movement`、`cinematic` 或 `emotional climax`。
 
+### 5.1 H3 表演段怎样接单
+
+沿用导演批准的动作、说话人和原句。表演岗确定人物在做什么，工艺专家按需指出误读，单镜制作再按本次输入编排。一个动作链可以包含同时或连续的自然反应。不要把每个手势都写成独立时间点。
+
+**先认输入。** 对照 [H3 基础指南的首帧和首尾帧例子](https://github.com/MiniMax-AI/MiniMax-H3/blob/main/skills/h3-prompt-writing/references/base-en.txt#L147-L169)。文生视频先交代谁在做什么。已有首帧就从画面上的接触关系接下去。有真实首尾帧才写清中间怎样换力、换手并到达尾态。参考模式按第 2 节核对真实引用，不能把一张普通参考图当成已锁定的尾帧。
+
+**再写表演。** 以下为原创片段。前三例假设 H3 Ref2VA 已定义人物，末例从握住把手的首帧起。按预检和主体定义替换示意编号，不覆盖签发动作或新增对白。
+
+- **失望，原来想请人签名。** `<Subject 1> keeps the notebook open as the guest walks past. When the guest leaves, she slides the pen back into the spine and closes the book.` 复核客人尚未走过时是否已经收本。
+- **对视，双方手上都在忙。** `<Subject 1> looks up from the ledger. <Subject 2> meets her gaze while still folding the cloth. <Subject 1> looks down first.` 复核两人目光有无重合，手势能否自然延续。
+- **听答，只有一人说话。** `<Subject 1> (S1) says <d>[Chinese] 先别盖章。</d> On hearing the instruction, <Subject 2> stops the stamp above the paper and looks up, silent.` 复核说话人、印章是否碰纸、听者是否跟着动嘴。
+- **虚弱，开门时需要支撑。** `Her right hand is already on the handle. As the door starts to move, her left forearm finds the frame for support. She leans into it and keeps the door ajar.` 复核有无重抓把手、换边或失去支撑。
+
+[官方参考示例 R7](https://github.com/MiniMax-AI/MiniMax-H3/blob/main/skills/h3-prompt-writing/references/ref-en.txt#L253-L283)区分主体、说话人和声音参考。对白标记跟随实际说话人，写入 `detailed_description`。听者动作另写，无对白不造台词。指定音色不等于锁定原声时序。交接、克制、倾听等写法是表演建议，不能保证生成时点或身份。先核原速，再定位刺激前后画格。
+
 ## 6. 写可审核的相机运动
 
 相机表达包含类型、幅度、速度和主体关系。使用明确区分的术语：

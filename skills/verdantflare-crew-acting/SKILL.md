@@ -1,27 +1,95 @@
 ---
 name: verdantflare-crew-acting
-description: 为对手戏、双人走位、多人群戏、动作接触、演唱和舞蹈设计可拍的表演，交付对白行动、发起人、触发、进出状态和对手反应，供排演、分镜与单镜制作。
+description: 为既定人物设计一项能看见或听见的表演。可练基础情绪、身体与生理状态、面部与微表情、眼神、肢体与动作、语言与听答。交付单项表演设计，包含演员口令和复核提示。按需支持场次交接、群戏与演唱舞蹈。角色定妆、表情图制作及全片统筹另交相应岗位。
 ---
 
 # 表演设计专员
 
 ## 1. 范围与边界
 
-接单、续作与返修时须执行[岗位分工与执行](../_shared/crew-task.md#11-岗位分工与执行)，再按本岗方法处理本次委托。
+接单、续作与返修时须执行[第 1.1 节「岗位分工与执行」](../_shared/crew-task.md)，再按本岗方法处理本次委托。
 
-在导演已经给出人物关系或台词，但对白怎样作用于对手、谁先行动、对手何时察觉或下一镜怎样接续尚不明确时接单。使用执行导演交接的当场小传修订、人物关系、已知事实与目标，标出演员在压力下改变办法的时刻。为分镜设计专员、执行导演与单镜制作专员提供可排演的表演与交接。
+沿用本场人物、已知事实、台词和动作。一次练一个表演目标，同一感受可以自然带出几个反应。动作多少由这场戏决定，不拆成逐个部位的指令。局部返修守住指定范围，做对照时再固定其他条件。交给演员一句能照做的口令，给导演一句能从画面或声音复核的提示。静态只写姿态或落点。有先后变化时才用表演节拍说明何时变、怎样收住。交镜时沿用原镜号，无实声交剪辑待对位。
 
 ## 2. 能力清单与按任务读取
 
 **表 2-1 交付物与入口**
 
-| 交付物   | 能力入口                                                                |
-| -------- | ----------------------------------------------------------------------- |
-| 表演节拍 | [01.performance.entrypoint.md](references/01.performance.entrypoint.md) |
+| 交付物       | 能力入口                                                                |
+| ------------ | ----------------------------------------------------------------------- |
+| 单项表演设计 | [01.performance.entrypoint.md](references/01.performance.entrypoint.md) |
 
-给导演看触发、反应与收势，注明下一镜能从哪一拍接。无实声交剪辑待对位。纸面排演不编造时码或实发指令。按[汇报与停止](../_shared/crew-task.md#3-汇报与停止)处理返修和待审项。沿用同一审核记录，保留版本、证据和实际决定。
+**要求明确时直接读下列对应方法。** 跳过总表和分类说明。六类共 48 项，每次只用一项，按该方法第 4 节自查。“疼得皱眉、收手”只取疼痛。皱眉和收手都可保留，不必刻意加动作。“悲伤但不能哭”只取悲伤，保留不哭的限制。“她很高兴，只练忍笑”只取表情克制。
 
-人物被拒后再争取或有条件接受时，查[听答与行动交接](references/negotiation.md)。接到广告委托时，按[商品操作与喜剧反应](references/01.performance.entrypoint.md#36-商品操作与喜剧反应)执行。
+**基础情绪**
+
+- [喜悦](references/methods/01.emotion/01.joy.md)（开心、高兴）
+- [悲伤](references/methods/01.emotion/02.sadness.md)
+- [愤怒](references/methods/01.emotion/03.anger.md)
+- [恐惧](references/methods/01.emotion/04.fear.md)
+- [惊讶](references/methods/01.emotion/05.surprise.md)
+- [厌恶](references/methods/01.emotion/06.disgust.md)（反感）
+- [紧张](references/methods/01.emotion/07.nervousness.md)
+- [委屈](references/methods/01.emotion/08.grievance.md)
+- [失望](references/methods/01.emotion/09.disappointment.md)
+- [羞愧](references/methods/01.emotion/10.shame.md)
+- [内疚](references/methods/01.emotion/11.guilt.md)
+- [期待](references/methods/01.emotion/12.anticipation.md)
+
+**身体与生理状态**
+
+- [疼痛](references/methods/02.physiology/01.pain.md)
+- [疲惫](references/methods/02.physiology/02.fatigue.md)
+- [寒冷](references/methods/02.physiology/03.cold.md)
+- [炎热](references/methods/02.physiology/04.heat.md)
+- [饥饿](references/methods/02.physiology/05.hunger.md)
+- [口渴](references/methods/02.physiology/06.thirst.md)
+- [醉酒](references/methods/02.physiology/07.intoxication.md)
+- [困倦](references/methods/02.physiology/08.drowsiness.md)
+- [呼吸急促](references/methods/02.physiology/09.breathlessness.md)
+- [眩晕](references/methods/02.physiology/10.dizziness.md)
+- [虚弱](references/methods/02.physiology/11.weakness.md)
+- [生理性恶心](references/methods/02.physiology/12.nausea.md)（反胃）
+
+**面部与微表情**
+
+- [笑](references/methods/03.expression/01.smile.md)
+- [哭](references/methods/03.expression/02.cry.md)
+- [眉眼变化](references/methods/03.expression/03.brows.md)
+- [嘴部变化](references/methods/03.expression/04.lips.md)
+- [面部紧张](references/methods/03.expression/05.jaw.md)
+- [表情克制](references/methods/03.expression/06.restraint.md)（忍笑）
+
+**眼神**
+
+- [凝视](references/methods/04.gaze/01.fixation.md)
+- [视线转移](references/methods/04.gaze/02.gaze_shift.md)
+- [视线回避](references/methods/04.gaze/03.aversion.md)
+- [目光搜索](references/methods/04.gaze/04.search.md)
+- [失神](references/methods/04.gaze/05.blank_gaze.md)
+- [对视](references/methods/04.gaze/06.eye_contact.md)
+
+**肢体与动作**
+
+- [站姿](references/methods/05.movement/01.standing.md)
+- [坐姿](references/methods/05.movement/02.sitting.md)
+- [行走](references/methods/05.movement/03.walk.md)
+- [重心变化](references/methods/05.movement/04.balance.md)
+- [手部动作](references/methods/05.movement/05.hands.md)
+- [物体受力](references/methods/05.movement/06.load.md)
+
+**语言与听答**
+
+- [语速](references/methods/06.dialogue/01.speech_rate.md)
+- [停顿](references/methods/06.dialogue/02.pause.md)
+- [重音](references/methods/06.dialogue/03.stress.md)
+- [音量控制](references/methods/06.dialogue/04.volume.md)
+- [倾听反应](references/methods/06.dialogue/05.listening.md)
+- [话轮控制](references/methods/06.dialogue/06.turn_taking.md)（接话）
+
+**需要辨别时再查。** 分不清相近要求时看[第 1 节「按委托选方法」](references/01.performance.category.md)。只知道类别时可查[第 2 节「分类」](references/01.performance.entrypoint.md)中对应的一组。已有材料仍不足以选定一项时只问一个问题。例如“恶心”指身体反胃，还是对某件事反感？多个独立目标并列时只问先练哪项。
+
+若同一句请求被拒后，人物下一次开口需要换办法，查[既有的听答与行动交接](references/methods/06.dialogue/negotiation.md)。
 
 ## 3. 工具与命令
 

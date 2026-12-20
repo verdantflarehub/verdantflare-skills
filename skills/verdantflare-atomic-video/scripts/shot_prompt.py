@@ -66,6 +66,53 @@ def director_notes(entry):
     return notes
 
 
+def explicit_pairs(text):
+    """Conservative check for legacy, free-text 'first A, then B' directions."""
+    for sentence in re.split(r"[。！？；\n]", text):
+        if re.search(r"不要|不能|禁止|并非|不是|[“”「」]", sentence):
+            continue
+        match = re.search(r"先([^，,]{2,60})[，,][^，,]{0,12}?(?:随后|然后|再|才)([^，,]{2,60})", sentence)
+        if match:
+            # Keep shared action fragments, independent of subject and 把 word order.
+            def anchors(part):
+                return {part[i:i+2] for i in range(len(part)-1)}
+            a, b = map(anchors, match.groups())
+            yield a - b, b - a
+
+
+def check_beat_order(beats, sources):
+    pairs = [pair for line in sources for pair in explicit_pairs(line)]
+    for beat in beats:
+        for first, second in explicit_pairs(beat):
+            if any(first & b and second & a and not (first & a or second & b) for a, b in pairs):
+                raise ValueError("beat order conflicts with signed performance")
+
+
+def additional_beats(shot, direction):
+    beats = shot.get("beats")
+    if not isinstance(beats, list) or not beats or not all(isinstance(b, str) and b.strip() for b in beats):
+        raise ValueError("ordered shot beats required")
+    signed = [event["description"] for event in direction["events"]]
+    # Adjacent events can intentionally undo each other. Compare each description
+    # to the director's instruction, not to the preceding event.
+    check_beat_order(signed, [direction["performance"]])
+    if "acting_event_id" in shot:
+        # Bind the acting choice to the director's existing event, not a free-text paraphrase.
+        selected = [e["description"] for e in direction["events"] if e["id"] == shot["acting_event_id"]]
+        if (len(selected) != 1 or signed.count(selected[0]) != 1 or beats != signed
+                or any(line.splitlines() != [line] for line in signed)):
+            raise ValueError("acting handoff: expected selected event and exact signed beat order")
+        return []  # director_notes has already rendered each event with its reading.
+    # Existing unbound shot packets can carry dialogue and other supplemental actions.
+    # Reject explicit reversals, never guess a new order or discard an actor's line.
+    known = set(signed)
+    present = set(beats)
+    if [b for b in beats if b in known] != [b for b in signed if b in present]:
+        raise ValueError("beat order conflicts with signed events")
+    check_beat_order((b for b in beats if b not in known), [direction["performance"], *signed])
+    return beats
+
+
 def reference_purpose(label, character, visible, offscreen, note, opening):
     """Derive the channel slot text and prompt label from this shot's direction."""
     if opening:
@@ -251,9 +298,8 @@ def compile_request(shot, template, preflight, imports, scene_index):
     used_ids = {record["artifact_id"] for record in imports if record["key"] in used_keys}
     if h3 and {item["artifact_id"] for item in mapping} != used_ids:
         raise ValueError("preflight and request reference identities differ")
-    if not isinstance(shot["beats"], list) or not shot["beats"]:
-        raise ValueError("ordered shot beats required")
-    detail = "\n".join(direction + intents + shot["beats"] + shot.get("styles", []))
+    extra = additional_beats(shot, entry["direction"])
+    detail = "\n".join(direction + intents + extra + shot.get("styles", []))
     sections = [("subject_definitions", "\n".join(definitions)), ("summary", shot["summary"]),
                 ("retention_analysis", "\n".join(retentions)), ("detailed_description", detail),
                 ("overall_soundscape", shot["sound"]), ("non_diegetic_music", shot["music"])]

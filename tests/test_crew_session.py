@@ -35,7 +35,12 @@ class CrewSessionTests(unittest.TestCase):
                     result = guard.check({"order": order})
                     self.assertEqual(result["fork_turns"], "none")
                     self.assertTrue(result["label"].endswith("｜小店"))
-                    self.assertIn("_shared/crew-task.md#11-岗位分工与执行", path.read_text())
+                    entry = path.read_text(encoding="utf-8")
+                    self.assertTrue(
+                        "](../_shared/crew-task.md#11-岗位分工与执行)" in entry
+                        or "[第 1.1 节「岗位分工与执行」](../_shared/crew-task.md)" in entry,
+                        f"{path.parent.name} must reference crew-task.md section 1.1",
+                    )
 
     def test_unknown_or_wrong_type(self):
         for skill in ("Production", "verdantflare-crew-production", "verdantflare-atomic-video", "../story"):

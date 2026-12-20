@@ -27,7 +27,7 @@ class Package(unittest.TestCase):
         cls.root=cls.base/build.NAME
         # Coverage imports the source CLI. Package tests must import only the
         # extracted CLI even when both suites share the unittest process.
-        for key in ("vf","assemble","destination","project_start","routing","delivery","production_gate","video_client","validate_reference_reuse"):
+        for key in ("vf","remote_shot","assemble","destination","project_start","routing","delivery","production_gate","video_client","validate_reference_reuse"):
             previous=sys.modules.pop(key,None)
             cls.addClassCleanup(lambda k=key,old=previous:
                 sys.modules.pop(k,None) if old is None else sys.modules.__setitem__(k,old))
@@ -148,6 +148,721 @@ class Package(unittest.TestCase):
         self.assertIn("blocked", ask("运镜一直跟到最后，没拍到落点", "board", locked="movement"))
         self.assertIsNone(ask("从车头绕到侧面，怎么判断车在靠近", "board", consult="conflict",
                               locked="camera")["expert"])
+
+    def test_pain_rehearsal_and_alternative_explanations(self):
+        def plan(problem, **kw):
+            return self.routed(brief="她要让母亲放心", stage="board",
+                               problem=problem, **kw)
+
+        for question in ("车颠了一下她右肋疼，怎么不让母亲听出来",
+                         "右膝一阵阵疼，起身之后逐渐缓解",
+                         "同一个人前后几场的疼痛程度怎么表演？",
+                         "她疼得说不出话", "他剧痛仍在安抚对方",
+                         "旧伤一动就疼，话还得说完", "她忍痛站着，动作没有改变",
+                         "说到一半肩膀突然一疼，怎么演", "拧瓶盖时手腕一疼"):
+            with self.subTest(question=question):
+                result = plan(question)
+                self.assertIsNone(result["expert"])
+                self.assertIn("crew-acting", result["crew"])
+                self.assertEqual(result["candidate"]["topic"], "疼痛从哪一拍露出来")
+                self.assertIn("待验证", result["candidate"]["text"])
+                self.assertNotIn("母亲", result["candidate"]["text"])
+                self.assertNotIn("护肋", result["candidate"]["text"])
+        advice = plan("她忍痛把话说完，只看得出车颠", consult="failed")
+        self.assertEqual(advice["expert"], "craft-acting")
+        self.assertEqual(advice["candidate"]["topic"], "动作照常就不疼吗")
+        self.assertIn("blocked", plan("她忍痛工作", locked="acting"))
+        self.assertEqual(plan("她手疼时脸漂了")["issue"], "identity")
+        self.assertEqual(plan("她忍痛工作，机位该放哪")["issue"], "space")
+        for text in ("她心疼弟弟", "忍痛割爱", "他的悲痛怎么表演", "不要演疼痛",
+                     "不再忍痛", "她手不疼，只是手冷", "疼痛已经消失", "膝盖疼已经好了", "她手抖",
+                     "他喘着气扶膝", "她心痛得说不出话", "他只捂着手",
+                     "她心疼得直哭", "剧痛已消退"):
+            with self.subTest(text=text):
+                self.assertNotEqual(plan(text)["issue"], "pain")
+        other = self.routed(brief="她忍痛上工", stage="board", problem="怎么表现换班")
+        self.assertNotEqual(other["issue"], "pain")
+
+    def test_joy_rehearsal_respects_intent_and_existing_departments(self):
+        def plan(problem, stage="board", **kw):
+            return self.routed(brief="人物在等消息", stage=stage, problem=problem, **kw)
+
+        for stage, question in (("board", "她终于能回家了，怎么演出高兴又忍住不笑"),
+                                ("story", "他发自内心地开心，但想藏住"),
+                                ("board", "她应该替姐姐高兴，画面里却看不出喜悦"),
+                                ("shoot", "这份喜悦要很安静"),
+                                ("board", "她笑了，怎么区分真高兴和礼貌陪笑"),
+                                ("board", "高兴（开心、喜悦）"),
+                                ("board", "她替他高兴，却不能让旁人察觉")):
+            with self.subTest(question=question):
+                result = plan(question, stage)
+                self.assertEqual(result["issue"], "joy")
+                self.assertIsNone(result["expert"])
+                self.assertEqual(result["candidate"]["role"], "crew-acting")
+                self.assertEqual(result["candidate"]["topic"], "高兴从哪一刻开始")
+                self.assertIn("待验证", result["candidate"]["text"])
+                for prop in ("名单", "琴键", "母亲", "围裙"):
+                    self.assertNotIn(prop, result["candidate"]["text"])
+        advice = plan("她明明很开心，但看上去像在应酬", consult="failed")
+        self.assertEqual(advice["expert"], "craft-acting")
+        self.assertEqual(advice["candidate"]["topic"], "笑了就一定高兴吗")
+        self.assertEqual(plan("只看得出礼貌，看不出高兴", consult="failed")["issue"], "joy")
+        self.assertIn("blocked", plan("这份喜悦怎样表演", locked="acting"))
+        for text in ("她很不高兴", "他一点都不开心", "他假装开心",
+                     "他高兴不起来", "他并不觉得高兴", "她不是很开心",
+                     "她笑了", "她很难过但在陪笑", "别演高兴", "这场没有喜悦",
+                     "她终于打开心扉", "开心果的包装", "观众看得开心", "听见看台笑声",
+                     "用开心的配乐", "他笑得不太开心", "她笑着但并不高兴"):
+            with self.subTest(text=text):
+                self.assertNotEqual(plan(text)["issue"], "joy")
+        self.assertEqual(plan("她高兴时脸漂了")["issue"], "identity")
+        self.assertEqual(plan("他很开心，机位在哪")["issue"], "space")
+        self.assertEqual(plan("她高兴时反应太早")["issue"], "beat")
+        self.assertIn("只练一项", plan("她高兴时手疼")["blocked"])
+        self.assertNotEqual(plan("她很开心", stage="edit")["issue"], "joy")
+        other = self.routed(brief="她为孩子高兴", stage="board", problem="孩子在哪里")
+        self.assertNotEqual(other["issue"], "joy")
+
+    def test_sadness_is_a_single_acting_task(self):
+        def plan(text, **opts):
+            return self.routed(stage="board", problem=text, **opts)
+        for text in ("悲伤", "他伤心但没有哭", "她很难过，手头的事情还要办完",
+                     "如何表现悲痛", "告别以后的哀伤", "她悲痛得说不出话"):
+            with self.subTest(text=text):
+                result = plan(text)
+                self.assertEqual(result["issue"], "sadness")
+                self.assertEqual(result["candidate"]["topic"], "悲伤怎样改变手头的事")
+        for text in ("她在流泪", "担心自己忘词", "她不难过", "别演悲伤", "她装作很伤心",
+                     "观众看完很难过", "配乐太悲伤", "她只是停住了", "她并不觉得悲伤"):
+            self.assertNotEqual(plan(text)["issue"], "sadness", text)
+        self.assertIn("blocked", plan("练悲伤", locked="acting"))
+        self.assertEqual(plan("她悲伤时脸漂了")["issue"], "identity")
+        self.assertEqual(plan("难过时机位怎么放")["issue"], "space")
+        self.assertEqual(plan("悲伤的反应太早")["issue"], "beat")
+
+    def test_acting_one_lesson_at_a_time(self):
+        for text in ("疼痛和喜悦", "悲伤、高兴", "父亲在忍痛，女儿很开心",
+                     "她先高兴再悲伤", "悲痛与手疼", "疼痛、喜悦、悲伤"):
+            result = self.routed(stage="board", problem=text)
+            self.assertIsNone(result["candidate"], text)
+            self.assertIn("只练一项", result["blocked"])
+        for text, topic in (("忍痛为她高兴，只练喜悦", "joy"),
+                            ("先高兴后悲伤，单独练悲伤", "sadness"),
+                            ("手疼但不悲伤", "pain"), ("她难过，右肩不疼了", "sadness"),
+                            ("高兴、开心、喜悦", "joy"), ("她假装开心，实际很伤心", "sadness")):
+            result = self.routed(stage="story", problem=text, shot="别处传来悲伤的音乐")
+            self.assertEqual(result["issue"], topic, text)
+            self.assertNotIn("components", result["candidate"])
+            self.assertNotIn("dimensions", result["candidate"])
+        self.assertEqual(self.routed(stage="board", shot="右肋疼", problem="喜悦")["issue"], "joy")
+        self.assertEqual(self.routed(stage="board", shot="她很难过")["issue"], "sadness")
+        self.assertEqual(self.routed(stage="board", brief="练习喜悦")["issue"], "joy")
+        self.assertEqual(self.routed(stage="board", shot="她肩疼", problem="怎么演")["issue"], "pain")
+        for stage in ("frame", "edit"):
+            self.assertNotEqual(self.routed(stage=stage, problem="她很伤心")["issue"], "sadness")
+
+    def test_acting_cards_and_consultation_survive_projection(self):
+        entry = self.invoke("read", "crew-acting", "01.performance.entrypoint.md", "2")
+        for topic, filename, question, part, marker in (
+            ("pain", "02.physiology/01.pain.md", "疼痛", "3.1", "道具阻力"),
+            ("joy", "01.emotion/01.joy.md", "开心", "3.2", "释然"),
+            ("sadness", "01.emotion/02.sadness.md", "难过", "3.3", "等待"),
+        ):
+            with self.subTest(topic=topic):
+                doc = "methods/" + filename
+                item = self.routed(stage="board", problem=question)["candidate"]
+                self.assertEqual(item["role"], "crew-acting")
+                self.assertIn(doc, entry)
+                self.assertIn(doc, item["text"])
+                self.assertIn("待验证", item["text"])
+                self.assertNotIn("围裙", item["text"])
+                for number, heading in enumerate(("原子能力", "工作流", "规则", "测试"), 1):
+                    body = self.invoke("read", "crew-acting", doc, str(number))
+                    self.assertTrue(body.startswith("## %s. %s" % (number, heading)))
+                    if number == 1:
+                        self.assertIn("crew.acting." + topic, body)
+                        self.assertIn("待验证", body)
+                    elif number == 2:
+                        self.assertIn("默认练习", body)
+                        self.assertEqual(sum(row.startswith("|") for row in body.splitlines()), 6)
+                    elif number == 4:
+                        self.assertIn("反例", body)
+                        self.assertIn("换题", body)
+                doc = "01.acting-consult.rules.md"
+                item = self.routed(stage="board", problem=question, consult="failed")["candidate"]
+                self.assertEqual(item["role"], "craft-acting")
+                for text in (item["text"], self.invoke("read", "craft-acting", "01.acting-consult.entrypoint.md", "2")):
+                    self.assertIn(f"{doc} 第 {part} 节", text)
+                rules = self.invoke("read", "craft-acting", doc, part)
+                self.assertIn(marker, rules)
+                self.assertIn("待验证", rules)
+
+    def test_twelve_emotions_ship_with_executable_text_exercises(self):
+        role = "crew-acting"
+        entry = self.invoke("read", role, "01.performance.entrypoint.md", "2")
+        prompts = self.invoke("read", role, "common/emotion-prompts.md", "1")
+        self.assertIn("FL2VA", prompts)
+        self.assertIn("Cinema Studio 4.0", self.invoke("read", role, "common/emotion-prompts.md", "2"))
+        lessons = (
+            ("喜悦", "joy"), ("悲伤", "sadness"), ("愤怒", "anger"), ("恐惧", "fear"),
+            ("惊讶", "surprise"), ("厌恶", "disgust"), ("紧张", "nervousness"),
+            ("委屈", "grievance"), ("失望", "disappointment"), ("羞愧", "shame"),
+            ("内疚", "guilt"), ("期待", "anticipation"),
+        )
+        self.check_acting_lessons("01.emotion", entry, lessons)
+
+    def test_physical_states_ship_with_executable_text_exercises(self):
+        entry = self.invoke("read", "crew-acting", "01.performance.entrypoint.md", "2")
+        lessons = (
+            ("疼痛", "pain"), ("疲惫", "fatigue"), ("寒冷", "cold"), ("炎热", "heat"),
+            ("饥饿", "hunger"), ("口渴", "thirst"), ("醉酒", "intoxication"),
+            ("困倦", "drowsiness"), ("呼吸急促", "breathlessness"), ("眩晕", "dizziness"),
+            ("虚弱", "weakness"), ("生理性恶心", "nausea"),
+        )
+        self.check_acting_lessons("02.physiology", entry, lessons)
+
+    def test_four_technique_categories_ship_with_individual_exercises(self):
+        entry = self.invoke("read", "crew-acting", "01.performance.entrypoint.md", "2")
+        groups = {
+            "03.expression": (
+                ("笑", "smile"), ("哭", "cry"), ("眉眼变化", "brows"),
+                ("嘴部变化", "lips"), ("面部紧张", "jaw"), ("表情克制", "restraint"),
+            ),
+            "04.gaze": (
+                ("凝视", "fixation"), ("视线转移", "gaze_shift"), ("视线回避", "aversion"),
+                ("目光搜索", "search"), ("失神", "blank_gaze"), ("对视", "eye_contact"),
+            ),
+            "05.movement": (
+                ("站姿", "standing"), ("坐姿", "sitting"), ("行走", "walk"),
+                ("重心变化", "balance"), ("手部动作", "hands"), ("物体受力", "load"),
+            ),
+            "06.dialogue": (
+                ("语速", "speech_rate"), ("停顿", "pause"), ("重音", "stress"),
+                ("音量控制", "volume"), ("倾听反应", "listening"), ("话轮控制", "turn_taking"),
+            ),
+        }
+        for folder, lessons in groups.items():
+            self.check_acting_lessons(folder, entry, lessons)
+
+    def check_acting_lessons(self, category, entry, lessons):
+        role = "crew-acting"
+        for number, (label, issue) in enumerate(lessons, 1):
+            with self.subTest(label=label):
+                doc = f"methods/{category}/{number:02}.{issue}.md"
+                self.assertIn(doc, entry)
+                plan = self.routed(stage="board", problem=f"只练{label}")
+                self.assertEqual(plan["issue"], issue)
+                problem = f"让观众看出她很{label}" if category == "01.emotion" else f"只练{label}，机位固定"
+                natural = self.routed(stage="shoot", problem=problem, locked="camera")
+                self.assertEqual(natural["issue"], issue)
+                self.assertNotIn("crew-camera", natural["crew"])
+                self.assertEqual(plan["candidate"]["role"], role)
+                self.assertEqual(plan["candidate"]["text"].count(doc), 1)
+                body = (self.root / "assets" / "roles" / role / doc).read_text(encoding="utf-8")
+                self.assertEqual(re.findall(r"^## (.+)$", body, re.M),
+                                 ["1. 原子能力", "2. 工作流", "3. 规则", "4. 测试"])
+                for marker in ("crew.acting." + issue, "待验证", "触发", "来源", "判断", "做法",
+                               "代价与例外", "交给", "复核", "默认练习", "VF 动作段", "H3 ",
+                               "Higgsfield ", "反例", "换题"):
+                    self.assertIn(marker, body)
+                self.assertEqual(sum(line.startswith("|") for line in body.splitlines()), 6)
+                # Some emotions use a counterfactual rather than a change of timing.
+                contrast = "时点对照"
+                if category == "01.emotion" and issue != "joy":
+                    contrast = "去掉眼泪" if issue == "sadness" else "对照"
+                checks = body.split("## 4. 测试", 1)[1]
+                for marker in (contrast, "反例", "换题", "裁切复核"):
+                    self.assertIn(f"**{marker}。**", checks)
+                for marker in ("身体中全景", "眼神与呼吸近景", "面部特写", "对手戏"):
+                    self.assertIn(marker, body)
+                self.assertNotEqual(self.routed(stage="board", problem="别演" + label)["issue"], issue)
+
+    def test_single_design_from_plain_requests(self):
+        for problem, issue, card in (
+                ("让她表现得很开心", "joy", "01.emotion/01.joy.md"),
+                ("她很悲伤，但不能哭", "sadness", "01.emotion/02.sadness.md"),
+                ("她刚刚受伤，走路很疼", "pain", "02.physiology/01.pain.md"),
+                ("她受了伤，很疼", "pain", "02.physiology/01.pain.md"),
+                ("她受伤了，走两步就疼", "pain", "02.physiology/01.pain.md"),
+                ("让她走路时很疼", "pain", "02.physiology/01.pain.md"),
+                ("让她表现出疼痛，但不想让别人发现", "pain", "02.physiology/01.pain.md"),
+                ("她病后没有力气梳头", "weakness", "02.physiology/11.weakness.md"),
+                ("她很高兴，只调整表情克制", "restraint", "03.expression/06.restraint.md"),
+                ("不要修改人物，只调整眼神，改为对视", "eye_contact", "04.gaze/06.eye_contact.md"),
+                ("请把她的眼神改为凝视", "fixation", "04.gaze/01.fixation.md"),
+                ("只调整眼神为凝视", "fixation", "04.gaze/01.fixation.md"),
+                ("只调整眼神，抬眼看他", "gaze_shift", "04.gaze/02.gaze_shift.md"),
+                ("她刚刚受伤，走路很疼，只练行走", "walk", "05.movement/03.walk.md"),
+                ("只调整话轮控制", "turn_taking", "06.dialogue/06.turn_taking.md")):
+            with self.subTest(problem=problem):
+                result = self.routed(stage="shoot", problem=problem)
+                self.assertEqual(result["issue"], issue)
+                card_text = result["candidate"]["text"]
+                self.assertEqual(result["candidate"]["role"], "crew-acting")
+                self.assertIn(f"只读 methods/{card} 第 1 至 4 节", card_text)
+                self.assertNotIn("01.performance.", card_text)
+        for problem, keyword in (("她突然感觉恶心", "反胃"), ("请表现出恶心", "反胃"),
+                                 ("不要修改人物，只调整眼神", "看向谁"),
+                                 ("她很高兴，只调整眼神", "看向谁"), ("只调整眼神，人物不动", "看向谁")):
+            result = self.routed(stage="shoot", problem=problem)
+            self.assertIsNone(result["candidate"], problem)
+            self.assertIn(keyword, result["blocked"])
+        for problem in ("她走路不疼", "走路很痛快", "她刚受伤，走路时很心疼他"):
+            self.assertNotEqual(self.routed(stage="story", problem=problem)["issue"], "pain")
+        self.assertEqual(self.routed(stage="board", problem="眼神方向该怎么画")["issue"], "gaze")
+
+    def test_one_acting_goal_can_have_several_visible_reactions(self):
+        for problem, expected in (
+                ("让她疼得皱眉、收手", "pain"),
+                ("让她右手腕一疼就皱眉并收手", "pain"),
+                ("让她表现疼痛时皱眉并收手", "pain"),
+                ("让她用皱眉和收手表现疼痛", "pain"),
+                ("让她皱眉、收手来表现疼痛", "pain"),
+                ("让她疼得呼吸急促、皱眉并收手", "pain"),
+                ("她紧张得呼吸急促", "nervousness"),
+                ("她疼得呼吸急促，只练呼吸急促", "breathlessness"),
+                ("她很疼，只调一下手部动作", "hands"),
+                ("让她开心地笑起来", "joy"),
+                ("让她高兴得抬眼笑了", "joy"),
+                ("让她悲伤地哭起来", "sadness"),
+                ("让她含泪表现出喜悦", "joy"),
+                ("让她紧张得咬唇", "nervousness"),
+                ("让她悲伤时面部紧张", "sadness"),
+                ("她疼得皱眉，表情不变，只练收手", "hands"),
+                ("她开心地抬眼笑起来，只改抬眼时机", "gaze_shift"),
+                ("只练忍笑，保留她的喜悦", "restraint")):
+            with self.subTest(problem=problem):
+                plan = self.routed(stage="shoot", problem=problem)
+                self.assertNotIn("blocked", plan)
+                self.assertEqual(plan["issue"], expected)
+                self.assertEqual(plan["candidate"]["role"], "crew-acting")
+                paths = re.findall(r"只读 methods/(\S+\.md)", plan["candidate"]["text"])
+                self.assertEqual([Path(p).stem.split(".")[-1] for p in paths], [expected])
+        for problem in ("喜悦和微笑分别练", "请分别练疼痛和皱眉", "只练疼痛和手部动作",
+                        "让她开心地笑，另外练抬眼", "让她疼得皱眉，另练收手",
+                        "她觉得呼吸急促还很紧张", "让她高兴地笑又让他抬眼",
+                        "只练喜悦和面部紧张", "让她疼痛和皱眉都表现出来",
+                        "让她开心地笑起来，同时练停顿", "让她高兴得笑了，他难过得哭了"):
+            with self.subTest(problem=problem):
+                plan = self.routed(stage="shoot", problem=problem)
+                self.assertIsNone(plan["candidate"])
+                self.assertIn("只练一项", plan["blocked"])
+        for problem in ("她皱眉、收手", "她心疼得皱眉", "她假装疼痛时皱眉"):
+            self.assertNotEqual(self.routed(stage="shoot", problem=problem)["issue"], "pain")
+        for problem, expected in (("让她疼得皱眉，脸漂了", "identity"),
+                                  ("让她开心地笑起来，机位在哪", "space")):
+            self.assertEqual(self.routed(stage="board", problem=problem)["issue"], expected)
+        locked = self.routed(stage="shoot", problem="让她疼得皱眉并收手", locked="acting")
+        self.assertIsNone(locked["candidate"])
+        self.assertIn("锁定", locked["blocked"])
+
+    def test_body_state_context_and_single_exercise(self):
+        for text, issue in (("让观众看出她累得抬不起手", "fatigue"), ("她冻得发抖", "cold"),
+                            ("她热得想吹风", "heat"), ("她肚子饿了", "hunger"),
+                            ("她渴得想喝水", "thirst"), ("她喝醉了", "intoxication"),
+                            ("她在打瞌睡", "drowsiness"), ("他气喘吁吁，原台词不变", "breathlessness"),
+                            ("让观众看出她感到眩晕", "dizziness"), ("她头晕目眩", "dizziness"),
+                            ("她累又困，只练困倦", "drowsiness"), ("她没喝醉，只练眩晕", "dizziness"),
+                            ("天气炎热，她感到口渴", "thirst"), ("她很累", "fatigue"),
+                            ("只练冷", "cold"), ("她觉得很热", "heat"), ("她一阵发晕", "dizziness"),
+                            ("两人同框，她很害怕，只练他的呼吸急促", "breathlessness")):
+            self.assertEqual(self.routed(stage="shoot", problem=text)["issue"], issue, text)
+        for text in ("她又累又困", "她又冷又饿", "她头晕又口渴", "忍痛又疲惫", "她很紧张，呼吸急促"):
+            result = self.routed(stage="story", problem=text)
+            self.assertIsNone(result["candidate"], text)
+            self.assertIn("只练一项", result["blocked"], text)
+        for text in ("寒冷的冬夜", "天气炎热", "屋里很闷热", "运镜令人眩晕", "镜头让观众眩晕",
+                     "她没有喝醉", "他假装喝醉", "她并不口渴", "眩晕已经缓解", "他不再犯困",
+                     "观众看得头晕", "画面很冷", "她热情地递水", "她陷入困境", "渴望回家",
+                     "镜头发晕", "视觉疲劳", "炎热的夏日", "她不再觉得口渴", "她没有感到很冷",
+                     "她端起水杯", "她闭了下眼", "他深吸一口气", "她在揉手腕", "饥饿营销"):
+            result = self.routed(stage="board", problem=text)
+            self.assertNotIn("methods/02.physiology/", (result["candidate"] or {}).get("text", ""), text)
+        self.assertIn("blocked", self.routed(stage="shoot", problem="只练眩晕", locked="acting"))
+        for problem, issue in (("只练醉酒，脸漂了", "identity"), ("寒冷时机位在哪", "space"),
+                               ("只练饥饿，反应太早", "beat")):
+            self.assertEqual(self.routed(stage="shoot", problem=problem)["issue"], issue, problem)
+
+    def test_strength_and_nausea_require_physical_context(self):
+        for problem, expected in (
+                ("她病后身体虚弱，机位不变", "weakness"), ("他四肢乏力", "weakness"),
+                ("她没有力气举手", "weakness"), ("让观众看出她浑身无力", "weakness"),
+                ("她很虚弱，只练疲惫", "fatigue"), ("她很疲惫，只练虚弱", "weakness"),
+                ("她说自己一阵反胃", "nausea"), ("胃里翻腾怎么演", "nausea"),
+                ("她有点恶心想吐", "nausea"), ("她反胃，只练眩晕", "dizziness"),
+                ("她很厌恶对方，只练生理性恶心", "nausea"), ("她只觉得反感，并不反胃", "disgust"),
+                ("只练虚弱，脸漂了", "identity"), ("生理性恶心时机位在哪", "space"),
+                ("只练反胃，反应太早", "beat")):
+            self.assertEqual(self.routed(stage="shoot", problem=problem)["issue"], expected, problem)
+        for problem in ("剧情乏力", "信号很虚弱", "她的声音很虚弱", "她没有力气再争辩", "她假装虚弱",
+                        "虚弱已经消失", "她扶着桌子", "她抿嘴低头", "观众看了想吐", "她想吐槽",
+                        "我想吐露心声", "剧情令人反胃", "镜头看得我想吐", "她不想吐", "她并未反胃",
+                        "她的反胃已经缓解", "她刚才反胃，现在好了", "她之前虚弱，如今已经恢复",
+                        "她只是假装反胃", "不要演生理性恶心"):
+            plan = self.routed(stage="board", problem=problem)
+            self.assertNotIn(plan["issue"], {"weakness", "nausea"}, problem)
+        for problem in ("恶心", "只练恶心", "她觉得恶心", "恶心怎么演"):
+            plan = self.routed(stage="shoot", problem=problem)
+            self.assertIsNone(plan["candidate"])
+            self.assertIn("身体反胃", plan["blocked"])
+            self.assertIn("反感", plan["blocked"])
+        for problem in ("只练疲惫和虚弱", "她眩晕又想吐", "只练生理性恶心和厌恶"):
+            plan = self.routed(stage="story", problem=problem)
+            self.assertIsNone(plan["candidate"])
+            self.assertIn("只练一项", plan["blocked"])
+        for problem in ("只练虚弱", "只练反胃"):
+            plan = self.routed(stage="shoot", problem=problem, locked="acting")
+            self.assertIsNone(plan["candidate"])
+            self.assertIn("锁定", plan["blocked"])
+
+    def test_actor_intent_and_preserved_constraints(self):
+        for problem, expected in (
+                ("让观众看出她很失望", "disappointment"),
+                ("让观众看出小林很失望", "disappointment"),
+                ("希望观众能看出来她在忍痛", "pain"),
+                ("让观众看出她的悲伤，但台词保持原样", "sadness"),
+                ("让观众看出她的悲伤，不能改台词", "sadness"),
+                ("她很失望，机位和台词都不变", "disappointment"),
+                ("只练失望，机位固定。", "disappointment"),
+                ("她很失望，但台词保持原样。", "disappointment"),
+                ("她很失望，镜头固定，配乐不变", "disappointment"),
+                ("两个人同框，他在生气，只练她的恐惧", "fear"),
+                ("不要笑但要看出她很开心", "joy"),
+                ("她很失望，只改表演，别改机位。", "disappointment"),
+                ("表演再克制一点", "disappointment"),
+                ("再克制一点", "disappointment"),
+                ("怎么演得自然一点", "disappointment")):
+            with self.subTest(problem=problem):
+                result = self.routed(stage="shoot", problem=problem, shot="她很失望地收笔。")
+                self.assertEqual(result["issue"], expected)
+                self.assertEqual(result["candidate"]["role"], "crew-acting")
+        for problem in ("让观众紧张", "观众看完很失望", "让观众看得开心", "观众觉得疼痛",
+                        "让观众看出她不开心", "不要让观众看出她很失望", "她让观众感到悲伤",
+                        "别让观众看出她很失望", "让观众感到紧张"):
+            result = self.routed(stage="shoot", problem=problem, shot="她很失望")
+            self.assertNotIn("crew-acting", result["crew"], problem)
+        for problem, issue in (("只练失望，机位在哪", "space"), ("她很失望，机位固定吗", "space"),
+                               ("她很开心，但台词怎么写", "dialogue"),
+                               ("只练喜悦，脸漂了", "identity"), ("她很失望，反应太早", "beat")):
+            self.assertEqual(self.routed(stage="shoot", problem=problem)["issue"], issue, problem)
+        self.assertIn("blocked", self.routed(stage="shoot", problem="只练失望，机位固定", locked="acting"))
+
+    def test_single_acting_exercises_transfer_to_other_shots(self):
+        # Different tasks from the default lessons. No model call or synthetic sign-off.
+        cases = (
+            ("让观众看出她在忍痛", "pain", "鞋和台阶同框", "右膝旧伤，左脚在上一级。",
+             "右脚试着承重后，她把重心移回左脚。", "右腕"),
+            ("她很开心，台词不变", "joy", "侧面近景", "她独自在洗衣房哼歌。",
+             "曲子唱完，她又轻轻哼起开头两个音。", "名单"),
+            ("只练悲伤，机位固定", "sadness", "面部特写", "从前每次散场她都喊已离队的领舞。",
+             "散场铃响，她刚做出领舞名字的起音便无声合唇。", "击掌"),
+            ("表现她的失望", "disappointment", "正面中景", "她朝站口的来人抬起手。",
+             "来人走出暗处，她认清来人后把招到一半的手放回身侧。", "笔帽"),
+            ("让观众看出她很生气，机位固定", "anger", "正面中景", "她一直替队友举着两人共同夺得的奖杯。",
+             "队友再次说是独自夺冠后，她把奖杯放回自己面前的台座。", "第三张纸"),
+            ("她很害怕，台词不变", "fear", "侧面全景", "她正要走进空车厢深处，身后是敞开的车门。",
+             "车窗里那道人影再次随她移动，她把迈出的脚撤回车门内侧。", "走廊"),
+            ("只练惊讶", "surprise", "脸与镜面同框", "她认定画室里只有自己，正向镜子俯身。",
+             "镜中第二个人的脸刚露全，她的前倾停在半途。", "证书"),
+            ("她感到反感，不能改台词", "disgust", "双手近景", "她在帮人把新标签贴到罐子上。",
+             "看清新标签遮住了过期日期后，她把拈起的下一张放回底纸。", "杯子"),
+            ("让观众看出她很紧张", "nervousness", "眼部近景", "她已对过候场顺序，目光落回台口。",
+             "广播再次读出相同顺序，她又向侧幕的顺序表看了一次，视线回到台口。", "号码条"),
+            ("她觉得委屈", "grievance", "半身近景", "大家说她没值夜，交班本正要合上。",
+             "听见散会时，她把交班本翻回自己签过的那页，摊在桌上。", "回执"),
+            ("只练羞愧", "shame", "面部特写", "她抢过搭档的话头，刚才那段采访漏录了。",
+             "从监视器里看见搭档仍保持着开口的姿势，她收住起音，抬眼迎向搭档。", "嘉宾"),
+            ("她很内疚，机位和台词都不变", "guilt", "侧面中景", "她抢过搭档的话头，刚才那段采访漏录了。",
+             "看到空白音轨后，她把话筒转回搭档那侧，手离开支架。", "工具"),
+            ("让观众看出她很期待", "anticipation", "肩后近景", "她盼着孩子像往常一样在睡前打来视频电话。",
+             "约好的时间一到，她把手机支到能照见自己的角度，屏幕仍未亮起。", "第四下"),
+            ("只练疲惫", "fatigue", "正面中景", "她坐着排练，上一段结束把谱夹放在膝上。",
+             "指挥预备下一段时，她已看向指挥，稍停才重新抬谱。", "纸箱"),
+            ("她觉得很冷", "cold", "双手近景", "她从口袋伸出右手，在户外登记簿签名。",
+             "笔一放回笔座，她立即把右手收回原来的口袋。", "杯壁"),
+            ("只练炎热", "heat", "手部近景", "她在树荫下写字，日光逐渐移到手背。",
+             "阳光落在左手背时，她把左手挪进树影，右手继续写字。", "清单"),
+            ("只练饥饿", "hunger", "固定中景", "她给全桌分面，自己的筷子还悬在碗上。",
+             "最后一碗递稳，她立刻把筷子落进自己碗里。", "馒头"),
+            ("只练口渴", "thirst", "手部近景", "她在山路边打开地图，水壶就在手边。",
+             "第一道折痕刚打开，她先把水壶举到唇边，壶一落就继续展开地图。", "回答"),
+            ("只练醉酒", "intoxication", "侧面中景", "她坐在门厅的矮凳上，伸手挂帽子。",
+             "帽檐擦过挂钩，她沿着底板把帽子送回钩上才放手。", "杯垫"),
+            ("只练困倦", "drowsiness", "俯拍近景", "她正在逐格听写号码，刚漏掉一组。",
+             "下一声提示响起，她的笔回到上一格边缘，隔开一格继续写。", "行首"),
+            ("只练呼吸急促", "breathlessness", "半身近景", "她刚从走廊赶来，原话是门开了，快走。",
+             "她说到“了”后短收一下，在原来允许的空隙后接清“快走”。", "人在里面"),
+            ("只练眩晕", "dizziness", "半身中景", "她坐在窗边，右手停在袖口。",
+             "她先看稳窗框的竖边，再把袖扣扣上。", "桌角"),
+            ("只练虚弱", "weakness", "上身中景", "她病后第一次梳头，右手握着一把轻木梳。",
+             "她把梳子抬到耳边，右臂渐渐垂下，左手托住右前臂后，梳子才够到头顶。", "号码牌"),
+            ("只练生理性恶心", "nausea", "口部与双手近景", "她正系围巾，胃里又一阵翻腾。",
+             "围巾的活结系到一半，她双手停住，合唇轻咽一下，才把原来的结系完。", "船票"),
+            ("只练礼貌笑", "smile", "电梯中景", "她替客人留住了即将关闭的电梯门。",
+             "客人颔首后，她回以短暂的笑，手离开按钮时嘴角回平。", "翻谱"),
+            ("只练低声啜泣", "cry", "车窗侧脸特写", "她右颊已经有一道泪痕，窗外站牌渐远。",
+             "站牌离开视野时，她低低啜泣一声，右颊的泪痕还在。", "留言"),
+            ("怎么演挑眉", "brows", "正面近景", "她知道这枚邮戳本该来自本地。",
+             "她认出异地邮戳后只抬了左眉，头部保持原角度。", "报数"),
+            ("练习抿嘴", "lips", "唇部特写", "她原本准备吹灭生日蜡烛。",
+             "烛火自己熄灭，她把刚噘起的双唇轻轻抿在一起。", "名单"),
+            ("单练下颌绷紧", "jaw", "侧面近景", "她的下颌自然放松，正听电话。",
+             "对方要求立刻搬走时，她的腮侧轮廓收紧，嘴角不动。", "提示灯"),
+            ("她很高兴，只练忍笑", "restraint", "面部特写", "她藏好生日礼物，嘴角已微微上扬。",
+             "孩子的脚步声停在门外，她在门打开前收住笑意，嘴角回平。", "名牌"),
+            ("让她盯住那个按钮", "fixation", "侧面近景", "她在等抢答按钮亮起。",
+             "身后传来掌声，她仍盯着按钮，直到按钮亮起才眨眼。", "红灯"),
+            ("练抬眼", "gaze_shift", "侧面中景", "她从楼道看向楼下出口。",
+             "楼上门锁响起，她抬眼转看已知的上层门口。", "菜单"),
+            ("她怎么回避对视", "aversion", "双人近景", "她已经听完问题，正在看提问者。",
+             "提问者等她回答时，她把目光从对方脸上移到桌面空处。", "登记本"),
+            ("练扫视", "search", "正面中景", "她在等候区按颜色找红色背包。",
+             "她先扫过两张长凳，看到第三张长凳下的红背包才停住。", "白结"),
+            ("练一下回神", "blank_gaze", "肩上近景", "她一直看着传送带上的箱子。",
+             "箱子移出后她仍望着旧位置，直到广播叫到她才回过神。", "地图"),
+            ("让两人练习四目相接", "eye_contact", "双人中景", "姐姐先看过来，她低头系鞋带。",
+             "她系好后抬眼迎上仍在看她的姐姐，两人目光短暂相接。", "琴师"),
+            ("练站姿", "standing", "正面全景", "她在画室门内准备迎接来客。",
+             "客人进门时她保持双脚均匀承重，上身舒展，脚位没变。", "站台"),
+            ("请排一下她的坐姿", "sitting", "侧面全景", "她已坐在沙发上看比赛。",
+             "决胜分开打时她背离靠垫向前倾，臀部仍贴着坐垫。", "候诊"),
+            ("怎么演走路", "walk", "低机位中景", "她在人行道上走向公交车。",
+             "公交车到站后她的步频加快，步幅和方向不变。", "走廊"),
+            ("只练起身", "balance", "全身侧景", "她坐在公园长椅边，双脚平放在地上。",
+             "班车靠站，她上身前移，双脚接住重量后才离开椅面，在原处站稳。", "低凳"),
+            ("练松手", "hands", "右手特写", "她右手扶着钢琴的谱架，锁扣还没合上。",
+             "锁扣合上后，她的右手逐指松开，最后离开谱架的是食指。", "硬卡"),
+            ("怎么演托举", "load", "侧面中景", "她托着托盘，台面上有一块空位。",
+             "托盘底部完全落到台面之后她才卸下手腕上的力。", "画册"),
+            ("演员的语速怎么调", "speech_rate", "面部近景", "她在直播间讲解最后一步，原话是转一圈，停三秒。",
+             "她照常说“转一圈”，放慢说清“停三秒”。", "三栋"),
+            ("台词的停顿怎么处理", "pause", "固定近景", "她打电话时说“请记好，密码是蓝色”。",
+             "她说完“请记好”等到原有的落笔声，再接“密码是蓝色”。", "钥匙"),
+            ("把这段对白的重音改一下", "stress", "中近景", "对方以为她要坐晚班车，她的原话是“我坐早班”。",
+             "她说“我坐早班”时只重读“早”，句尾不加音量。", "北站"),
+            ("练习轻声说话", "volume", "固定近景", "她和同伴在婴儿床旁，原话是“慢点走”。",
+             "同伴靠近后，她压低声音说“慢点走”，最后的“走”仍清楚。", "邻座"),
+            ("只练听者反应", "listening", "手部近景", "她按调度通知整理要发出的信，原话是“这封改寄南站”。",
+             "听清“南站”后她才把信移到南站的格子。", "第二份"),
+            ("只练抢话", "turn_taking", "双人侧景", "母亲说“明天再谈”，她原定插话“现在就说”。",
+             "母亲的“谈”还未收完，她按原稿插入“现在就说”。", "你还去吗"),
+        )
+        self.assertEqual(len({case[1] for case in cases}), 48)
+        for problem, issue, framing, opening, change, excluded in cases:
+            with self.subTest(issue=issue):
+                result = self.routed(stage="shoot", problem=problem, shot=opening, locked="camera")
+                self.assertEqual(result["issue"], issue)
+                card = re.search(r"methods/[\w./-]+\.md", result["candidate"]["text"])[0]
+                lesson = self.invoke("read", "crew-acting", card, "2")
+                self.assertIn(excluded, lesson, "Excluded cue missing from source exercise")
+                for item in ("面部特写", "眼神与呼吸近景", "身体中全景", "对手戏", "VF 动作段",
+                             "H3 ", "Higgsfield "):
+                    self.assertIn(item, lesson)
+                self.assertRegex(lesson, r"(?m)^> [A-Z].+\.$")
+                self.assertIn("裁切复核", self.invoke("read", "crew-acting", card, "4"))
+                self.assertNotIn("crew-camera", result["crew"])
+                # Compile with the extracted CLI, using only text and placeholder reference IDs.
+                events = [dict(id="start", description=opening), dict(id="move", description=change)]
+                direction = dict(purpose="交接一处变化", performance="保留起幅姿态", camera=framing,
+                                 edit="到动作落点切出", events=events)
+                binding = dict(camera_id="C", space_sha256="a"*64)
+                refs = dict(view=dict(role="camera_frame", sha256="b"*64, **binding),
+                            light=dict(role="lighting", sha256="c"*64, **binding))
+                # Dual shots need the listener's own place in the signed cast.
+                partner = {"aversion": "提问者", "eye_contact": "姐姐", "turn_taking": "母亲"}.get(issue)
+                self.assertEqual("双人" in framing, bool(partner))
+                cast = {"她": dict(biography_sha256="d"*64, revision="R1", scene_intent="继续手头的事")}
+                if partner:
+                    self.assertIn(partner, opening)
+                    cast[partner] = dict(biography_sha256="9"*64, revision="R1", scene_intent="保持既定的对手反应")
+                entry = dict(direction=direction, camera="C", space_sha256="a"*64, actors={p: {} for p in cast},
+                             offscreen_cast=[], references=refs, camera_frames=["view"], lighting_preview="light",
+                             narrative_cast=cast)
+                index = dict(version=3, book_sha256="e"*64, shots={"S1": entry})
+                intent = dict(id="S1", book_sha256=index["book_sha256"], first_frame_sha256="f"*64,
+                              summary="单项练习", sound="原场声音", music="N/A",
+                              acting_event_id="move", beats=[opening, change])
+                rows = [dict(key="start", artifact_id="start", sha256="f"*64)]
+                rows += [dict(key=k, artifact_id=k, sha256=v["sha256"]) for k, v in refs.items()]
+                slots = [dict(artifact_id=row["key"], purpose="first_frame" if i == 0 else row["key"])
+                         for i, row in enumerate(rows)]
+                template = dict(route="h3-singularity", model="minimax-h3-ref2va", quality_profile="du-0",
+                                mode="reference_to_video", image_guidance="first_frame", references=dict(images=slots))
+                mapping = dict(reference_mapping=[dict(artifact_id=row["key"], tag=f"<Picture {i}>")
+                                                  for i, row in enumerate(rows, 1)])
+                args = []
+                for i, obj in enumerate((intent, template, mapping, rows, index)):
+                    path = self.base / f"exercise-{i}.json"
+                    path.write_text(json.dumps(obj), encoding="utf-8")
+                    args.append(str(path))
+                request = json.loads(self.invoke("compile", *args))
+                prompt = request["prompt"]
+                self.assertIn(framing, prompt)
+                for person in cast:
+                    self.assertIn(f"{person}（画内）", prompt)
+                self.assertEqual(prompt.count(change), 1)
+                self.assertLess(prompt.index(opening), prompt.index(change))
+                self.assertNotIn(excluded, prompt)
+                self.assertNotIn("acting_event_id", json.dumps(request))
+                self.assertIn("她", change)
+                for wrong in ([change, opening], [opening, change.replace("她", "他", 1)]):
+                    intent["beats"] = wrong
+                    Path(args[0]).write_text(json.dumps(intent), encoding="utf-8")
+                    self.assertIn("acting handoff", self.invoke("compile", *args, ok=False))
+
+    def test_acting_techniques_need_a_request_and_respect_other_departments(self):
+        for text, expected in (
+                ("她很高兴，只练忍笑", "restraint"), ("她没笑，怎么演高兴", "joy"),
+                ("她有点紧张，只练面部紧张", "jaw"), ("她很紧张，台词不变", "nervousness"),
+                ("不练视线转移，只练喜悦", "joy"), ("只练寒冷，不练目光搜索", "cold"),
+                ("只练眼神回避", "aversion"), ("她有视线回避的动作，只练疼痛", "pain"),
+                ("只练喜悦，视线方向该怎么画", "gaze"), ("只练对视，台词抢话", "execution"),
+                ("只练视线转移，轴线在哪", "space"), ("只练视线转移，轴线保持不变", "gaze_shift"),
+                ("只练忍泪", "restraint"), ("忍住不哭怎么演", "restraint"), ("我想练怎么落泪", "cry"),
+                ("请把语速放慢一点", "speech_rate"), ("她不想练哭，只练视线回避", "aversion"),
+                ("这镜我想要微笑，不要哭", "smile"), ("本镜只练一项，笑", "smile"),
+                ("把重音放在明天", "stress"), ("这段我希望她说慢一点", "speech_rate"),
+                ("两人同框，只练眼神交流", "eye_contact"), ("只练视线转移，机位固定", "gaze_shift"),
+                ("这段对白的停顿怎么处理", "pause"), ("只练眼神交流，怎么切正反打", "cut"),
+                ("只练对视，机位该在哪", "space"), ("只练抬眼，脸漂了", "identity"),
+                ("只练手部动作，反应太早", "beat"), ("只练接话，台词怎么改", "dialogue"),
+                ("只练音量控制，原声听不清", "sound"), ("只练眉眼变化，身份漂移", "identity"),
+                ("她在看谁，眼神方向该怎么画", "gaze")):
+            with self.subTest(text=text):
+                self.assertEqual(self.routed(stage="shoot", problem=text)["issue"], expected)
+        for text in ("只练笑和哭", "只练凝视和视线回避", "单练手部动作、物体受力", "练习语速和重音",
+                     "只练喜悦和微笑", "只练喜悦和忍住不笑", "只练眩晕与重心变化"):
+            plan = self.routed(stage="board", problem=text)
+            self.assertIsNone(plan["candidate"], text)
+            self.assertIn("只练一项", plan["blocked"], text)
+        for text in ("她笑了", "听到一声冷笑", "她哭着走路", "她在练琴时笑了", "她熟练地走路",
+                     "教练站立不动", "她在演出中笑了", "演出结束后她哭了", "她在表演中微笑", "他在试演中走路",
+                     "她只是抬眼", "观众都笑了", "请保持她的表演，笑容不要改",
+                     "不要练对视", "她不想笑怎么演", "镜头停顿怎么处理", "对白音轨的音量怎么调",
+                     "调整构图重心", "调整配乐重音", "请调整定妆表情图的嘴部变化", "镜头扫视房间"):
+            plan = self.routed(stage="shoot", problem=text)
+            self.assertNotIn("methods/", (plan["candidate"] or {}).get("text", ""), text)
+        for query in ("只练礼貌笑", "只练对视", "只练坐姿", "只练语速"):
+            self.assertIn("blocked", self.routed(stage="shoot", problem=query, locked="acting"))
+            for stage in ("frame", "edit"):
+                result = self.routed(stage=stage, problem=query)
+                self.assertNotIn("crew-acting", result["crew"])
+
+    def test_acting_new_emotions_preserve_boundaries(self):
+        for text, issue in (("她感到惭愧", "shame"), ("他很自责", "guilt"),
+                            ("她先期盼后失望，这次只练失落", "disappointment"),
+                            ("她强装镇定，其实很害怕", "fear"), ("忐忑、焦虑", "nervousness"),
+                            ("他不再生气，反而感到委屈", "grievance"),
+                            ("期待落空后很失望", "disappointment"), ("她害怕同伴生气", "fear"),
+                            ("她期待看到同伴", "anticipation")):
+            self.assertEqual(self.routed(stage="shoot", problem=text)["issue"], issue, text)
+        for text in ("既羞愧又内疚", "他很愤怒，她很害怕", "忍痛装作镇定，内心紧张",
+                     "先期待后失望", "她又吃惊又反感"):
+            result = self.routed(stage="story", problem=text)
+            self.assertIsNone(result["candidate"])
+            self.assertIn("只练一项", result["blocked"])
+        for text in ("工期很紧张", "配乐营造紧张气氛", "镜头充满生气", "她只是收手",
+                     "她佯装吃惊", "他并不感到羞愧", "让观众害怕", "委屈你了",
+                     "我很期待看到成片", "很期待看成片", "担心他生气", "预算紧张", "双手的肌肉紧张"):
+            result = self.routed(stage="board", problem=text)
+            self.assertNotIn("methods/01.emotion/", (result["candidate"] or {}).get("text", ""), text)
+        self.assertIn("blocked", self.routed(stage="board", problem="只练内疚", locked="acting"))
+        self.assertEqual(self.routed(stage="shoot", problem="惊讶时脸漂了")["issue"], "identity")
+        self.assertEqual(self.routed(stage="board", problem="愤怒时机位在哪")["issue"], "space")
+        self.assertEqual(self.routed(stage="board", problem="恐惧的反应太早")["issue"], "beat")
+
+    def test_acting_category_index_matches_published_methods(self):
+        role = "crew-acting"
+        refs = set(json.loads(self.invoke("role", role))["references"])
+        index = self.invoke("read", role, "01.performance.category.md", "1")
+        groups = {
+            "01.emotion": ("emotion.md", "冲突与防御"),
+            "02.physiology": ("01.pain.md", "crew.acting.pain"),
+            "03.expression": ("expression-vocabulary.md", "眼睑、眨眼与泪线"),
+            "04.gaze": ("gaze-vocabulary.md", "等待与重新对视"),
+            "05.movement": ("physical-duet.md", "从眼前要办的事选动作"),
+            "06.dialogue": ("negotiation.md", "crew.acting.reply"),
+        }
+        self.assertEqual({doc.split("/")[1] for doc in refs if doc.startswith("methods/")}, set(groups))
+        for group, (name, marker) in groups.items():
+            with self.subTest(group=group):
+                doc = f"methods/{group}/{name}"
+                self.assertIn(doc, refs)
+                self.assertIn(doc, index)
+                self.assertIn(marker, self.invoke("read", role, doc, "1"))
+        self.assertFalse(any(doc.startswith("archive/") or doc.endswith(".bak") for doc in refs))
+        self.assertNotIn("眼神一", self.invoke("read", role, "methods/03.expression/expression-vocabulary.md", "1"))
+
+    def test_acting_legacy_methods_remain_available_without_backup(self):
+        refs = json.loads(self.invoke("role", "crew-acting"))["references"]
+        self.assertFalse(any("backup" in f for f in refs))
+        self.assertFalse((self.root / "scripts/acting.py").exists())
+        for role in ("crew-acting", "craft-acting"):
+            self.assertEqual(json.loads(self.invoke("find", role, "合排"))["matches"], 0)
+        for n, marker in (("3.1", "说前在做什么"), ("3.3", "眼神落点"),
+                          ("3.4", "剪点"), ("3.5", "控制权"), ("3.6", "商品")):
+            self.assertIn(marker, self.invoke("read", "crew-acting", "01.performance.workflow.md", n))
+        for n, markers in (("2", ("母亲只听声音", "轻疼就停", "剧痛仍完成")),
+                           ("3", ("固定笑容", "合奏"))):
+            body = self.invoke("read", "crew-acting", "01.performance.acceptance.md", n)
+            for marker in markers:
+                self.assertIn(marker, body)
+
+    def test_one_acting_method_bound_to_prompt_and_rechecked(self):
+        from shutil import copytree
+        sys.path.insert(0, str(self.root / "scripts"))
+        self.addCleanup(sys.path.pop, 0)
+        import routing
+        with tempfile.TemporaryDirectory() as tmp:
+            lib = Path(tmp)
+            copytree(self.root / "assets/roles", lib / "roles")
+            manifest = json.loads((self.root / "manifest.json").read_text())
+            data = dict(stage="shoot", shot="他原本正把手伸出去", shot_id="P1",
+                        brief="告别", problem="悲伤")
+            plan = self.routed(**data)
+            cue = "她伸出的手收回身侧"
+            choice = dict(input=data, plan_sha256=plan["plan_sha256"], decision="adopt",
+                          reason="原动作已失去对象", test="右手回到身侧", cue=cue)
+            unit = dict(shot_id="P1", routing=choice, after_compaction=True, execution=dict(changes=[cue]))
+            events = [dict(id="a", description="对方转身"), dict(id="b", description=cue)]
+            beats = [e["description"] for e in events]
+            intent = dict(acting_event_id="b", beats=beats)
+            req = dict(prompt="本镜节拍　对方转身\n本镜节拍　" + cue)
+            read = dict(field="prompt", phase="before_submit", decision=cue,
+                        rule=plan["candidate"]["topic"], value=req["prompt"])
+            sem = dict(rule_reads=[read])
+            def verify():
+                return routing.verify_choice(unit, sem, req, lib, manifest, read_handoff=lambda: (events, intent))
+            with self.assertRaisesRegex(ValueError, "acting handoff"):
+                routing.verify_choice(unit, sem, req, lib, manifest)
+            for bad in ([cue], beats[::-1], [beats[0], "他伸出的手收回身侧"], beats + ["她先收手"]):
+                with patch.dict(intent, beats=bad), self.assertRaisesRegex(ValueError, "acting handoff"):
+                    verify()
+            with patch.dict(intent, acting_event_id="a"), self.assertRaisesRegex(ValueError, "acting handoff"):
+                verify()
+            with patch.dict(req, prompt="镜头目的　" + cue), self.assertRaisesRegex(ValueError, "acting handoff"):
+                verify()
+            with patch.dict(req, prompt="本镜节拍　" + cue + "\n本镜节拍　对方转身"), self.assertRaisesRegex(ValueError, "acting handoff"):
+                verify()
+            with patch.dict(unit, execution={"changes": ["收回"]}), self.assertRaisesRegex(ValueError, "acting handoff"):
+                verify()
+            with self.assertRaisesRegex(ValueError, "reread"):
+                verify()
+            sem["rule_reads"].append(dict(read, phase="after_compaction"))
+            trace = verify()
+            self.assertNotIn("components", trace)
+            self.assertNotIn(cue, json.dumps(trace, ensure_ascii=False))
+            cards = lib / "roles/crew-acting/methods"
+            (cards / "01.emotion/01.joy.md").unlink()
+            self.assertEqual(verify(), trace)
+            card = cards / "01.emotion/02.sadness.md"
+            card.write_text(card.read_text() + "补充文字")
+            with self.assertRaisesRegex(ValueError, "plan changed"):
+                verify()
+            card.unlink()
+            result = routing.route(data, lib, manifest)
+            self.assertIn("blocked", result)
+            self.assertIsNone(result["candidate"])
 
     def test_route_problem_not_object(self):
         self.assertIsNone(self.routed()["candidate"])
@@ -437,7 +1152,7 @@ class Package(unittest.TestCase):
             a=first["arguments"]
             self.assertEqual(a["vf_destination"],"auto")
             self.assertNotIn("group_id",a)
-            self.assertTrue(a["vf_director"].startswith("0.1.8:"))
+            self.assertTrue(a["vf_director"].startswith("0.1.9:"))
             b=json.loads(invoke().stdout)["arguments"]
             self.assertNotEqual(a["vf_director"],b["vf_director"])
             self.assertEqual(a["commit_id"],b["commit_id"])
@@ -533,7 +1248,7 @@ class Package(unittest.TestCase):
             import vf, video_client, production_gate
             evidence=json.loads(self.invoke("verify"))
             digest=hashlib.sha256((self.root/"manifest.json").read_bytes()).hexdigest()
-            prefix="0.1.8:"+digest+":"
+            prefix="0.1.9:"+digest+":"
             self.assertRegex(evidence["vf_director"],"^"+re.escape(prefix)+"[0-9a-f]{32}$")
             self.assertNotEqual(evidence["vf_director"],json.loads(self.invoke("verify"))["vf_director"])
             req=self.base/"diagnostic.json"
@@ -640,7 +1355,7 @@ class Package(unittest.TestCase):
             live=dict(route,readiness='ready',limit_scope='adapter',runtime_version=version,
                       configured_runtime_version=version,runtime_capabilities={'image_guidance_modes':['first_frame']})
             ops={'video-engine-cluster':dict(configured=True,services=[vf.ROUTE])}
-            self.assertTrue(vf.h3(dict(routes=[dict(route,operator_managed=True,readiness='scaled_to_zero')])))
+            self.assertTrue(vf.h3(dict(routes=[dict(route,operator_managed=True,readiness='scaled_to_zero',wake_on_task=True)])))
             self.assertTrue(vf.h3(dict(routes=[live],operator_apps=ops)))
             self.assertIsNone(vf.h3(dict(routes=[live])))
             for change in [dict(operator_managed=False),dict(runtime_version="other"),dict(can_submit=False),
@@ -664,6 +1379,131 @@ class Package(unittest.TestCase):
             client=next(self.root.rglob("video_client.py"))
             self.assertNotIn("load_env",client.read_text())
         finally:env.unlink()
+    def test_lite_video_inventory_and_denials(self):
+        from unittest.mock import Mock
+        with patch.object(sys,"path",[str(self.root/"scripts")]+sys.path):
+            import vf
+            api=Mock()
+            api._mcp_json_request.return_value={"tools":[{"name":n} for n in ["project.open","studio.discover_tools"]]}
+            names=sorted(vf.VIDEO_TOOLS | {"video.import_status"})
+            api.call_mcp_tool.side_effect=[dict(tools=[dict(name=names[0])],next_offset=1),
+                dict(tools=[dict(name=n) for n in names[1:]])]
+            tools=vf.inventory(api,None,["video"])
+            self.assertEqual(api.call_mcp_tool.call_args.args[-1]["offset"],1)
+            caps=dict(route=vf.ROUTE,model=vf.MODEL,configured=True,operator_managed=True,
+                      readiness="scaled_to_zero",wake_on_task=True,quality_profiles=[vf.PROFILE])
+            route=vf.h3(dict(routes=[caps]))
+            self.assertEqual(vf.readiness("shot",tools,video=route)["state"],"available")
+            for k in names+["project.open"]:
+                self.assertIn(k,vf.readiness("shot",set(tools)-{k},video=route)["missing"])
+            for bad in ({"paid":True},{"wake_on_task":False},{"readiness":"stopped"},{"enabled":False}):
+                self.assertIsNone(vf.h3(dict(routes=[dict(caps,**bad)])))
+            api.call_mcp_tool.side_effect=[dict(tools=[],next_offset=0)]
+            with self.assertRaises(ValueError):vf.inventory(api,None,["video"])
+
+    def test_remote_take(self):
+        import argparse
+        from unittest.mock import Mock
+        runtime=self.root/"assets/runtime"
+        with patch.object(sys,"path",[str(self.root/"scripts"),str(runtime/"verdantflare-crew-shot/scripts"),
+            str(runtime/"verdantflare-atomic-video/scripts")]+sys.path),tempfile.TemporaryDirectory() as tmp:
+            import vf, remote_shot as remote
+            folder=Path(tmp)
+            def save(name,obj):
+                (folder/(name+".json")).write_text(json.dumps(obj))
+            manifest=vf.verify()
+            a=argparse.Namespace(folder=folder,host=False,command="shot-prepare")
+            sha="b"*64
+            cue="她抬眼望向门口"
+            prompt="她低头看书。"+cue+"。视线停在门上。"
+            spec=dict(project_id="P",revision_id="R",shot_id="S1",sha256=sha,import_id="imp_a",
+                      idempotency_key="test-1",duration_seconds=6,aspect_ratio="16:9",prompt=prompt)
+            save("shot",spec)
+            api=Mock()
+            media=dict(type="image",width=1344,height=768)
+            art=dict(project_id="P",operation="video.import",artifact_id="art_a",sha256=sha,size=12,media_type="image/png")
+            src=dict(project_id="P",import_id="imp_a",artifact=art,sha256=sha,size=12,media=media,status="committed")
+            req=remote.frame_request(spec,src)
+            mapping=[dict(tag="<Picture 1>",role="images",artifact_id="art_a",purpose="first frame")]
+            head=dict(project_id="P",can_write=True,revision_id="R")
+            quote=dict(input_digest="sha256:"+"1"*64,image_guidance="first_frame",prompt=prompt,status="validated",
+                reference_mapping=mapping,reference_media=dict(images=[media]),resolved_output=dict(frames=158,width=1344,height=768))
+            tools={k:{"properties":dict.fromkeys(req,{})} for k in vf.VIDEO_TOOLS|{"video.import_status","project.open"}}
+            results={"project.open":head,"video.import_status":src,"video.preflight":quote,
+                "video.capabilities":dict(routes=[dict(route=vf.ROUTE,model=vf.MODEL,quality_profiles=[vf.PROFILE],
+                    configured=True,operator_managed=True,readiness="ready")])}
+            accepted=dict(task_id="task",request_id="test-1",project_id="P",route=vf.ROUTE,
+                          image_guidance="first_frame",reference_mapping=mapping,status="queued")
+            sent=[]
+            def call(config,tool,data):
+                if tool=="video.create":
+                    sent.append(data)
+                    if len(sent)>1:raise RuntimeError("lost")
+                    return accepted
+                return results[tool]
+            api.call_mcp_tool.side_effect=call
+            with patch.object(remote.vf,"config",return_value=None),patch.object(remote.vf,"inventory",return_value=tools):
+                b=remote.run(a,manifest,api)
+                self.assertEqual(b["state"],"needs_review")
+                for target,key,invalid in [(src,"status","prepared"),(src,"project_id","X"),(art,"sha256","c"*64),
+                       (head,"can_write",False),(head,"revision_id","x"),(quote,"prompt","different"),
+                       (quote,"can_submit",False),(mapping[0],"artifact_id","art_b")]:
+                    with patch.dict(target,{key:invalid}), self.assertRaises(ValueError):
+                        remote.run(a,manifest,api)
+                fp=b["fingerprint"]
+                case=dict(stage="shoot",shot_id="S1",brief="书房",shot=prompt,problem="动作")
+                plan=remote.routing.route(case,vf.LIB,manifest)
+                unit=dict(shot_id="S1",fingerprint=fp,actors=["人"],sessions=dict(identity="I",director="D",submitter="S"),
+                    after_compaction=False,execution=dict(opening="她低头看书",changes=[cue],ending="视线停在门上"),
+                    routing=dict(input=case,plan_sha256=plan["plan_sha256"],decision="decline" if plan["candidate"] else "basic",
+                                 cue=cue,test="视线落在门口",reason="保留落点"))
+                save("unit",unit)
+                common=dict(first_frame_sha256=sha,fingerprint=fp)
+                sem=dict(rule_reads=[dict(shot_id="S1",session="S",idempotency_key="test-1",phase="before_submit",
+                         field="prompt",value=prompt,rule=r,decision=cue) for r in ("岗位基本方法",remote.gate.EXECUTION_RULE)],
+                         execution=dict(common,reviewer="D",opening_ready=True,prompt_consistent=True,single_change=True,conflicts=[]),
+                         checks={role:dict(common,reviewer=name,passed=True,remaining_defects=[],observation="视线在书上")
+                                 for role,name in (("identity","I"),("director","D"))})
+                sem["checks"]["director"]["unit_sha256"]=remote.digest(unit)
+                sem["checks"]["identity"]["people"]={"人":dict(passed=True,basis="定脸原图",observation="眼形一致")}
+                a.command="shot-submit"
+                with self.assertRaisesRegex(ValueError,"缺审核"):remote.run(a,manifest,api)
+                for target,key,bad in [(sem["checks"]["identity"],"passed",False),(sem["checks"]["identity"],"reviewer","S"),
+                      (sem["checks"]["identity"],"first_frame_sha256","a"*64),(sem["execution"],"conflicts",["开口"]),
+                      (sem,"rule_reads",[]),(sem["execution"],"opening_ready",False)]:
+                    with patch.dict(target,{key:bad}),self.assertRaises(ValueError):
+                        save("semantics",sem)
+                        remote.run(a,manifest,api)
+                save("semantics",sem)
+                with patch.dict(art,artifact_id="art_b"),patch.dict(mapping[0],artifact_id="art_b"),self.assertRaisesRegex(ValueError,"签发"):
+                    remote.run(a,manifest,api)
+                self.assertFalse(sent)
+                a.command="shot-check"
+                self.assertEqual(remote.run(a,manifest,api)["state"],"review_checked")
+                a.command="shot-submit"
+                self.assertEqual(remote.run(a,manifest,api)["task_id"],"task")
+                self.assertEqual(sent,[req])
+                with tempfile.TemporaryDirectory() as other:
+                    dest=Path(other)
+                    for name in ("unit","semantics","shot"):
+                        (dest/(name+".json")).write_bytes((folder/(name+".json")).read_bytes())
+                    host=dict(schemas=tools)
+                    pre={k:v for k,v in req.items() if k!="idempotency_key"}
+                    for name,args in [("project.open",dict(project_id="P",require_write=True)),
+                            ("video.capabilities",{}),("video.preflight",pre),
+                            ("video.import_status",dict(project_id="P",import_id="imp_a"))]:
+                        host[name]=dict(arguments=args,result=results[name])
+                    (dest/"host.json").write_text(json.dumps(host))
+                    handoff=remote.run(argparse.Namespace(folder=dest,command="shot-submit",host=True),manifest,api)
+                    self.assertEqual(handoff["arguments"],req)
+                    self.assertFalse(handoff["generated"])
+                    self.assertEqual(len(sent),1)
+                with self.assertRaisesRegex(ValueError,"已有"):remote.run(a,manifest,api)
+                for name in ("attempt.json","journal.json"):(folder/name).unlink()
+                with self.assertRaisesRegex(ValueError,"待核实"):remote.run(a,manifest,api)
+                with self.assertRaisesRegex(ValueError,"已有"):remote.run(a,manifest,api)
+                self.assertEqual(len(sent),2)
+
     def test_integrity(self):
         f=self.root/'assets/roles/crew-shot/role.md'
         data=f.read_bytes()
@@ -675,7 +1515,7 @@ class Package(unittest.TestCase):
         self.invoke('read','crew-shot','../../../../SKILL.md',ok=False)
         for f in [self.root/'SKILL.md',*(self.root/'references').glob('*.md')]:
             for ref in re.findall(r'\]\(([^)]+)\)',f.read_text()):
-                self.assertTrue((f.parent/ref).is_file(),ref)
+                self.assertTrue((f.parent/ref.partition("#")[0]).is_file(),ref)
 
 if __name__=='__main__':
     unittest.main()

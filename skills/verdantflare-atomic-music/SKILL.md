@@ -37,6 +37,14 @@ metadata:
 
 ## 3. 工具与命令
 
+先查看当前连接的工具目录和参数。音乐工具统一使用 `music.*`。仅当旧目录明确列出对应旧名时，以下 14 项可去掉首段 `music.` 调用。
+
+- 对唱使用 `music.duet.plan`、`music.duet.instrumental`、`music.duet.vocal`、`music.duet.preview`。
+- 人声使用 `music.voice.prepare`、`music.voice.train`、`music.voice.convert`、`music.voice.tune`、`music.voice.process`。
+- 预检、分轨、对齐、预混和母带使用 `music.workflow.preflight`、`music.stems.separate`、`music.lyrics.align`、`music.mix.render`、`music.mix.master`。
+
+每次只选一个入口。超时或受理未知时核对原请求，禁止换名重投。原有双段 `music.*` 保持不变。旧 `asset.import` 只准备音乐音轨，不登记世界资产。文件导入与项目选用按[音轨交接](references/workflow.md#3-同项目分轨交给混音器)分别处理。
+
 本地确定性审计与对唱脚本位于 `scripts/`（需 `numpy`、`scipy`、`soundfile`；掩膜脚本另需 `librosa`；完整参数见对应能力入口）：
 
 - [analyze_tail.py](scripts/analyze_tail.py)：候选时长与尾部硬切/坍缩检查。
