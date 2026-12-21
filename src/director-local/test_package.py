@@ -844,7 +844,7 @@ class Package(unittest.TestCase):
             for marker in markers:
                 self.assertIn(marker, body)
 
-    def check_numbered_drills(self, role, prefix, groups, stages):
+    def check_numbered_drills(self, role, prefix, groups, stages, scope=None):
         from collections import Counter
         from types import SimpleNamespace
         sys.path.insert(0, str(self.root / "scripts"))
@@ -861,6 +861,8 @@ class Package(unittest.TestCase):
                          dict(enumerate(groups, 1)))
         self.assertCountEqual([path for _, path in paths],
                               [p.relative_to(base).as_posix() for p in (base / "methods").rglob("*.md")])
+        if scope:
+            paths = [(name, p) for name, p in paths if int(p.split("/")[1][:2]) in scope]
         titles = [topic for topic, _, _ in routing.topics(vf.LIB, role)]
         indexed = [topic[len(prefix):] for topic in titles if topic.startswith(prefix)]
         self.assertCountEqual(indexed, [name for name, _ in paths])
@@ -925,6 +927,14 @@ class Package(unittest.TestCase):
             self.assertNotIn("光影单练｜", str(self.routed(brief=text, stage="board")))
         self.assertNotIn("光影单练｜", str(self.routed(brief="不改原稿", script="只练眼神光")))
         self.assertNotIn("光影单练｜", str(self.routed(brief="只练眼神光", stage="edit")))
+
+    def test_named_storyboard_drills(self):
+        self.check_numbered_drills("crew-storyboard", "分镜单练｜", [5, 5, 4, 5, 4],
+                                   ("board",), scope=range(1, 4))
+        self.check_numbered_drills("crew-storyboard", "关键帧单练｜", [5, 5, 4, 5, 4],
+                                   ("frame",), scope=range(4, 6))
+        for stage, term in (("frame", "动作相位"), ("board", "起幅状态"), ("shoot", "逐人定脸")):
+            self.assertNotIn("单练｜", str(self.routed(brief="只练" + term, stage=stage).get("candidate")))
 
     def test_drill_revision_and_misdirected_index(self):
         from shutil import copytree

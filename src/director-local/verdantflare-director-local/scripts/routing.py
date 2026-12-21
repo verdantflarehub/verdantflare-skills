@@ -63,6 +63,8 @@ def topics(lib, role):
 # Match a requested exercise, never a technique mentioned in the script.
 # Titles and paths come from the same packaged indexes as find/read.
 DRILLS = {
+    "分镜单练｜": ("crew-storyboard", "basic", ("board",)),
+    "关键帧单练｜": ("crew-storyboard", "basic", ("frame",)),
     "运镜单练｜": ("crew-movement", "move", ("board", "shoot")),
     "机位单练｜": ("crew-camera", "space", ("board", "frame", "shoot")),
     "光影单练｜": ("crew-lighting", "light", ("board", "frame", "shoot")),
