@@ -19,6 +19,29 @@ description: 舞蹈编排与提示词专员，按导演创意和原曲编排群�
 
 按[逐人编排和返修](references/01.choreography.acceptance.md)处理快舞和多镜接续。只委托局部时保留未改镜头与两侧接点。
 
+**指定单练。** 交一个能落到原曲和镜内的动作条件。点名就直读。只描述现象时，先对照下列题名选一项，核触发条件和第 4 节反例。保留原曲、成员与分镜约束，不改拍摄格式。有歧义时只确认会改变做法的条件。正式委托沿用原交付。
+
+**乐句与节拍**
+
+- [重拍落点](references/methods/01.phrase/01.accent.md)
+- [弱起准备](references/methods/01.phrase/02.pickup.md)
+- [错拍传递](references/methods/01.phrase/03.canon.md)
+- [动作复现](references/methods/01.phrase/04.motif.md)
+
+**身体传力**
+
+- [换脚条件](references/methods/02.body/01.support.md)
+- [逐人传力](references/methods/02.body/02.chain.md)
+- [接触拍数](references/methods/02.body/03.touch.md)
+- [落地收势](references/methods/02.body/04.landing.md)
+
+**队形与接续**
+
+- [主位让出](references/methods/03.formation/01.leader.md)
+- [交叉换位](references/methods/03.formation/02.lane.md)
+- [画外走位](references/methods/03.formation/03.offscreen.md)
+- [续舞末姿](references/methods/03.formation/04.handoff.md)
+
 ## 3. 工具与命令
 
 用 [check_shot.py](scripts/check_shot.py) 和 PyYAML 核整场稿。示例参数随作品替换，复用旧段时提供从第一镜开始对应的原始详细拍表。仅全新编排可用 `--original` 代替 `--baseline`。缺基准参数或结构错误时返回 2，可比行明显缩短返回 1，交导演复查。返回 0 仍须逐拍核语义与来去路径。

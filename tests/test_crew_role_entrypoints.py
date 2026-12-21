@@ -40,6 +40,39 @@ class CrewRoleEntrypoints(unittest.TestCase):
                         self.assertTrue(heading.startswith(f"{number}. "), doc.name)
                         self.assertIn(section, heading, doc.name)
 
+    def test_standalone_drills_select_the_right_deliverable_and_method(self):
+        # These roles have no director-local projection. Walk their actual entry documents.
+        for role in ("choreography", "directing", "screenwriting", "videoedit",
+                     "happywanmotion", "magimotion"):
+            root = SKILLS / ("verdantflare-crew-" + role)
+            home = (root / "SKILL.md").read_text(encoding="utf-8")
+            if role in {"happywanmotion", "magimotion"}:
+                self.assertIn("仅在明确指定本实验或其原名时启用", home)
+            refs = root / "references"
+            paths = re.findall(r"^- \[([^\]]+)\]\(references/(methods/[^)]+)\)", home, re.M)
+            self.assertTrue(paths, role)
+            self.assertCountEqual([p for _, p in paths],
+                                  [p.relative_to(refs).as_posix() for p in (refs / "methods").rglob("*.md")])
+            self.assertEqual(len({name for name, _ in paths}), len(paths), role)
+            owners = {}
+            for entry in refs.glob("*.entrypoint.md"):
+                for path in re.findall(r"\]\((methods/[^)]+)\)", entry.read_text(encoding="utf-8")):
+                    self.assertNotIn(path, owners, role)
+                    owners[path] = entry.name
+            self.assertCountEqual(owners.keys(), [p for _, p in paths])
+            for name, path in paths:
+                with self.subTest(role=role, method=name):
+                    text = (refs / path).read_text(encoding="utf-8")
+                    self.assertTrue(text.startswith("# " + name + "｜"))
+                    self.assertEqual(re.findall(r"^## (.*)$", text, re.M),
+                                     ["1. 原子能力", "2. 工作流", "3. 规则", "4. 测试"])
+                    examples = text.split("## 4. 测试", 1)[1]
+                    for kind in ("原题", "反例", "换题"):
+                        self.assertIn("**" + kind + "。**", examples)
+                    if role == "magimotion":
+                        entry = "02.live.entrypoint.md" if path.startswith("methods/03.live/") else "01.motion.entrypoint.md"
+                        self.assertEqual(owners[path], entry)
+
     def test_first_submission_policy_is_shared(self):
         shared = SKILLS / "_shared"
         anchor = "首件取证与复练"

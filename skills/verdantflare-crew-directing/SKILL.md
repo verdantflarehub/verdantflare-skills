@@ -21,6 +21,27 @@ metadata:
 
 交导演核对首中尾画框和可剪接点，正式拍摄交单镜岗。按[汇报与停止](../_shared/crew-task.md#3-汇报与停止)处理返修和待审项。沿用同一审核记录，保留版本、证据和实际决定。
 
+**指定单练。** 从定稿场次交机位预演需要验证的一处调度。点名就直读。只描述现象时，先对照下列题名选一项，核触发条件和第 4 节反例。不替导演改故事或替单镜岗投送。有歧义时只确认会改变做法的条件。正式委托沿用原交付。
+
+**同场注意力**
+
+- [观看顺序](references/methods/01.attention/01.priority.md)
+- [注意力交棒](references/methods/01.attention/02.relay.md)
+- [最小可见部位](references/methods/01.attention/03.minimum.md)
+
+**调度与机位预演**
+
+- [机位互补](references/methods/02.blocking/01.coverage.md)
+- [表演余量](references/methods/02.blocking/02.corridor.md)
+- [前后景让位](references/methods/02.blocking/03.passage.md)
+- [相对轨迹](references/methods/02.blocking/04.relative.md)
+
+**排演与交接**
+
+- [接触因果](references/methods/03.handoff/01.contact.md)
+- [长镜保底](references/methods/03.handoff/02.fallback.md)
+- [同镜意图核对](references/methods/03.handoff/03.intent.md)
+
 ## 3. 工具与命令
 
 <!-- image-routing:start -->

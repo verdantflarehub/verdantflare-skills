@@ -1048,6 +1048,18 @@ class Package(unittest.TestCase):
         self.check_numbered_drills("crew-sound", "声音单练｜", [4, 4, 4, 4, 4], ("shoot", "edit"))
         self.check_exercise_boundary("声音单练｜", "声源定位", "听点选择", "shoot", "story")
 
+    def test_named_costume_drills(self):
+        self.check_numbered_drills("crew-costume", "妆造单练｜", [5, 5, 5], ("board", "frame", "shoot"))
+        self.check_exercise_boundary("妆造单练｜", "外轮廓", "穿搭层次", "board", "edit")
+
+    def test_named_props_drills(self):
+        self.check_numbered_drills("crew-props", "道具单练｜", [5, 5, 5], ("board", "frame", "shoot"))
+        self.check_exercise_boundary("道具单练｜", "实例辨认", "持用尺度", "board", "edit")
+
+    def test_named_style_drills(self):
+        self.check_numbered_drills("crew-style", "风格单练｜", [5, 5, 5], ("board", "frame", "shoot"))
+        self.check_exercise_boundary("风格单练｜", "常态样张", "色彩母题", "board", "edit")
+
     def test_drill_revision_and_misdirected_index(self):
         from shutil import copytree
         sys.path.insert(0, str(self.root / "scripts"))

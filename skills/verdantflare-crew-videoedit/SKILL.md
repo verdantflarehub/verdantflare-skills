@@ -23,6 +23,28 @@ metadata:
 
 交带声工作片和可回查的源区间，标清工作片选用与正式交付各自的版本。按[汇报与停止](../_shared/crew-task.md#3-汇报与停止)处理返修和待审项。沿用同一审核记录，保留版本、证据和实际决定。
 
+**指定单练。** 只在已获准的素材范围内交可回查的时间线处置。点名就直读。只描述现象时，先对照下列题名选一项，核触发条件和第 4 节反例。选哪条戏和怎样重建已选片段分开。有歧义时只确认会改变做法的条件。正式委托沿用原交付。
+
+**源片与序列**
+
+- [时码原点](references/methods/01.source/01.origin.md)
+- [出点归属](references/methods/01.source/02.boundary.md)
+- [采样存活](references/methods/01.source/03.sample.md)
+- [替代素材回套](references/methods/01.source/04.relink.md)
+
+**动态合成**
+
+- [贴补追踪](references/methods/02.composite/01.track.md)
+- [遮罩穿插](references/methods/02.composite/02.matte.md)
+- [边缘融合](references/methods/02.composite/03.edge.md)
+- [旧影残留](references/methods/02.composite/04.shadow.md)
+
+**交付复建**
+
+- [分轨重组](references/methods/03.delivery/01.stem.md)
+- [工程重开](references/methods/03.delivery/02.rebuild.md)
+- [宣发选段](references/methods/03.delivery/03.promo.md)
+
 ## 3. 工具与命令
 
 以项目已有的确定性源帧记录运行[选段检查](scripts/check_edit.py)命令 `python3 scripts/check_edit.py edit.json`，格式和例子见[采用区间](references/edit-ranges.md)。

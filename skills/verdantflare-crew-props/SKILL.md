@@ -21,6 +21,32 @@ description: 道具设计专员，负责道具实例与交接。在项目导演�
 
 交表演和场记核对道具实例、持用手和交接前后状态，指出哪一拍开始不一致。按[汇报与停止](../_shared/crew-task.md#3-汇报与停止)处理返修和待审项。沿用同一审核记录，保留版本、证据和实际决定。
 
+**指定单练。** 以同一实例交使用前后的可见状态。点名就直读。只描述现象时，先对照下列题名选一项，核触发条件和第 4 节反例。先分清物件能否被使用和演员怎样使用。有歧义时只确认会改变做法的条件。正式委托沿用原交付。
+
+**物件辨认**
+
+- [实例辨认](references/methods/01.object/01.identity.md)
+- [持用尺度](references/methods/01.object/02.scale.md)
+- [功能形制](references/methods/01.object/03.shape.md)
+- [材质辨认](references/methods/01.object/04.finish.md)
+- [使用痕迹](references/methods/01.object/05.patina.md)
+
+**使用与交接**
+
+- [握持区](references/methods/02.interaction/01.grip.md)
+- [活动轴](references/methods/02.interaction/02.axis.md)
+- [物面朝向](references/methods/02.interaction/03.face.md)
+- [交手归属](references/methods/02.interaction/04.transfer.md)
+- [拼合关系](references/methods/02.interaction/05.join.md)
+
+**数量与状态**
+
+- [数量守恒](references/methods/03.state/01.count.md)
+- [余量变化](references/methods/03.state/02.level.md)
+- [不可逆变化](references/methods/03.state/03.seal.md)
+- [暂放去向](references/methods/03.state/04.place.md)
+- [显示内容](references/methods/03.state/05.display.md)
+
 ## 3. 工具与命令
 
 通过宿主取得固定项目引用，按[原单写回与恢复](../_shared/crew-task.md#4-写回与恢复)续作。

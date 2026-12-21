@@ -1,14 +1,16 @@
 """1.0 creative handoffs: preserve review text, actual references and sampled events."""
 import hashlib
 import importlib.util
+import json
 from pathlib import Path
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1] / "skills"
+SOURCES = json.loads((ROOT.parent / "src/hub-skill-release/source_names.json").read_text(encoding="utf-8"))
 
 
 def load(skill, script):
-    path = ROOT / ("x-verdantflare-" + skill) / "scripts" / (script + ".py")
+    path = ROOT / SOURCES["x-verdantflare-" + skill] / "scripts" / (script + ".py")
     spec = importlib.util.spec_from_file_location(script, path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)

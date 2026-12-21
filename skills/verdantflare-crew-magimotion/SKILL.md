@@ -24,6 +24,26 @@ description: 明确指定 MAGI-2 舞蹈白模实验时，使用一条 30 秒多�
 
 Preview 模式默认原位更新角色设计文件 Characters.md，按[图文审核](references/02.live.rules.md)交付角色参考、造型图和带时间码的镜头对照。
 
+**指定单练。** 仅点名本实验后，核一处镜头偏差或真人映射。点名就直读。只描述现象时，先对照下列题名选一项，核触发条件和第 4 节反例。文字练习不启动生成。白模与真人分别交回。有歧义时只确认会改变做法的条件。正式委托沿用原交付。
+
+**多镜结构比对**
+
+- [切点配对](references/methods/01.cuts/01.cuts.md)
+- [短插镜辨别](references/methods/01.cuts/02.insert.md)
+- [尾帧归因](references/methods/01.cuts/03.duration.md)
+
+**误差定位**
+
+- [补写层次](references/methods/02.diagnosis/01.level.md)
+- [异常并集](references/methods/02.diagnosis/02.interval.md)
+- [偏差来源](references/methods/02.diagnosis/03.inherit.md)
+
+**真人映射**
+
+- [切后认人](references/methods/03.live/01.binding.md)
+- [定装对应](references/methods/03.live/02.wardrobe.md)
+- [表情窗口](references/methods/03.live/03.acting.md)
+
 ## 3. 工具与命令
 
 用 FFmpeg 或 PyAV 检查时间戳，用 Studio Video 的 Higgsfield 渠道预检、提交和取回。按本次授权使用素材和额度。

@@ -45,7 +45,11 @@ class PublicProjectionTests(unittest.TestCase):
                 expected = {'references/' + f.name for f in refs.glob('*.entrypoint.md')}
                 self.assertTrue(expected)
                 self.assertEqual(expected, {f for f in skill['files'] if f.endswith('.entrypoint.md')})
-                for path in expected:
+                # An entrypoint alone still opens when the exercise it links was omitted.
+                methods = {f.relative_to(refs.parent).as_posix()
+                           for f in (refs / 'methods').rglob('*.md')}
+                self.assertEqual(methods, {f for f in skill['files'] if f.startswith('references/methods/')})
+                for path in expected | methods:
                     self.assertTrue((root / p.source_path(sid, path)).is_file(), path)
 
     def test_source_names_preserve_installed_ids(self):

@@ -77,6 +77,9 @@ DRILLS = {
     "场景单练｜": ("crew-set", "set", ("board", "frame")),
     "台词单练｜": ("crew-dialogue", "dialogue", ("story", "shoot")),
     "声音单练｜": ("crew-sound", "sound", ("shoot", "edit")),
+    "妆造单练｜": ("crew-costume", "costume", ("board", "frame", "shoot")),
+    "道具单练｜": ("crew-props", "props", ("board", "frame", "shoot")),
+    "风格单练｜": ("crew-style", "style", ("board", "frame", "shoot")),
 }
 
 
