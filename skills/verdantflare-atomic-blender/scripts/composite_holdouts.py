@@ -5,6 +5,20 @@ from pathlib import Path
 from PIL import Image, ImageOps
 
 
+def overlay_gray(gt, gray, mask, edge):
+    """Mix visible geometry only. Keep source colours and a two-tone outline."""
+    from PIL import ImageFilter
+
+    def alpha(layer):
+        return layer.convert("L").resize(gt.size, Image.Resampling.LANCZOS)
+
+    tone = gray.resize(gt.size, Image.Resampling.LANCZOS).convert("RGB")
+    result = Image.blend(gt, Image.composite(tone, gt, alpha(mask)), .32)
+    result.paste((39, 50, 58), mask=alpha(edge.filter(ImageFilter.MaxFilter(5))))
+    result.paste((255, 252, 235), mask=alpha(edge))
+    return result
+
+
 def composite(source, renders, output):
     panels = sorted((source / "held_out_comparisons").glob("cmp_frame_*.png"))
     if not panels:
