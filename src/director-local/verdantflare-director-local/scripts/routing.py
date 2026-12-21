@@ -63,8 +63,9 @@ def topics(lib, role):
 # Match a requested exercise, never a technique mentioned in the script.
 # Titles and paths come from the same packaged indexes as find/read.
 DRILLS = {
-    "crew-movement": ("运镜单练｜", "move", ("board", "shoot")),
-    "crew-camera": ("机位单练｜", "space", ("board", "frame", "shoot")),
+    "运镜单练｜": ("crew-movement", "move", ("board", "shoot")),
+    "机位单练｜": ("crew-camera", "space", ("board", "frame", "shoot")),
+    "光影单练｜": ("crew-lighting", "light", ("board", "frame", "shoot")),
 }
 
 
@@ -72,7 +73,7 @@ def named_drill(lib, stage, exercise):
     match = re.fullmatch(r"(?:请)?(?:只练习?|单练|单独练习|练习)(?:一下)?\s*([\u4e00-\u9fff]{2,16})[。？！?!]?",
                          exercise.strip())
     if match:
-        for role, (prefix, issue, stages) in DRILLS.items():
+        for prefix, (role, issue, stages) in DRILLS.items():
             title = prefix + match[1]
             if stage in stages and any(t == title for t, _, _ in topics(lib, role)):
                 return role.removeprefix("crew-"), issue, title
@@ -81,7 +82,9 @@ def named_drill(lib, stage, exercise):
 def drill_file(lib, role, title):
     """Use the projected index. Do not treat any user-supplied text as a path."""
     base = lib / "roles" / role
-    name = title.removeprefix(DRILLS[role][0])
+    prefix, sep, name = title.partition("｜")
+    if not sep or DRILLS.get(prefix + sep, (None,))[0] != role:
+        return None
     matches = []
     for index in base.glob("*.entrypoint.md"):
         for label, path in re.findall(r"^- (\S+)见 methods/(\d{2}\.[a-z_]+/\d{2}\.[a-z_]+\.md)$",
@@ -692,6 +695,7 @@ def route(data, lib, manifest):
         drill = named_drill(lib, stage, exercise)
         if drill:
             owner, primary_issue, title = drill
+            issue = primary_issue
             acting_clarification = ""
     crew = list(dict.fromkeys("crew-" + r for r in [STAGES[stage], owner] if r not in locked))
     sequence_method = issue in ("hold_face", "choice_cut")
@@ -728,7 +732,7 @@ def route(data, lib, manifest):
             if name == target:
                 revision = digest(line)
                 method = ACTING_CARDS.get(name) if role == "crew-acting" else None
-                if role in DRILLS and name.startswith(DRILLS[role][0]):
+                if name.startswith(tuple(DRILLS)):
                     method = drill_file(lib, role, name)
                     if not method:
                         result["blocked"] = "单练目录与方法不一致，请核对岗位包"

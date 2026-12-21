@@ -918,6 +918,14 @@ class Package(unittest.TestCase):
         manual = self.routed(brief="只练横移", stage="board", role="crew-camera", topic="机位单练｜平拍")
         self.assertEqual(manual["candidate"]["topic"], "机位单练｜平拍")
 
+    def test_named_lighting_drills(self):
+        self.check_numbered_drills("crew-lighting", "光影单练｜", [5, 7, 7, 4, 5],
+                                   ("board", "frame", "shoot"))
+        for text in ("别练主光方向", "只练眼神光和反打光向", "剧本里说只练眼神光"):
+            self.assertNotIn("光影单练｜", str(self.routed(brief=text, stage="board")))
+        self.assertNotIn("光影单练｜", str(self.routed(brief="不改原稿", script="只练眼神光")))
+        self.assertNotIn("光影单练｜", str(self.routed(brief="只练眼神光", stage="edit")))
+
     def test_drill_revision_and_misdirected_index(self):
         from shutil import copytree
         sys.path.insert(0, str(self.root / "scripts"))
