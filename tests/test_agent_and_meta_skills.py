@@ -19,6 +19,7 @@ SKILLS = (
     "verdantflare-internal-googledrive",
     "verdantflare-write-markdown",
     "verdantflare-meta-skill",
+    "verdantflare-meta-evolve",
     "verdantflare-meta-agent",
     "verdantflare-internal-update",
     "verdantflare-write-plan",

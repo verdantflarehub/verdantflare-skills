@@ -1,0 +1,4 @@
+interface:
+  display_name: "单项能力自我改进"
+  short_description: "从实际反馈定位一个可改的判断，保留反例，换题核对并限定适用范围"
+  default_prompt: "用 $verdantflare-meta-evolve 对照原题和反馈检查一个技能。先定位失效环节，按授权做最小修订，给出换题结果、反例和证据边界。"

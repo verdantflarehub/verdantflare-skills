@@ -1,0 +1,125 @@
+"""Read-only inventory for numbered method cards. Text checks cannot rate an outcome."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+import sys
+from urllib.parse import unquote
+
+
+SECTIONS = ("原子能力", "工作流", "规则", "测试")
+NUMBERED = re.compile(r"\d{2}\.[^/]+/\d{2}\.[^/]+\.md")
+CODE = re.compile(r"^(?:`{3,}|~{3,})[^\n]*\n.*?^(?:`{3,}|~{3,})[ \t]*$", re.M | re.S)
+LINK = re.compile(r"(?<!!)\[[^\]\n]+\]\(([^)\n#]+)(?:#[^)\n]*)?\)")
+IDENTIFIER = re.compile(r"^- 编号[：:] *`([a-zA-Z0-9._-]+)` *$", re.M)
+
+
+def local_links(doc):
+    """Match the simple inline relative links used in numbered indexes."""
+    return {unquote(url).removeprefix("./") for url in LINK.findall(CODE.sub("", doc))}
+
+
+def inventory(folder):
+    base = folder.resolve()
+    result = {"skill": base.name, "indexes": {}, "methods": {}, "issues": []}
+    issues = result["issues"]
+
+    def read(file):
+        relative = file.relative_to(base).as_posix()
+        if file.resolve() != file or not file.is_file():
+            raise ValueError(f"需要目录内普通文件 {relative}")
+        raw = file.read_bytes()
+        return raw.decode("utf-8-sig").replace("\r\n", "\n"), hashlib.sha256(raw).hexdigest()
+
+    root, result["indexes"]["SKILL.md"] = read(base / "SKILL.md")
+    direct = local_links(root)
+    refs = base / "references"
+    if refs.is_symlink() or (refs / "methods").is_symlink():
+        raise ValueError("不能跨链接目录盘点")
+    indexed = set()
+    for entry in sorted(refs.glob("[0-9][0-9].*.entrypoint.md")):
+        name = entry.relative_to(base).as_posix()
+        doc, result["indexes"][name] = read(entry)
+        if name not in direct:
+            issues.append(f"入口未链接 {name}")
+        else:
+            indexed.update(local_links(doc))
+    cards = refs / "methods"
+    for file in sorted(cards.glob("*/*.md")):
+        if not NUMBERED.fullmatch(file.relative_to(cards).as_posix()):
+            continue
+        name = file.relative_to(base).as_posix()
+        text, digest = read(file)
+        text = CODE.sub("", text)
+        ids = IDENTIFIER.findall(text)
+        if len(ids) != 1 or ids[0] in result["methods"]:
+            issues.append(f"编号缺失或重复 {name}")
+            continue
+        key = ids[0]
+        result["methods"][key] = {"file": name, "sha256": digest}
+        parts = re.split(r"^## (.+?) *$", text, flags=re.M)
+        if parts[1::2] != [f"{n}. {s}" for n, s in enumerate(SECTIONS, 1)] or not all(
+            body.strip() for body in parts[2::2]
+        ):
+            issues.append(f"四节不完整 {key}")
+        if name not in direct:
+            issues.append(f"无法直达 {key}")
+        if file.relative_to(refs).as_posix() not in indexed:
+            issues.append(f"入口未收录 {key}")
+    for link in sorted({p.removeprefix("references/") for p in direct if p.startswith("references/methods/")} | indexed):
+        short = link.removeprefix("methods/")
+        if link.startswith("methods/") and NUMBERED.fullmatch(short) and not (cards / short).is_file():
+            issues.append(f"目标不存在 {link}")
+    result["count"] = len(result["methods"])
+    return result
+
+
+def compare(current, before, focus=None):
+    """Reject incompatible baselines. An explicit scope never masks unrelated edits."""
+    if not isinstance(before, dict) or before.get("skill") != current["skill"]:
+        raise ValueError("基线与当前技能不匹配")
+    for key in ("methods", "indexes"):
+        if not isinstance(before.get(key), dict):
+            raise ValueError("基线缺少清单")
+    prior, after = before["methods"], current["methods"]
+    if before.get("count") != len(prior) or "SKILL.md" not in before["indexes"]:
+        raise ValueError("基线不完整")
+    changed = {key for key in set(prior) & set(after) if prior[key] != after[key]}
+    removed = set(prior) - set(after)
+    added = set(after) - set(prior)
+    current["delta"] = {
+        "added": sorted(added), "changed": sorted(changed), "removed": sorted(removed),
+        "indexes": sorted(k for k in set(before["indexes"]) | set(current["indexes"])
+                          if before["indexes"].get(k) != current["indexes"].get(k)),
+    }
+    if removed:
+        current["issues"].append("旧编号减少，核对迁移或误删")
+    if focus:
+        if focus not in after:
+            current["issues"].append(f"未找到指定编号 {focus}")
+        extra = (changed | added | removed) - {focus}
+        if extra:
+            current["issues"].append("范围外变化 " + ", ".join(sorted(extra)))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("folder", type=Path)
+    parser.add_argument("--before", type=Path, help="首次盘点的 JSON")
+    parser.add_argument("--focus", help="单项改动的唯一编号，需与 --before 合用")
+    args = parser.parse_args()
+    if args.focus and not args.before:
+        parser.error("--focus 需要 --before")
+    try:
+        data = inventory(args.folder)
+        if args.before:
+            compare(data, json.loads(args.before.read_text(encoding="utf-8-sig")), args.focus)
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
+    print(json.dumps(data, ensure_ascii=False, indent=2, sort_keys=True))
+    return int(bool(data["issues"]))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

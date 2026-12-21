@@ -24,6 +24,7 @@
 - [verdantflare-agent-claude](verdantflare-agent-claude/SKILL.md) 用于Claude 调度。
 - [verdantflare-agent-codex](verdantflare-agent-codex/SKILL.md) 用于Codex 调度。
 - [verdantflare-agent-grok](verdantflare-agent-grok/SKILL.md) 用于Grok 调度。
+- [verdantflare-meta-evolve](verdantflare-meta-evolve/SKILL.md) 用于依据反馈修订单项能力和离线复核。
 - [verdantflare-write-whitepaper](verdantflare-write-whitepaper/SKILL.md) 用于技术白皮书与架构图。
 
 本目录其余 Studio、媒体与项目业务技能按项目或产品交付要求安装。
