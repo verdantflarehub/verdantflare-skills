@@ -977,6 +977,10 @@ class Package(unittest.TestCase):
         self.check_numbered_drills("crew-editing", "剪辑单练｜", [5, 5, 5, 5, 5], ("edit",))
         self.check_exercise_boundary("剪辑单练｜", "动作接点", "承重交替", "edit", "story")
 
+    def test_named_character_drills(self):
+        self.check_numbered_drills("crew-character", "角色单练｜", [4, 4, 4, 3, 3], ("board", "frame"))
+        self.check_exercise_boundary("角色单练｜", "身份基准", "稳定识别点", "board", "edit")
+
     def test_drill_revision_and_misdirected_index(self):
         from shutil import copytree
         sys.path.insert(0, str(self.root / "scripts"))

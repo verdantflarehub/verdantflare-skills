@@ -73,6 +73,7 @@ DRILLS = {
     "光影单练｜": ("crew-lighting", "light", ("board", "frame", "shoot")),
     "叙事单练｜": ("crew-story", "basic", ("story",)),
     "剪辑单练｜": ("crew-editing", "cut", ("edit",)),
+    "角色单练｜": ("crew-character", "character", ("board", "frame")),
 }
 
 
