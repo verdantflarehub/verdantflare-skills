@@ -861,11 +861,13 @@ class Package(unittest.TestCase):
                          dict(enumerate(groups, 1)))
         self.assertCountEqual([path for _, path in paths],
                               [p.relative_to(base).as_posix() for p in (base / "methods").rglob("*.md")])
-        indexed = [topic[len(prefix):] for topic, _, _ in routing.topics(vf.LIB, role)
-                   if topic.startswith(prefix)]
+        titles = [topic for topic, _, _ in routing.topics(vf.LIB, role)]
+        indexed = [topic[len(prefix):] for topic in titles if topic.startswith(prefix)]
         self.assertCountEqual(indexed, [name for name, _ in paths])
         for name, path in paths:
             with self.subTest(method=name):
+                # Short labels can tie with longer titles in text-only consumers.
+                self.assertEqual(next(t for t in titles if name in t), prefix + name)
                 text = (base / path).read_text()
                 self.assertIn("# " + name + "｜", text)
                 self.assertIn("编号：`" + role.replace("-", ".") + "." + Path(path).stem[3:] + "`", text)
@@ -900,6 +902,21 @@ class Package(unittest.TestCase):
         self.assertNotIn("机位单练｜", str(self.routed(brief="只练俯拍", issue="space")))
         self.assertNotIn("机位单练｜", str(self.routed(problem="只练俯拍", consult="cost")))
         self.assertNotIn("机位单练｜", str(self.routed(brief="只练俯拍", stage="edit")))
+
+    def test_named_motion_drills(self):
+        self.check_numbered_drills("crew-movement", "运镜单练｜", [6, 3, 3, 3, 5],
+                                   ("board", "shoot"))
+        for text in ("只练横移和横摇", "不要练推近", "保持机位不动", "只练移焦还是跟焦？"):
+            plan = self.routed(brief=text, stage="shoot")
+            self.assertNotIn("运镜单练｜", str(plan.get("candidate")))
+        for stage in ("frame", "edit", "story"):
+            self.assertNotIn("运镜单练｜", str(self.routed(brief="只练推近", stage=stage)))
+        for text, topic in (("只练俯拍", "机位单练｜俯拍"), ("只练俯仰摇摄", "运镜单练｜俯仰摇摄"),
+                            ("单练遮挡排查", "机位单练｜遮挡排查"), ("单练途中避挡", "运镜单练｜途中避挡")):
+            actual = self.routed(brief="保持原来的画幅", stage="board", problem=text)
+            self.assertEqual(actual["candidate"]["topic"], topic)
+        manual = self.routed(brief="只练横移", stage="board", role="crew-camera", topic="机位单练｜平拍")
+        self.assertEqual(manual["candidate"]["topic"], "机位单练｜平拍")
 
     def test_drill_revision_and_misdirected_index(self):
         from shutil import copytree
