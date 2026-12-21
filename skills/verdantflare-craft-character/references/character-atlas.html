@@ -1,51 +1,357 @@
 <!doctype html>
-<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport"
+      content="width=device-width,initial-scale=1">
 <title>面部造型图鉴 · 角色造型工艺</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f6f4ed;color:#202e2c;font:15px/1.65 "Microsoft YaHei",sans-serif}main{max-width:1350px;margin:auto;padding:36px 5%}header,nav,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}small,b{letter-spacing:2px;color:#327268;font-size:12px}h1{font:700 clamp(32px,4vw,52px)/1.3 SimSun,serif;margin:6px 0 18px}input,button{font:inherit;border:1px solid #d4dad4;border-radius:8px;color:inherit;background:#fff;padding:8px 16px;cursor:pointer}input{width:min(100%,310px);cursor:text}button:hover,button[aria-pressed=true]{background:#16564d;color:white}nav{border-block:1px solid #d4dad4;padding:14px 0;justify-content:flex-start;margin:10px 0}nav span{margin-left:auto}#grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(248px,100%),1fr));gap:18px;align-items:stretch;margin:18px 0}article{background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 2px 9px #232f3010;display:flex;flex-direction:column}#grid:has(article:only-child){grid-template-columns:min(100%,410px)}.pic{display:block;position:relative;overflow:hidden;background:#ddd5c9}.pic img{position:absolute;max-width:none}.body{padding:16px 18px;flex:1;display:flex;flex-direction:column}h2{font-size:21px;margin:0}p{margin:10px 0}aside,footer,#hint,nav span{font-size:13px;color:#596861}aside{margin-top:auto;padding-top:10px;border-top:1px solid #ecece7}article button{font-size:13px;color:#16564d;padding:5px 10px;background:#eef6f3;border:0}a{color:#226356}footer{border-top:1px solid #d4dad4;padding-top:16px}#hint{margin-top:16px}#notice{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#16564d;color:white;padding:8px 16px;border-radius:8px}#notice:empty{display:none}@media(max-width:620px){main{padding:22px 5%}nav{gap:6px}nav button{padding:6px 10px}input{width:100%}#grid{grid-template-columns:1fr}}
-#overview{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin:16px 0}
-#overview a{text-align:center;font-size:14px;text-decoration:none;line-height:2.4}
-#overview img{width:100%;display:block;border-radius:9px}
-#overview a:hover img{outline:3px solid #327268}
-#overview[hidden]{display:none}
-#grid h3{grid-column:1/-1;font-size:22px;margin:12px 0 0}
-#grid h3 span{font-size:14px;font-weight:400;color:#596861;margin-left:14px}
-@media(max-width:620px){#overview{grid-template-columns:repeat(3,1fr);gap:6px}#overview a{font-size:12px}#grid h3 span{display:block;margin:0}}
+  * {
+    box-sizing: border-box
+  }
+
+  body {
+    margin: 0;
+    background: #f6f4ed;
+    color: #202e2c;
+    font: 15px/1.65 "Microsoft YaHei", sans-serif
+  }
+
+  main {
+    max-width: 1350px;
+    margin: auto;
+    padding: 36px 5%
+  }
+
+  header,
+  nav,
+  footer,
+  .row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap
+  }
+
+  small,
+  b {
+    letter-spacing: 2px;
+    color: #327268;
+    font-size: 12px
+  }
+
+  h1 {
+    font: 700 clamp(32px, 4vw, 52px)/1.3 SimSun, serif;
+    margin: 6px 0 18px
+  }
+
+  input,
+  button {
+    font: inherit;
+    border: 1px solid #d4dad4;
+    border-radius: 8px;
+    color: inherit;
+    background: #fff;
+    padding: 8px 16px;
+    cursor: pointer
+  }
+
+  input {
+    width: min(100%, 310px);
+    cursor: text
+  }
+
+  button:hover,
+  button[aria-pressed=true] {
+    background: #16564d;
+    color: white
+  }
+
+  nav {
+    border-block: 1px solid #d4dad4;
+    padding: 14px 0;
+    justify-content: flex-start;
+    margin: 10px 0
+  }
+
+  nav span {
+    margin-left: auto
+  }
+
+  #grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(248px, 100%), 1fr));
+    gap: 18px;
+    align-items: stretch;
+    margin: 18px 0
+  }
+
+  article {
+    background: #fff;
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: 0 2px 9px #232f3010;
+    display: flex;
+    flex-direction: column
+  }
+
+  #grid:has(article:only-child) {
+    grid-template-columns: min(100%, 410px)
+  }
+
+  .pic {
+    display: block;
+    position: relative;
+    overflow: hidden;
+    background: #ddd5c9
+  }
+
+  .pic img {
+    display:block;
+    width:100%;
+    height:auto
+  }
+
+  .body {
+    padding: 16px 18px;
+    flex: 1;
+    display: flex;
+    flex-direction: column
+  }
+
+  h2 {
+    font-size: 21px;
+    margin: 0
+  }
+
+  p {
+    margin: 10px 0
+  }
+
+  aside,
+  footer,
+  #hint,
+  nav span {
+    font-size: 13px;
+    color: #596861
+  }
+
+  aside {
+    margin-top: auto;
+    padding-top: 10px;
+    border-top: 1px solid #ecece7
+  }
+
+  article button {
+    font-size: 13px;
+    color: #16564d;
+    padding: 5px 10px;
+    background: #eef6f3;
+    border: 0
+  }
+
+  a {
+    color: #226356
+  }
+
+  footer {
+    border-top: 1px solid #d4dad4;
+    padding-top: 16px
+  }
+
+  #hint {
+    margin-top: 16px
+  }
+
+  #notice {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #16564d;
+    color: white;
+    padding: 8px 16px;
+    border-radius: 8px
+  }
+
+  #notice:empty {
+    display: none
+  }
+
+  @media(max-width:620px) {
+    main {
+      padding: 22px 5%
+    }
+
+    nav {
+      gap: 6px
+    }
+
+    nav button {
+      padding: 6px 10px
+    }
+
+    input {
+      width: 100%
+    }
+
+    #grid {
+      grid-template-columns: 1fr
+    }
+  }
+
+  #overview {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 12px;
+    margin: 16px 0
+  }
+
+  #overview a {
+    text-align: center;
+    font-size: 14px;
+    text-decoration: none;
+    line-height: 2.4
+  }
+
+  #overview img {
+    width: 100%;
+    display: block;
+    border-radius: 9px
+  }
+
+  #overview a:hover img {
+    outline: 3px solid #327268
+  }
+
+  #overview[hidden] {
+    display: none
+  }
+
+  #grid h3 {
+    grid-column: 1/-1;
+    font-size: 22px;
+    margin: 12px 0 0
+  }
+
+  #grid h3 span {
+    font-size: 14px;
+    font-weight: 400;
+    color: #596861;
+    margin-left: 14px
+  }
+
+  @media(max-width:620px) {
+    #overview {
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px
+    }
+
+    #overview a {
+      font-size: 12px
+    }
+
+    #grid h3 span {
+      display: block;
+      margin: 0
+    }
+  }
+
+  .pic img { position:static;display:block;width:100%;height:auto }
+  .pic {background:#f0ece5}
+  #overview img {aspect-ratio:1;object-fit:contain;background:white}
+  details {margin-top:12px;font-size:13px;overflow-wrap:anywhere}
+  summary {cursor:pointer;color:#16564d}
+  details button {margin:8px 0}
+  .extra {font-size:13px;margin-top:8px}
 </style>
-<main><header><div><small>角色造型工艺　 /　视觉参考 01</small><h1>面部造型图鉴</h1></div><input type="search" placeholder="搜索全部词条，如直鼻、眉峰" aria-label="搜索全部词条"></header>
-<nav></nav><div id="overview"><a target="_blank" rel="noopener" href="character-atlas/01-AI角色视觉设定辞典-脸型.jpg"><img alt="脸型图鉴" src="character-atlas/01-AI角色视觉设定辞典-脸型.jpg">脸型 · 查看原图</a>
-<a target="_blank" rel="noopener" href="character-atlas/02-AI角色视觉设定辞典-眼型.png"><img alt="眼型图鉴" src="character-atlas/02-AI角色视觉设定辞典-眼型.png">眼型 · 查看原图</a>
-<a target="_blank" rel="noopener" href="character-atlas/03-AI角色视觉设定辞典-眉型.jpg"><img alt="眉型图鉴" src="character-atlas/03-AI角色视觉设定辞典-眉型.jpg">眉型 · 查看原图</a>
-<a target="_blank" rel="noopener" href="character-atlas/04-AI角色视觉设定辞典-鼻型.jpg"><img alt="鼻型图鉴" src="character-atlas/04-AI角色视觉设定辞典-鼻型.jpg">鼻型 · 查看原图</a>
-<a target="_blank" rel="noopener" href="character-atlas/05-AI角色视觉设定辞典-唇型.jpg"><img alt="唇型图鉴" src="character-atlas/05-AI角色视觉设定辞典-唇型.jpg">唇型 · 查看原图</a></div><div id="hint"></div><section id="grid"></section>
-<footer>原图来自《AI角色视觉设定辞典》。点击局部查看整张原图。提示词为拟写示例，尚未出图验证。<a href="01.character-consult.rules.md">阅读文字版</a></footer></main><div role="status" id="notice"></div>
+<main>
+  <header>
+    <div><small>角色造型工艺　 /　原创图例 01</small>
+      <h1>面部造型图鉴</h1>
+    </div><input type="search"
+           placeholder="搜索全部词条，如直鼻、眉峰"
+           aria-label="搜索全部词条">
+  </header>
+  <nav></nav>
+  <div id="overview"><a target="_blank"
+       rel="noopener"
+       href="originals/face.png"><img alt="脸型图鉴"
+           src="originals/face.png">脸型 · 查看总览</a>
+    <a target="_blank"
+       rel="noopener"
+       href="originals/eye.png"><img alt="眼型图鉴"
+           src="originals/eye.png">眼型 · 查看总览</a>
+    <a target="_blank"
+       rel="noopener"
+       href="originals/brow.png"><img alt="眉型图鉴"
+           src="originals/brow.png">眉型 · 查看总览</a>
+    <a target="_blank"
+       rel="noopener"
+       href="originals/nose.png"><img alt="鼻型图鉴"
+           src="originals/nose.png">鼻型 · 查看总览</a>
+    <a target="_blank"
+       rel="noopener"
+       href="originals/lip.png"><img alt="唇型图鉴"
+           src="originals/lip.png">唇型 · 查看总览</a>
+  </div>
+  <div id="hint"></div>
+  <section id="grid"></section>
+  <footer>原创视觉参考 · 短句用于单项造型，完整生成指令按组留存。<a href="originals/base.png">三角度基准</a><a href="character-atlas-prompts.md">制作记录</a><a href="01.character-consult.rules.md">文字版</a></footer>
+</main>
+<div role="status"
+     id="notice"></div>
 <script>
-const terms=[["鹅蛋脸","颧部略宽于下颌，轮廓向下缓缓收拢，下巴圆润","别把下巴收成尖角"],["圆脸","面部长宽接近，双颊饱满，下颌线呈连续圆弧","与短脸分开看两颊弧度"],["方脸","下颌角清晰，面部两侧近直，颏底平缓","正面看下颌转折"],["长脸","脸长明显大于脸宽，中庭偏长，下颌自然收束","平视复核，避免俯拍拉长"],["瓜子脸","颧部以下逐渐收窄，下颌线细长，颏尖小巧","保留下巴自然圆角"],["钻石脸","颧弓处最宽，额角和下颌均较窄，颏尖收束","与心形脸比较额角宽度"],["梨形脸","额部偏窄，面颊向下渐宽，下颌饱满圆钝","下颌转折比三角脸柔和"],["心形脸","额部宽，颧部饱满，下颌明显收细，颏尖偏小","发际线不必呈尖峰"],["国字脸","额部与下颌宽度相近，下颌角方正，颏底宽平","与方脸有重叠，强调下颌宽度"],["椭圆脸","面部纵向略长，最宽处在面中，两端平滑收圆","和鹅蛋脸可互作近义词"],["三角脸","额角窄，下颌两侧向外展开，下颌角转折明确","强调角度，避免画成倒三角"],["娃娃脸","面中圆润饱满，鼻底到下巴距离偏短，颏部小而圆","保留设定年龄"],["瘦长脸","颧宽偏窄，面颊平缓少膨出，纵向轮廓修长","避免额外添加凹陷阴影"],["短脸","面部纵向紧凑，下庭偏短，下颌线仍可见转折","短脸也可以有方下颌"],["眉弓立体","眉弓轮廓清晰，眼窝略深，鼻根与眉间过渡分明","原标「混血脸」，只描述造型"],["颧骨轮廓清晰","颧部转折清楚，颊面平缓，下颌线利落","原标「高级脸」，是风格示例"],["杏仁眼","眼裂中段饱满，两端平缓收尖，上眼睑呈柔和弧线","看眼睑轮廓而非眼线"],["圆眼","眼裂纵向开度较大，中央圆润，上下睑弧度明显","保持平视，避免瞪眼"],["丹凤眼","眼裂细长，内眼角收尖，外眼角向上舒展","避免用长眼线替代眼形"],["桃花眼","上睑呈柔弧，眼裂中部舒展，下睑外段微弯，眼尾轻扬","风格词，先确认具体弧度"],["上挑眼","平视时外眼角略高于内眼角，外侧睑缘自然上行","与挑眉分别控制"],["下垂眼","平视时外眼角略低于内眼角，外侧上睑柔和下弯","放松眉头，排除悲伤表情"],["猫眼","眼裂中段圆，外侧收窄成尖，眼尾明显上扬","保留中段开度"],["瑞凤眼","眼裂修长，上睑弧度浅，眼尾细长微扬","与丹凤眼近似，强调平缓"],["睡眼","上睑放松覆盖部分虹膜，睑裂开度较小，视线平稳","先分清困倦状态与常态"],["柳叶眼","眼裂窄长，两端柔尖，上下睑弧线细而流畅","减少眼尾夸张上扬"],["三白眼","平视时虹膜下缘与下睑之间露出细窄眼白，两侧眼白可见","此处写下三白，抬眼另算"],["四白眼","双眼睁大，虹膜上下左右均露出眼白","夸张表情，示图未清晰呈现"],["单眼皮","睁眼时上睑表面平顺，无明显外露重睑褶皱","眼裂大小另定"],["双眼皮","睁眼时上睑褶皱清晰，沿睫毛上方自然延伸","褶皱宽度可单独调整"],["内双","上睑褶皱窄而低，内侧被遮住，外侧隐约可见","看放松睁眼状态"],["异色瞳","角色左眼虹膜灰蓝，右眼虹膜琥珀色，瞳孔均为黑色","示图为单眼双色，示例采用双眼异色，须双眼同框"],["平眉","眉头与眉尾近等高，眉峰轻微起伏，眉尾自然变细","看眉尾的高度"],["弯眉","眉头到眉峰平滑拱起，眉尾顺弧落下","弧顶柔和"],["剑眉","眉身直而斜向上，眉尾收成锐角，毛流向外上方","保持眉头放松"],["柳叶眉","眉身细长，中段微弯，眉尾渐细下收","避免眉峰折角"],["挑眉","静态眉峰偏高，位于外侧三分之一，眉尾短而斜落","指高眉峰，区别抬眉动作"],["一字眉","眉身水平，粗细均匀，上下边缘近乎平行","比平眉更强调均匀眉宽"],["八字眉","眉头略高，眉尾低于眉头，眉身向外下方延伸","别额外皱眉"],["远山眉","眉色轻淡，眉身舒长，眉峰低缓，眉尾渐隐","妆造参考"],["野生眉","眉头毛发自然向上，眉身保留散落短毛，边缘不齐整","保留自然空隙"],["标准眉","眉头自然起笔，眉峰在眉身外段，眉尾渐细回落","示范一种中等弧度"],["新月眉","眉身纤细，眉峰圆润，整条眉呈连续月牙弧","与弯眉比较弧线长度"],["浓眉","眉毛密度高，眉身厚实，毛发根根可辨","浓淡与走向分开写"],["淡眉","眉毛密度较低，眉色浅，毛发之间透出肤色","保留眉毛纹理"],["断眉","角色右眉外段有一处窄小缺口，缺口两侧毛流连续","示图缺口不明显，先确认左右"],["高拱眉","眉峰转折清楚，眉尾向外下方收尖，眉下留有空间","原标「欧眉」，描述眉峰即可"],["毛流感眉","眉头毛发向上，眉身向外梳开，眉尾顺势收拢","看毛发方向，避免画成色块"],["直鼻","侧面从鼻根到鼻尖前的鼻背线近乎笔直，中段无明显隆起或凹陷，鼻尖自然向前","直描述线条，高度另定。正面图无法验证鼻背曲线"],["挺鼻","鼻根起点较高，鼻梁向前突出，鼻尖有清晰的前向投影","挺描述高度，可与直鼻组合"],["低鼻梁","鼻根较低，鼻背高度平缓，鼻尖前突较少","原标「塌鼻」，与鼻翼宽度分开"],["鹰钩鼻","鼻背中上段明显起伏，鼻尖向前下方弯曲，侧面呈钩状","侧面确认鼻尖下弯"],["蒜头鼻","鼻头宽圆饱满，两侧鼻翼外扩，鼻尖与鼻翼分界柔和","原图疑字，按造型拟名"],["水滴鼻","鼻尖上窄下圆，尖端饱满，鼻翼收敛，正面似水滴","正面重点看鼻尖轮廓"],["翘头鼻","鼻梁走向平缓，靠近鼻尖处轻轻上翘，鼻尖圆润","留意上翘幅度"],["朝天鼻","鼻尖上旋明显，正面平视时鼻孔露出较多","避免仰拍造成假象"],["希腊鼻·低起伏","额头到鼻根过渡平缓，鼻背近直，鼻尖投影适中","原图两格同名，此处拟定两种写法"],["希腊鼻·高起点","鼻根起点高，额鼻转折很浅，鼻背沿额头趋势向前延伸","与前项对照，侧面核实额鼻转折"],["宽鼻翼","两侧鼻翼向外展开，鼻底较宽，鼻尖居中","原图字义存疑，按可见宽度拟名"],["罗马鼻","鼻背中段呈轻微向外凸起的弧线，鼻尖向前延伸","与鹰钩鼻比较鼻尖是否下弯"],["小翘鼻","鼻部小巧，鼻背轻微内凹，鼻尖短而微翘","控制鼻长与翘度"],["窄鼻","鼻梁两侧间距窄，鼻翼收拢，鼻底宽度较小","宽度与高度分开描述"],["肉鼻","鼻尖软组织饱满，鼻头圆钝，鼻翼边缘厚实","与蒜头鼻比较鼻翼外扩程度"],["高鼻根","鼻根位置偏高，眉间到鼻梁衔接清晰，鼻尖轮廓分明","原标「混血鼻」，只描述结构"],["樱桃唇","嘴角间距较短，唇峰小巧，下唇中央饱满","嘴宽与唇厚分开"],["花瓣唇","上唇两侧圆润如花瓣，唇峰平滑，下唇呈柔和圆弧","与 M 唇比较唇峰锐度"],["M唇","上唇双峰清晰，中央凹口明显，唇缘呈柔和的 M 形","闭口看上唇线"],["薄唇","上下唇红高度均较小，唇缘清楚，嘴角放松","避免抿嘴"],["嘟嘟唇","双唇中央饱满并微向前突，嘴角放松","侧面确认是否嘟嘴"],["微笑唇","放松闭口时唇缝两端微微向上弯，嘴角弧度柔和","先排除正在微笑"],["方唇","唇中段宽平，唇缘两侧转折清晰，口角收束较短","看整体外轮廓"],["尖唇","上唇峰尖而清楚，唇珠集中，向两侧快速收细","避免整张嘴前噘"],["弓形唇","上唇中央有清楚的弓形凹口，两侧唇峰向外舒展","重点描述上唇轮廓"],["一字唇","放松闭口，唇缝平直，嘴角与中央近乎等高","无需用力抿唇"],["下垂唇","嘴角略低于唇缝中央，唇线末端向下收","中性表情核实"],["上扬唇","嘴角高于唇缝中点，唇线外段上扬","比微笑唇强调高度差"],["厚唇","上下唇红均宽厚饱满，下唇略厚，唇缘自然","与唇彩高光分开判断"],["心形唇","上唇双峰圆润，中央凹口明显，下唇中部向下收圆","闭口时看整体心形"],["咬唇","上门齿轻触下唇内侧，下唇微向内收，嘴角放松","表演动作，示图未清楚呈现咬合"],["丰满唇","唇部横向舒展，唇珠饱满，下唇厚而圆润","原标「欧美唇」，按形态描述"]];
-const cats=['脸型','眼型','眉型','鼻型','唇型'], tips=['正面平视，露出额角与下颌。先比宽度，再看转折。','平视放松，分开观察眼裂、眼睑与虹膜。','对比眉峰、眉尾和毛流，排除抬眉动作。','正面看鼻翼，侧面看鼻背。直鼻看线条，挺鼻看高度。','先核对放松闭口的唇线，再判断表情变化。'];
-const boxes=[[800,14,172,198,230,178,134],[800,12,162,198,226,183,94],[580,10,132,143,165,132,67],[580,22,130,143,165,108,69],[580,10,133,143,165,132,62]];
-const $=s=>document.querySelector(s),grid=$('#grid'),search=$('input'),nav=$('nav');
-let cat=-1,timer;
-async function copy(t,p){
-let ok=false;try{await navigator.clipboard.writeText(t);ok=true}catch{let a=document.createElement('textarea');a.value=t;document.body.append(a);a.select();try{ok=document.execCommand('copy')}catch{}a.remove()}
-if(!ok){let range=document.createRange();range.selectNodeContents(p);getSelection().removeAllRanges();getSelection().addRange(range)}
-$('#notice').textContent=ok?'已复制提示词':'已选中文字，请手动复制';clearTimeout(timer);timer=setTimeout(()=>$('#notice').textContent='',2000)}
-function render(){
-grid.replaceChildren();let q=search.value.trim().toLowerCase();
-nav.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',i===cat+1&&!q));
-$('#hint').textContent=q?'跨部位检索 · '+q:cat<0?'五类原图可直接放大。向下浏览全部提示词，或按部位筛选。':tips[cat];
-$('#overview').hidden=!!q||cat>=0;
-terms.forEach(([name,prompt,note],i)=>{
-let k=Math.floor(i/16),j=i%16;if(q?(terms.some(v=>v[0].toLowerCase()===q)?name.toLowerCase()!==q:![name,prompt,note,cats[k]].join('').toLowerCase().includes(q)):cat>=0&&cat!==k)return;
-if(!q&&cat<0&&j===0){
-  let heading=document.createElement('h3'),tip=document.createElement('span');
-  heading.textContent=cats[k];tip.textContent=tips[k];heading.append(tip);grid.append(heading);
-}
-let [w,x,y,dx,dy,cw,ch]=boxes[k];x+=j%4*dx;y+=Math.floor(j/4)*dy;
-if(k===1&&j>=8)y+=2;
-let src='character-atlas/0'+(k+1)+'-AI角色视觉设定辞典-'+cats[k]+(k===1?'.png':'.jpg');
-let card=document.createElement('article');card.innerHTML='<a class="pic" target="_blank" rel="noopener"><img></a><div class="body"><div class="row"><h2></h2><button>复制提示词</button></div><p></p><aside></aside></div>';
-let pic=card.querySelector('a'),img=card.querySelector('img');pic.href=src;pic.title='查看'+cats[k]+'原图';pic.style.aspectRatio=cw+'/'+ch;if(k===3)pic.style.borderBottomLeftRadius='23% 22%';img.alt=name+' · '+cats[k]+'参考';img.style.cssText='width:'+w/cw*100+'%;left:'+-x/cw*100+'%;top:'+-y/ch*100+'%';img.onerror=()=>{pic.textContent='未找到本地图例 · '+name;pic.removeAttribute('href')};img.src=src;
-card.querySelector('h2').textContent=name;let p=card.querySelector('p');p.textContent=prompt;card.querySelector('aside').textContent=note;card.querySelector('button').onclick=()=>copy(prompt,p);grid.append(card)
-});$('nav span').textContent=grid.querySelectorAll('article').length+' / 80';if(!grid.children.length)grid.textContent='未找到词条，试试“鼻背”或“眼尾”。'}
-['全部',...cats].forEach((n,i)=>{let b=document.createElement('button');b.textContent=n;b.onclick=()=>{cat=i-1;search.value='';render()};nav.append(b)});nav.append(document.createElement('span'));search.oninput=render;search.value=decodeURIComponent(location.hash.slice(1));render()
-</script></html>
+  const terms = [["鹅蛋脸","颧部略宽于下颌，轮廓向下缓缓收拢，下巴圆润","别把下巴收成尖角"],["圆脸","面部长宽接近，双颊饱满，下颌线呈连续圆弧","与短脸分开看两颊弧度"],["方脸","下颌角清晰，面部两侧近直，颏底平缓","正面看下颌转折"],["长脸","脸长明显大于脸宽，中庭偏长，下颌自然收束","平视复核，避免俯拍拉长"],["瓜子脸","颧部以下逐渐收窄，下颌线细长，颏尖小巧","保留下巴自然圆角"],["钻石脸","颧弓处最宽，额角和下颌均较窄，颏尖收束","与心形脸比较额角宽度"],["梨形脸","额部偏窄，面颊向下渐宽，下颌饱满圆钝","下颌转折比三角脸柔和"],["心形脸","额部宽，颧部饱满，下颌明显收细，颏尖偏小","发际线不必呈尖峰"],["国字脸","面部两侧接近垂直，下颌角清楚，颏底宽而平缓","与方脸有重叠，强调下颌宽度"],["椭圆脸","面部纵向略长，最宽处在面中，两端平滑收圆","和鹅蛋脸可互作近义词"],["三角脸","额角略收，下颌两侧向外延展，下颌角明显，颏部收窄","下颌角较突出，往下巴明显收束，对照梨形脸圆弧"],["娃娃脸","面中圆润饱满，鼻底到下巴距离偏短，颏部小而圆","保留设定年龄"],["瘦长脸","颧宽偏窄，面颊平缓少膨出，纵向轮廓修长","避免额外添加凹陷阴影"],["短脸","面部纵向紧凑，下庭偏短，下颌线仍可见转折","短脸也可以有方下颌"],["眉弓立体","眉弓轮廓清晰，眼窝略深，鼻根与眉间过渡分明","观察眉骨到眼窝的转折，不能从面貌判断血统"],["颧骨轮廓清晰","颧部转折清楚，颊面平缓，下颌线利落","重点在斜侧的颧颊转折，无需附加审美等级"],["杏仁眼","眼裂中段饱满，两端平缓收尖，上眼睑呈柔和弧线","看眼睑轮廓而非眼线"],["圆眼","眼裂纵向开度较大，中央圆润，上下睑弧度明显","保持平视，避免瞪眼"],["丹凤眼","眼裂细长，内眼角收尖，外眼角向上舒展","避免用长眼线替代眼形"],["桃花眼","上睑呈柔弧，眼裂中部舒展，下睑外段微弯，眼尾轻扬","风格词，先确认具体弧度"],["上挑眼","平视时外眼角略高于内眼角，外侧睑缘自然上行","与挑眉分别控制"],["下垂眼","平视时外眼角略低于内眼角，外侧上睑柔和下弯","放松眉头，排除悲伤表情"],["猫眼","眼裂中段圆，外侧收窄成尖，眼尾明显上扬","保留中段开度"],["瑞凤眼","眼裂修长，上睑弧度浅，眼尾细长微扬","与丹凤眼近似，强调平缓"],["睡眼","上睑放松覆盖部分虹膜，睑裂开度较小，视线平稳","先分清困倦状态与常态"],["柳叶眼","眼裂窄长，两端柔尖，上下睑弧线细而流畅","减少眼尾夸张上扬"],["三白眼","双眼视线略向上，虹膜下缘与下睑间露出眼白，两侧眼白可见","此例是视线上移的状态，不能据此判定静态眼型"],["四白眼","睁大双眼，虹膜上方和下方都留出眼白，双侧眼白可见","睁大时上下露白，属于表情状态，须与放松帧对看"],["单眼皮","睁眼时上睑表面平顺，无明显外露重睑褶皱","眼裂大小另定"],["双眼皮","睁眼时上睑褶皱清晰，沿睫毛上方自然延伸","褶皱宽度可单独调整"],["内双","上睑褶皱窄而低，内侧被遮住，外侧隐约可见","看放松睁眼状态"],["异色瞳","角色左眼虹膜灰蓝，右眼虹膜琥珀色，瞳孔均为黑色","角色右眼为琥珀色，左眼为灰蓝色，画面左右相反"],["平眉","眉头与眉尾近等高，眉峰轻微起伏，眉尾自然变细","看眉尾的高度"],["弯眉","眉头到眉峰平滑拱起，眉尾顺弧落下","弧顶柔和"],["剑眉","眉身直而斜向上，眉尾收成锐角，毛流向外上方","保持眉头放松"],["柳叶眉","眉身细长，中段微弯，眉尾渐细下收","避免眉峰折角"],["挑眉","静态眉峰偏高，位于外侧三分之一，眉尾短而斜落","指高眉峰，区别抬眉动作"],["一字眉","眉身水平，粗细均匀，上下边缘近乎平行","比平眉更强调均匀眉宽"],["八字眉","眉头略高，眉尾低于眉头，眉身向外下方延伸","别额外皱眉"],["远山眉","眉色轻淡，眉身舒长，眉峰低缓，眉尾渐隐","妆造参考"],["野生眉","眉头毛发自然向上，眉身保留散落短毛，边缘不齐整","保留自然空隙"],["标准眉","眉头自然起笔，眉峰在眉身外段，眉尾渐细回落","示范一种中等弧度"],["新月眉","眉身纤细，眉峰圆润，整条眉呈连续月牙弧","与弯眉比较弧线长度"],["浓眉","眉毛密度高，眉身厚实，毛发根根可辨","浓淡与走向分开写"],["淡眉","眉毛密度较低，眉色浅，毛发之间透出肤色","保留眉毛纹理"],["断眉","角色右眉外段有一处窄小缺口，缺口两侧毛流连续","图中左侧是角色右眉，外段斜缺口与头发遮挡不同"],["高拱眉","眉峰转折清楚，眉尾向外下方收尖，眉下留有空间","看眉峰的高位折角和下落的长尾"],["毛流感眉","眉头毛发向上，眉身向外梳开，眉尾顺势收拢","看毛发方向，避免画成色块"],["直鼻","侧面从鼻根到鼻尖前的鼻背线近乎笔直，中段无明显隆起或凹陷，鼻尖自然向前","直指鼻背线条。与挺鼻比较时，另看向前突出程度"],["挺鼻","鼻根起点较高，鼻梁向前突出，鼻尖有清晰的前向投影","挺描述高度，可与直鼻组合"],["低鼻梁","鼻根较低，鼻背高度平缓，鼻尖前突较少","原标「塌鼻」，与鼻翼宽度分开"],["鹰钩鼻","鼻背中上段明显起伏，鼻尖向前下方弯曲，侧面呈钩状","侧面确认鼻尖下弯"],["蒜头鼻","鼻头宽圆饱满，两侧鼻翼外扩，鼻尖与鼻翼分界柔和","取鼻头宽圆与两翼外扩，区别于单独增加鼻翼宽度"],["水滴鼻","鼻尖上窄下圆，尖端饱满，鼻翼收敛，正面似水滴","正面重点看鼻尖轮廓"],["翘头鼻","鼻梁走向平缓，靠近鼻尖处轻轻上翘，鼻尖圆润","留意上翘幅度"],["朝天鼻","鼻尖上旋明显，正面平视时鼻孔露出较多","避免仰拍造成假象"],["希腊鼻·低起伏","额头到鼻根过渡平缓，鼻背近直，鼻尖投影适中","侧面额鼻交界仍有浅转折，区别于高起点"],["希腊鼻·高起点","鼻根起点高，额鼻转折很浅，鼻背沿额头趋势向前延伸","额头到鼻背接近连续斜线，对照低起伏的浅转折"],["宽鼻翼","两侧鼻翼向外展开，鼻底较宽，鼻尖居中","对照窄鼻，先看鼻底相对内眼角的跨度"],["罗马鼻","鼻背中段呈轻微向外凸起的弧线，鼻尖向前延伸","与鹰钩鼻比较鼻尖是否下弯"],["小翘鼻","鼻部小巧，鼻背轻微内凹，鼻尖短而微翘","控制鼻长与翘度"],["窄鼻","鼻梁两侧间距窄，鼻翼收拢，鼻底宽度较小","宽度与高度分开描述"],["肉鼻","鼻尖软组织饱满，鼻头圆钝，鼻翼边缘厚实","与蒜头鼻比较鼻翼外扩程度"],["高鼻根","鼻根位置偏高，眉间到鼻梁衔接清晰，鼻尖轮廓分明","观察眉间开始突出的高度，与鼻尖高度分开"],["樱桃唇","嘴角间距较短，唇峰小巧，下唇中央饱满","嘴宽与唇厚分开"],["花瓣唇","上唇两侧圆润如花瓣，唇峰平滑，下唇呈柔和圆弧","与 M 唇比较唇峰锐度"],["M唇","上唇双峰清晰，中央凹口明显，唇缘呈柔和的 M 形","闭口看上唇线"],["薄唇","上下唇红高度均较小，唇缘清楚，嘴角放松","避免抿嘴"],["嘟嘟唇","双唇中央饱满并微向前突，嘴角放松","侧面确认是否嘟嘴"],["微笑唇","放松闭口时唇缝两端微微向上弯，嘴角弧度柔和","两端轻弯比上扬唇弱，单帧不能确定是否在微笑"],["方唇","唇中段宽平，唇缘两侧转折清晰，口角收束较短","看整体外轮廓"],["尖唇","上唇峰尖而清楚，唇珠集中，向两侧快速收细","避免整张嘴前噘"],["弓形唇","上唇中央有清楚的弓形凹口，两侧唇峰向外舒展","重点描述上唇轮廓"],["一字唇","放松闭口，唇缝平直，嘴角与中央近乎等高","无需用力抿唇"],["下垂唇","嘴角略低于唇缝中央，唇线末端向下收","中性表情核实"],["上扬唇","嘴角高于唇缝中点，唇线外段上扬","比微笑唇更明显。区分嘴角外形与主动牵动"],["厚唇","上下唇红均宽厚饱满，下唇略厚，唇缘自然","与唇彩高光分开判断"],["心形唇","上唇双峰圆润，中央凹口明显，下唇中部向下收圆","闭口时看整体心形"],["咬唇","上门齿轻触下唇内侧，下唇微向内收，嘴角放松","属于动作，先与放松闭口对看，留意下唇内收处"],["丰满唇","唇部横向舒展，唇珠饱满，下唇厚而圆润","对照厚唇，重点看横向宽度和唇珠"]];
+  const cats = ['脸型', '眼型', '眉型', '鼻型', '唇型'], tips = ['正面平视，露出额角与下颌。先比宽度，再看转折。', '平视放松，分开观察眼裂、眼睑与虹膜。', '对比眉峰、眉尾和毛流，排除抬眉动作。', '正面看鼻翼，侧面看鼻背。直鼻看线条，挺鼻看高度。', '先核对放松闭口的唇线，再判断表情变化。'];
+  const files = ["face-01.png","face-02.png","face-03.png","face-04.png","face-05.png","face-06.png","face-07.png","face-08.png","face-09.png","face-10.png","face-11.png","face-12.png","face-13.png","face-14.png","face-15.png","face-16.png","eye-01.png","eye-02.png","eye-03.png","eye-04.png","eye-05.png","eye-06.png","eye-07.png","eye-08.png","eye-09.png","eye-10.png","eye-11.png","eye-12.png","eye-13.png","eye-14.png","eye-15.png","eye-16.png","brow-01.png","brow-02.png","brow-03.png","brow-04.png","brow-05.png","brow-06.png","brow-07.png","brow-08.png","brow-09.png","brow-10.png","brow-11.png","brow-12.png","brow-13.png","brow-14.png","brow-15.png","brow-16.png","nose-01.png","nose-02.png","nose-03.png","nose-04.png","nose-05.png","nose-06.png","nose-07.png","nose-08.png","nose-09.png","nose-10.png","nose-11.png","nose-12.png","nose-13.png","nose-14.png","nose-15.png","nose-16.png","lip-01.png","lip-02.png","lip-03.png","lip-04.png","lip-05.png","lip-06.png","lip-07.png","lip-08.png","lip-09.png","lip-10.png","lip-11.png","lip-12.png","lip-13.png","lip-14.png","lip-15.png","lip-16.png"];
+  const sources = ["face1","face1","face1","face2","face2","face2","face1","face2","jaw2","face1","jaw2","face2","face2","face1","face2","face2","eyes","eyes","eyes2","eyes","eyes2","eyes","eyes2","eyes2","eyes","eyes","eyes","eyes","eyes","eyes","eyes","eyes","brows","brows","brows","brows","brows","brows","brows","brows","brows","brows","brows","brows","brows","brows","brows","brows","nose1","nose1","root","nose1","nose2","nose2","nose2","nose2","root","root","nose2","nose1","nose2","nose2","nose2","root","lips","lips","lips","lips","lips","lips","lips","lips","lips","lips","lips","lips","lips","lips","lips","lips"];
+  const extra = {"咬唇":"lipdetail","嘟嘟唇":"lipdetail","上扬唇":"lipdetail","微笑唇":"lipdetail","四白眼":"base","三白眼":"base","睡眼":"base","下垂眼":"base","直鼻":"anchor"}, aliases = {"混血脸":"眉弓立体","高级脸":"颧骨轮廓清晰","欧眉":"高拱眉","塌鼻":"低鼻梁","蒜蜂鼻":"蒜头鼻","宽惑鼻":"宽鼻翼","混血鼻":"高鼻根","欧美唇":"丰满唇","希腊鼻":"希腊鼻·低起伏、希腊鼻·高起点","嘴型":"唇型","M 唇":"M唇"};
+  const instructions = {"anchor":"Create ONE original high-resolution studio photographic reference plate for a professional character artist's visual lexicon. A horizontal diptych, 3:2, equal halves, same single fictional adult East Asian woman age 29 photographed at two angles. LEFT exact symmetrical head-on, looking straight at lens. RIGHT strict 90-degree true profile facing to the left, one eye only visible and nose cleanly silhouetted against pale neutral warm gray. Both full heads from crown to base of neck and a sliver of charcoal high crew-neck cotton top, tight matching magnification, chin and brow levels exactly aligned, head upright in natural neutral position. Keep a little negative space in front of nose. The key anatomical lesson is a STRAIGHT NASAL DORSUM, moderate projection not high or prominent: visible shallow angle where forehead meets nose root, then a beautifully legible almost perfectly straight unbroken diagonal contour from root down to just before the nasal tip, NO hump, NO scoop or concave ski slope. Natural softly rounded tip projecting forward without upturn or droop, modest alar width, ordinary nostril visibility. Same distinctive individual both halves: soft oval jaw, gentle dark straight brows, almond brown eyes with subtle low eyelid fold, small natural cupid's bow, dark hair cleanly pulled back behind ears and tied at nape. Calm relaxed eyelids, lips resting together, no smile. Polished casting portrait, honest lifelike skin pores, subtle natural color variation, no contour makeup, no beauty filtering. Soft broad diffused key just above camera and slightly to one side with gentle fill for legible planes, accurate neutral color, crisp focus, 100mm portrait lens at eye height without perspective exaggeration. Plain seamless identical light stone-grey background across both panels. No diagrams or annotation, no typography, no titles, no numbers, no borders, no jewelry, absolutely no logos or watermarks.","base":"Use the attached original casting reference as the sole identity anchor. Same fictional adult East Asian woman, pulled-back black hair, neutral expression, identical realistic skin texture, muted pale gray studio background, diffuse daylight, no cosmetics or accessories, no styling changes. Photorealistic character morphology study, high-resolution editorial photography, 100mm eye-level, matched scale. No text or labels, no numbers or marks, no borders or gaps, no watermark. Create ONE landscape triptych of three equal-width photographs, side by side. Identical neutral head and neck throughout, entire hairline, forehead, both jaw corners where visible and entire chin within each frame, eyes precisely same level, no expressive changes. Left straight on, middle 45 degree three-quarter facing left, right strict 90 degree profile facing left. Preserve exactly her moderate straight nose, mouth, eye shape, jawline and mole positions. This is the unaltered comparison baseline.","nose1":"Use the attached original casting reference as the sole identity anchor. Same fictional adult East Asian woman, pulled-back black hair, neutral expression, identical realistic skin texture, muted pale gray studio background, diffuse daylight, no cosmetics or accessories, no styling changes. Photorealistic character morphology study, high-resolution editorial photography, 100mm eye-level, matched scale. No text or labels, no numbers or marks, no borders or gaps, no watermark. ONE precise square 4 columns x 4 rows grid of 16 equal square photographic NOSE closeups. Each ROW consists of two independent pairs. Columns 1 and 3 are perfectly frontal, columns 2 and 4 are strict 90 degree side profile pointing left silhouetted against gray. Each adjacent pair shows the SAME nose front and side. Frame ONLY nasal region from brow level to upper lip, include entire root and tip. Change ONLY nose, no head tilt. Distinct, easily distinguished nose anatomy in these eight successive pairs. Row 1 left pair straight moderate nose like reference, row 1 right pair strikingly tall projecting bridge with prominent straight tip. Row 2 left pair very low shallow flat bridge and short projection, row 2 right pair very high root starting between eyebrows, little forehead indentation. Row 3 left pair pronounced aquiline hooked descending tip with large dorsal hump, row 3 right pair Roman gently convex dorsal bump and level projecting tip. Row 4 left pair Greek smooth straight slope mild projection, row 4 right pair Greek high straight line continuous with forehead without notch.","root":"Use the attached original casting reference as the sole identity anchor. Same fictional adult East Asian woman, pulled-back black hair, neutral expression, identical realistic skin texture, muted pale gray studio background, diffuse daylight, no cosmetics or accessories, no styling changes. Photorealistic character morphology study, high-resolution editorial photography, 100mm eye-level, matched scale. No text or labels, no numbers or marks, no borders or gaps, no watermark. Square four-row by two-column contact sheet, exactly 8 uniform photographs. Each horizontal strip left a frontal nose closeup, right a perfectly side-on silhouette profile pointing LEFT. Frame forehead above brow down through upper lip. Four contrasting anatomical variants of nasal root, bridge and projection, change only the nose. Essential to show very different nasal profiles. Top row: severely low and short flat nasal bridge with visible low starting point below inner eyes. Second row: HIGH nose root clearly elevated between brows but definite small notch to forehead with medium tip projection. Third row: classic Greek straight bridge with gentle sloped straight dorsum and shallow soft transition to forehead, moderate forward projection. Bottom row: imposing Greek statue-like nose, strong high radix, nearly ONE STRAIGHT CONTINUOUS DIAGONAL LINE from forehead to nose tip with absolutely NO DIP AT BROW, distinctive bold silhouette.","nose2":"Use the attached original casting reference as the sole identity anchor. Same fictional adult East Asian woman, pulled-back black hair, neutral expression, identical realistic skin texture, muted pale gray studio background, diffuse daylight, no cosmetics or accessories, no styling changes. Photorealistic character morphology study, high-resolution editorial photography, 100mm eye-level, matched scale. No text or labels, no numbers or marks, no borders or gaps, no watermark. ONE precise square 4 columns x 4 rows grid of 16 equal square photographic NOSE closeups. Each ROW consists of two independent pairs. Columns 1 and 3 are perfectly frontal, columns 2 and 4 are strict 90 degree side profile pointing left silhouetted against gray. Each adjacent pair shows the SAME nose front and side. Frame ONLY nasal region from brow level to upper lip, include entire root and tip. Change ONLY nose, no head tilt. Distinct, easily distinguished nose anatomy in these eight successive pairs. Exaggerate the intended variation enough for a small thumbnail. Row 1 left garlic bulb large round tip and flared lobes, right fleshy thick soft tip without lateral flare. Row 2 left exceptionally wide nostril wings flatter bottom, right noticeably narrow pinched nasal base and slim nose. Row 3 left waterdrop shaped round tip with delicate alae, right medium length with just the round tip turned upwards. Row 4 left dramatically upturned snub nose both nostrils obviously visible straight on, right very petite short ski slope with slight upturn.","eyes":"Use the attached original casting reference as the sole identity anchor. Same fictional adult East Asian woman, pulled-back black hair, neutral expression, identical realistic skin texture, muted pale gray studio background, diffuse daylight, no cosmetics or accessories, no styling changes. Photorealistic character morphology study, high-resolution editorial photography, 100mm eye-level, matched scale. No text or labels, no numbers or marks, no borders or gaps, no watermark. Portrait rectangular contact sheet of EXACTLY TWO COLUMNS and EIGHT ROWS of horizontal rectangular macro photos, 16 equal tiles, no gaps. In every single tile BOTH eyes of the same adult fully visible with both eyebrows, straight frontal, nose bridge centered. Crop very tightly from just above brows to just below lower lids. Uniform gaze, no eyeliner. Make every named variation visually distinct from adjacent pictures. Vary only EYE shapes. Row 1 left almond eyes, right wide round doe eyes. Row 2 left long very slender willow leaf eyes, right gently curved peach blossom eyes, rounded creased lower lids. Row 3 left sharp thin phoenix eyes rising sharply, right slender soft horizontal phoenix eyes. Row 4 left cat eyes with rounded center pointed outer corners, right dramatically upturned eyes. Row 5 left distinctly downturned outer corners, right sleepy half closed eyes. Row 6 left sanpaku white showing visibly BELOW iris, right eyes opened VERY wide surprised showing whites all around iris including ABOVE and BELOW. Row 7 left single eyelid monolid no crease, right distinct DOUBLE eyelid with high crease. Row 8 left subtle hooded low hidden double eyelid, right heterochromia one AMBER iris on viewer left and one BLUE iris on viewer right.","eyes2":"Use the attached original casting reference as the sole identity anchor. Same fictional adult East Asian woman, pulled-back black hair, neutral expression, identical realistic skin texture, muted pale gray studio background, diffuse daylight, no cosmetics or accessories, no styling changes. Photorealistic character morphology study, high-resolution editorial photography, 100mm eye-level, matched scale. No text or labels, no numbers or marks, no borders or gaps, no watermark. A 2 by 2 grid of FOUR bare-faced closeup photographs of the eye area, in each tile include BOTH eyes straight on, full eyebrows and tops of cheeks. Absolutely NO drawn black eyeliner, NO wings extending past the outer canthus. Only natural lashes. The purpose is anatomical canthal tilt. Upper left: sharply upswept OUTER CANTHI of long slender eye openings, inner corners distinctly lower. Upper right: long subtle slender eyes, softer gentle rise, shallow eyelid curve. Lower left: round wide open center and pointed outer corner like cat eyes, little upwards tilt. Lower right: most pronounced upward tilt to the outer eye corners with eyes well open, inner corners low, both upper and lower eyelid rims rising visibly towards temples. Keep real natural skin with no beautification. All four show the physical shape without liner.","brows":"Use the attached original casting reference as the sole identity anchor. Same fictional adult East Asian woman, pulled-back black hair, neutral expression, identical realistic skin texture, muted pale gray studio background, diffuse daylight, no cosmetics or accessories, no styling changes. Photorealistic character morphology study, high-resolution editorial photography, 100mm eye-level, matched scale. No text or labels, no numbers or marks, no borders or gaps, no watermark. Portrait rectangular contact sheet of EXACTLY TWO COLUMNS and EIGHT ROWS of horizontal rectangular macro photos, 16 equal tiles, no gaps. In every single tile BOTH eyes of the same adult fully visible with both eyebrows, straight frontal, nose bridge centered. Crop very tightly from just above brows to just below lower lids. Uniform gaze, no eyeliner. Make every named variation visually distinct from adjacent pictures. THE KEY IS ALL EYEBROWS ARE IN FRAME. Leave plenty of forehead above the brows, okay to cut off bottom of eyes. Change ONLY shape of EYEBROWS, neutral eyes, avoid changing expressions. 16 highly distinct eyebrows. Row 1 left soft almost horizontal flat brows tapering tips, right ruler-straight horizontal uniform thick rectangle brows. Row 2 left classic standard gentle peak brows, right dramatically drooping brows with high inner ends and downward outer ends. Row 3 left arched rounded curved brows, right fine long thin willow brows. Row 4 left thin crescent moon high arc, right very faint wispy long pale brows. Row 5 left sharp diagonal straight sword brows rising up, right peaked sharply elevated outer arch and short tail. Row 6 left pronounced high angular arch long downward tail, right slit shaved diagonal GAP in eyebrow on viewer LEFT only. Row 7 left VERY thick dense black brows, right very sparse pale brows. Row 8 left wild unkempt coarse natural stray bushy brows, right tidy fluffy brows hairs combed upward like brow lamination.","lips":"Use the attached original casting reference as the sole identity anchor. Same fictional adult East Asian woman, pulled-back black hair, neutral expression, identical realistic skin texture, muted pale gray studio background, diffuse daylight, no cosmetics or accessories, no styling changes. Photorealistic character morphology study, high-resolution editorial photography, 100mm eye-level, matched scale. No text or labels, no numbers or marks, no borders or gaps, no watermark. ONE landscape 4 columns x 4 rows photographic contact sheet, sixteen equal mouth closeups. Each cell shows one whole closed mouth at rest with surrounding skin, philtrum and both corners visible, perfectly frontal, no lip gloss. Change lip structure only. 16 visibly distinct shapes, natural rose lip tone. Row 1 from left: petite narrow cherry lips, extremely thin lips, very thick lips, broadly stretched full lips. Row 2: soft petal lips rounded upper lobes, sharp M shaped vermilion peaks, classic wide archer's bow upper lip, little heart lips with deep central notch and round low lower lip. Row 3: very flat straight horizontal lip seam, markedly downward corners, distinctly upturned corners, subtle tiny upward flicks at relaxed corners. Row 4: square angular lips with broad flat center, pointed triangular narrow peaks, very plump protruding pillow lips, and ONLY in final tile show upper front teeth gently touching and tucking the lower lip inward. No hands, plain educational lip shape study.","lipdetail":"Use the attached original casting reference as the sole identity anchor. Same fictional adult East Asian woman, pulled-back black hair, neutral expression, identical realistic skin texture, muted pale gray studio background, diffuse daylight, no cosmetics or accessories, no styling changes. Photorealistic character morphology study, high-resolution editorial photography, 100mm eye-level, matched scale. No text or labels, no numbers or marks, no borders or gaps, no watermark. 2 columns x 2 rows, exactly four equal natural mouth closeups, from nose tip to chin. Top left: neutral resting closed lips, lower lip relaxed, absolutely no action. Top right: same woman lightly holding her lower lip with upper front teeth in a subtle nervous expression, unposed. Bottom left: her resting lips in 55-degree three quarter view facing left, moderate projection. Bottom right: same angle and head position as bottom left, change only to very naturally plump projecting pillow-shaped upper and lower lips. Always natural texture, no lipstick.","face1":"Use the attached original casting reference as the sole identity anchor. Same fictional adult East Asian woman, pulled-back black hair, neutral expression, identical realistic skin texture, muted pale gray studio background, diffuse daylight, no cosmetics or accessories, no styling changes. Photorealistic character morphology study, high-resolution editorial photography, 100mm eye-level, matched scale. No text or labels, no numbers or marks, no borders or gaps, no watermark. Vertical photographic contact sheet, EXACTLY FOUR COLUMNS BY FOUR ROWS, 16 equally sized individual head portraits. Frame each face fully from above hairline to below chin, show visible forehead and complete jaw, no need for shoulders. EVERY ROW shows TWO PAIRS. Columns 1 and 3 are always exactly front facing. Columns 2 and 4 always at 45 degrees facing left (both eyes still visible). Each pair shows same face shape from these two angles. Vary only the external face contours, never features. Please make the 8 silhouette variations VERY DISTINCT from one another. Row 1, left pair egg-shaped tapered lower face with small rounded chin, right pair elliptical oval with long smooth rounded outline and wide curved chin. Row 2 left pair very round full circular face, right pair strikingly short lower face with compact chin but clearly visible jaw corners. Row 3 left pair square lower face with strong angular jaw, right pair very broad boxy face with extra wide flat bottomed chin the same width as forehead, extremely squared jaw. Row 4 left pair pear shape with narrow temples and large full rounded lower cheeks, right pair strikingly triangular jaw far wider than forehead with extreme angular jutting jaw corners. Keep depicted adult age.","face2":"Use the attached original casting reference as the sole identity anchor. Same fictional adult East Asian woman, pulled-back black hair, neutral expression, identical realistic skin texture, muted pale gray studio background, diffuse daylight, no cosmetics or accessories, no styling changes. Photorealistic character morphology study, high-resolution editorial photography, 100mm eye-level, matched scale. No text or labels, no numbers or marks, no borders or gaps, no watermark. Vertical photographic contact sheet, EXACTLY FOUR COLUMNS BY FOUR ROWS, 16 equally sized individual head portraits. Frame each face fully from above hairline to below chin, show visible forehead and complete jaw, no need for shoulders. EVERY ROW shows TWO PAIRS. Columns 1 and 3 are always exactly front facing. Columns 2 and 4 always at 45 degrees facing left (both eyes still visible). Each pair shows same face shape from these two angles. Vary only the external face contours, never features. Please make the 8 silhouette variations VERY DISTINCT from one another. Plausible adult faces. Row 1 left pair delicate V-shaped tapered jaw with a petite pointed chin. Right pair heart shape: broad forehead round cheeks and short pointed chin. Row 2 left pair diamond face with cheekbones widest and narrow temples and jaw. Right pair slim elongated face with narrow cheeks. Row 3 left pair oblong longer midface with a wider chin. Right pair round youthful cheeks compact lower face and small round chin, adult unchanged. Row 4 left pair same original face but pronounced raised brow ridge with deeper set orbits. Right pair same original face but with well-defined high cheekbones and planar cheeks sloping to normal jaw. Never distort the jaw or features.","jaw":"Use the attached original casting reference as the sole identity anchor. Same fictional adult East Asian woman, pulled-back black hair, neutral expression, identical realistic skin texture, muted pale gray studio background, diffuse daylight, no cosmetics or accessories, no styling changes. Photorealistic character morphology study, high-resolution editorial photography, 100mm eye-level, matched scale. No text or labels, no numbers or marks, no borders or gaps, no watermark. Square contact sheet of FOUR equal portrait photos. Two rows, two columns. Upper row same woman twice, left frontal, right three quarter view facing left. Her face is square with wide but naturally rounded jaw corners, broad flat chin, vertical sides of face, similar temple and jaw widths. Lower row left frontal, right same three quarter, modify only the face outline to a realistic subtle triangular face: slightly narrower temples, jaw angles just wider than temples and a softly tapered gently rounded chin. Natural, not exaggerated. No distortion or bulges. Entire forehead, temples and chin visible. Keep small dark shirt and hair tied back.","jaw2":"Use the attached original casting reference as the sole identity anchor. Same fictional adult East Asian woman, pulled-back black hair, neutral expression, identical realistic skin texture, muted pale gray studio background, diffuse daylight, no cosmetics or accessories, no styling changes. Photorealistic character morphology study, high-resolution editorial photography, 100mm eye-level, matched scale. No text or labels, no numbers or marks, no borders or gaps, no watermark. A four-panel 2x2 casting contact sheet, two different jawline variations. Naturalistic portraits full face from hairline through chin. Left column perfectly frontal, right column only slightly turned, 32 degrees to image left, both eyes fully visible. TOP PAIR: strong very BROAD square jaw and wide FLAT chin, very clear angular corners, boxy. BOTTOM PAIR: clear triangular face wider LOW on face, pronounced broad low-set angular jaw corners slightly wider than her cheeks, relatively narrow forehead and a more tapered chin. Make a clearly different triangular shape at the lower jaw yet natural and physically plausible. No bulges. Hairline pulled back, calm gaze. Show both eyes in ALL panels, no side profiles."};
+  const $ = s => document.querySelector(s), grid = $('#grid'), search = $('input'), nav = $('nav');
+  let cat = -1, timer;
+  async function copy(t, p) {
+    let ok = false; try { await navigator.clipboard.writeText(t); ok = true } catch { let a = document.createElement('textarea'); a.value = t; document.body.append(a); a.select(); try { ok = document.execCommand('copy') } catch { } a.remove() }
+    if (!ok) { let range = document.createRange(); range.selectNodeContents(p); getSelection().removeAllRanges(); getSelection().addRange(range) }
+    $('#notice').textContent = ok ? '已复制提示词' : '已选中文字，请手动复制'; clearTimeout(timer); timer = setTimeout(() => $('#notice').textContent = '', 2000)
+  }
+  function render() {
+    grid.replaceChildren(); let query = search.value.trim();
+    let q = (Object.hasOwn(aliases,query) && query !== '希腊鼻' ? aliases[query] : query).toLowerCase();
+    nav.querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-pressed', i === cat + 1 && !q));
+    $('#hint').textContent = q ? '跨部位检索 · ' + q : cat < 0 ? '五类总览可直接放大，点击卡片图查看独立图例。向下浏览全部提示词，或按部位筛选。' : tips[cat];
+    $('#overview').hidden = !!q || cat >= 0;
+    terms.forEach(([name, prompt, note], i) => {
+      let k = Math.floor(i / 16), j = i % 16; if (q ? (terms.some(v => v[0].toLowerCase() === q) ? name.toLowerCase() !== q : ![name, prompt, note, cats[k]].join('').toLowerCase().includes(q)) : cat >= 0 && cat !== k) return;
+      if (!q && cat < 0 && j === 0) {
+        let heading = document.createElement('h3'), tip = document.createElement('span');
+        heading.textContent = cats[k]; tip.textContent = tips[k]; heading.append(tip); grid.append(heading);
+      }
+      const src = 'originals/' + files[i];
+      let card = document.createElement('article'); card.innerHTML = '<a class="pic" target="_blank" rel="noopener"><img></a><div class="body"><div class="row"><h2></h2><button>复制提示词</button></div><p></p><aside></aside></div>';
+      const pic = card.querySelector('a'), img = card.querySelector('img');
+      pic.href = src;
+      pic.title = '放大查看' + name;
+      img.alt = name + '原创图例';
+      img.src = src;
+      card.querySelector('h2').textContent = name; let p = card.querySelector('p'); p.textContent = prompt; card.querySelector('aside').textContent = note; card.querySelector('button').onclick = () => copy(prompt, p); if (extra[name]) {
+        const link = document.createElement('a');
+        link.className = 'extra';
+        link.href = 'originals/' + extra[name] + '.png';
+        link.textContent = name==='直鼻' ? '查看定妆母版' : '对照放松状态';
+        link.target = '_blank'; link.rel = 'noopener';
+        card.querySelector('.body').append(link);
+      }
+      const more = document.createElement('details');
+      more.innerHTML = '<summary>本组完整生成提示词</summary><p></p><button>复制完整原文</button>';
+      const actual = instructions[sources[i]], prose = more.querySelector('p');
+      prose.textContent = actual;
+      more.querySelector('button').onclick = () => copy(actual,prose);
+      card.querySelector('.body').append(more);
+      grid.append(card)
+    }); $('nav span').textContent = grid.querySelectorAll('article').length + ' / 80'; if (!grid.children.length) grid.textContent = '未找到词条，试试“鼻背”或“眼尾”。'
+  }
+  ['全部', ...cats].forEach((n, i) => { let b = document.createElement('button'); b.textContent = n; b.onclick = () => { cat = i - 1; search.value = ''; render() }; nav.append(b) }); nav.append(document.createElement('span')); search.oninput = render; search.value = decodeURIComponent(location.hash.slice(1)); render()
+</script>
+
+</html>
