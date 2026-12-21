@@ -61,7 +61,7 @@ def opening(name, a,b,axis, fixed,thick, hinge, swing, h=2.05):
         box(name+" head",fixed-thick/2,a,fixed+thick/2,b,h,H,"head")
 
 
-def shell():
+def shell(survey=False):
     for x,X,y in [(0,6.94,D),(6.94,7.91,D-NOTCH),(7.91,W,D)]:
         box("Slab",x,0,X,y,-.11,0,"floor")
         box("Lid",x,0,X,y,H,H+.10,"ceiling")
@@ -77,6 +77,7 @@ def shell():
     last=.17
     for key,a,b,sill,div in [("West bedroom",1.19,2.65,.06,[.68]),
                               ("Balcony",4.36,6.82,0,[.33,.69]),
+                              ("East bedroom",8.10,10.44,.06,[.40,.81]) if survey else
                               ("East bedroom",9.03,10.48,.06,[.34])]:
         box("Facade",last,0,a,.17)
         box(key+" top",a,0,b,.17,2.38,H,"head")
@@ -85,7 +86,8 @@ def shell():
         for f in [0,*div,1]:
             u=a+f*(b-a)
             box(key+" vertical",u-.022,.07,u+.022,.133,sill,2.38,"frame")
-        box(key+" transom",a,.07,b,.133,2.04,2.08,"frame")
+        bar = .66 if survey and key.endswith("bedroom") else 2.04
+        box(key+" transom",a,.07,b,.133,bar,bar+.04,"frame")
         box(key+" rail",a,.07,b,.133,sill,sill+.045,"frame")
         last=b
     box("Facade",last,0,W-.17,.17)
@@ -145,7 +147,7 @@ def basin(name,x,y,w,d,z):
     fixture(name+" bowl",x+t,y+t,x+w-t,y+d-t,z,z+.009)
 
 
-def fixtures():
+def fixtures(survey=False):
     fixture("Island",IX+.09,IY+.1,IX+IW-.07,IY+IL-.10,0,.85)
     fixture("Island stone",IX,IY,IX+IW,IY+IL,.85,.90)
     basin("Sink",5.74,6.65,.446,.66,.9)
@@ -206,6 +208,17 @@ def fixtures():
         post("Riser",x,y,.018,.61,2.14)
         post("Showerhead",x,y+.10,.105,2.09,2.14)
     for a,b,y in [(.17,3.32,7.87),(8.08,11.09,7.75)]:
+        if survey:
+            # Walkthrough shows open hanging shelves, with no cubby dividers.
+            for z in (.96,1.85):
+                fixture("Wardrobe back",a,y+1.14,b,y+1.54,z,z+.038)
+                fixture("Hanging rail",a+.1,y+1.19,b-.08,y+1.22,z-.09,z-.06)
+            if a < 1:
+                fixture("Wardrobe side",b-.36,8.39,b,y+1.14,1.85,1.888)
+                fixture("Hanging rail",b-.30,8.41,b-.27,y+1.14,1.76,1.79)
+            else:
+                fixture("Wardrobe side",b-.42,y,b,y+1.14,1.85,1.888)
+            continue
         for z in (.13,.96,1.85,2.21):
             fixture("Wardrobe back",a,y+1.14,b,y+1.54,z,z+.038)
             side=a if a<1 else b-.42
@@ -360,12 +373,12 @@ def overlays(root,out,scene_to_plan):
         overlay_gray(gt,*layers).save(out/("match_"+stem.split("_")[1]+".png"))
 
 
-def geometry(root,out):
+def geometry(root,out,survey=False):
     pieces.clear()
     doors.clear()
     windows.clear()
-    shell()
-    fixtures()
+    shell(survey)
+    fixtures(survey)
     out.mkdir(parents=True,exist_ok=True)
     scale=json.loads((root/"scale.json").read_text())
     to_plan=np.linalg.inv(LOCAL)@coordinate_map(scale)
@@ -385,8 +398,9 @@ if __name__=="__main__":
     parser.add_argument("--video",type=Path)
     parser.add_argument("--font",type=Path)
     parser.add_argument("--only",choices=["views","overlays","plan"])
+    parser.add_argument("--survey-021",action="store_true",help="Use full-tour bedroom window estimates")
     args=parser.parse_args()
-    t=geometry(args.root,args.output)
+    t=geometry(args.root,args.output,args.survey_021)
     if args.only in (None,"overlays"):
         overlays(args.root,args.output,t)
     if args.only in (None,"views"):
