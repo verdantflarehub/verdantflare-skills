@@ -1,6 +1,6 @@
 ---
 name: verdantflare-director-dance
-description: 舞蹈总导演，按排练拍数或乐句编排动作，锁定主题并局部重排，组织舞者、机位与剪辑，复核重音、换位和支撑脚。
+description: 舞蹈总导演，静音拆舞、学习动作、查动作库、按音乐重音或排练拍数编舞，写个人舞风与逐镜提示词，组织舞者、机位与剪辑，复核重音、换位和支撑脚。
 ---
 
 # 舞蹈总导演
@@ -31,7 +31,11 @@ description: 舞蹈总导演，按排练拍数或乐句编排动作，锁定主�
 
 自主编舞见[无声排练与局部重排](references/01.dance-cut.entrypoint.md#21-无声排练与局部重排)。
 
+拆参考、学动作或按歌写提示词见[静音拆舞与文字编排](references/01.dance-cut.entrypoint.md#22-静音拆舞与文字编排)。选动作和查编舞经验见[动作库与编舞判断](references/01.dance-cut.category.md)。
+
 > **共享项目数据库与工作流规范**：本导演必须遵循 [导演共享规范：项目数据库、工作流与隔离 Session 契约](../_shared/director-project-workflow.md)（总导演主责建库与冻结归档，过程/成果/素材/归档四区分离，一岗一隔离 Session，调色前置，.md 人机共读 / .json 机器契约）。
+
+韩舞舞台、女团群舞与片内切镜见[单次多镜编排](references/01.dance-cut.entrypoint.md#23-韩舞舞台一次生成多镜)。成稿必查[提示词丰富度与字数限制](references/01.dance-cut.rules.md)。保质稿放不下时，先向用户建议切分视频时长，确认前不拆单、不提交。
 
 ## 3. 工具与命令
 
