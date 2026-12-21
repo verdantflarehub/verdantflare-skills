@@ -386,17 +386,25 @@ class Package(unittest.TestCase):
                                "辨别", "反例", "换题"):
                     self.assertIn(marker, body)
                 self.assertNotRegex(body, r"Higgsfield|\bH3\b|emotion-prompts\.md|https?://")
-                if category == "01.emotion":
-                    self.assertRegex(body, r"分寸对照。[^\n]+轻，[^\n]+中，[^\n]+强，")
-                    self.assertIn("强弱复核。", body.split("## 4. 测试", 1)[1])
+                # Each direct method must carry its own direction and countercheck.
+                workflow = body.split("## 2. 工作流", 1)[1].split("## 3. 规则", 1)[0]
+                checks = body.split("## 4. 测试", 1)[1]
+                if category in ("01.emotion", "02.physiology") or issue == "blank_gaze":
+                    expected = ("分寸对照", "强弱复核")
+                    self.assertRegex(workflow, r"分寸对照。[^\n]+轻，[^\n]+中，[^\n]+强，")
+                elif category == "03.expression" or issue in ("speech_rate", "pause", "stress", "volume"):
+                    expected = ("表现分寸", "分寸复核")
                 else:
-                    self.assertNotIn("分寸对照。", body)
+                    expected = ("动作关系", "关系复核")
+                self.assertEqual(re.findall(r"^\*\*(分寸对照|表现分寸|动作关系)。\*\* .+", workflow, re.M),
+                                 [expected[0]])
+                self.assertEqual(re.findall(r"^- \*\*(强弱复核|分寸复核|关系复核)。\*\* .+", checks, re.M),
+                                 [expected[1]])
                 self.assertEqual(sum(line.startswith("|") for line in body.splitlines()), 6)
                 # Some emotions use a counterfactual rather than a change of timing.
                 contrast = "时点对照"
                 if category == "01.emotion" and issue != "joy":
                     contrast = "去掉眼泪" if issue == "sadness" else "对照"
-                checks = body.split("## 4. 测试", 1)[1]
                 for marker in (contrast, "反例", "换题", "裁切复核"):
                     self.assertIn(f"**{marker}。**", checks)
                 for marker in ("身体中全景", "眼神与呼吸近景", "面部特写", "对手戏"):
