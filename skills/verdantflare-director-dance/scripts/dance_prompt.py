@@ -72,33 +72,40 @@ def native_prompt(score, fps):
     if not lines[0]:
         raise ValueError("请单独提供匹配目标帧率的全局规则")
 
-    def timestamp(frame):
-        return seconds((frame * 1000 + fps // 2) // fps)
-
     for i, shot in enumerate(score["shots"], 1):
-        rows = []
-        a, b = (frame_at(shot[k], fps) for k in ("start_ms", "end_ms"))
-        if b <= a:
-            raise ValueError(f"镜 {i} 在目标帧率下没有可用画格")
-        for key in FIELDS:
-            if key not in ("动作秒点", "光束与肤质"):
-                rows.append(key + "　" + shot[key])
-                continue
-            previous = -1
-            for match in STAMP.finditer(shot[key]):
-                ms = milliseconds(match[0])
-                if ms == shot["end_ms"]:
-                    continue
-                frame = frame_at(ms, fps)
-                if not a <= frame < b or frame == previous:
-                    raise ValueError(f"镜 {i} {key} {match[0]} 在目标帧率下越界或重帧")
-                previous = frame
-            line = STAMP.sub(lambda m: timestamp(frame_at(milliseconds(m[0]), fps)), shot[key])
-            rows.append(key + "　" + line)
-        start, end = timestamp(a), timestamp(b)
-        title = f"{i:02}  {shot['title']}　{start}–{end} 秒　{b-a} 帧　F{a}–F{b-1}"
-        lines.append("\n".join([title, *rows]))
+        lines.append(render_shot(shot, i, fps))
     return "\n\n".join(lines)
+
+
+def timestamp(frame, fps):
+    return seconds((frame * 1000 + fps // 2) // fps)
+
+
+def render_shot(shot, i, fps, offset=0):
+    """Shift from absolute frames only after quantizing source events."""
+    rows = []
+    a, b = (frame_at(shot[k], fps) for k in ("start_ms", "end_ms"))
+    if b <= a:
+        raise ValueError(f"镜 {i} 在目标帧率下没有可用画格")
+    for key in FIELDS:
+        if key not in ("动作秒点", "光束与肤质"):
+            rows.append(key + "　" + shot[key])
+            continue
+        previous = -1
+        for match in STAMP.finditer(shot[key]):
+            ms = milliseconds(match[0])
+            if ms == shot["end_ms"]:
+                continue
+            frame = frame_at(ms, fps)
+            if not a <= frame < b or frame == previous:
+                raise ValueError(f"镜 {i} {key} {match[0]} 在目标帧率下越界或重帧")
+            previous = frame
+        line = STAMP.sub(lambda m: timestamp(frame_at(milliseconds(m[0]), fps) + offset, fps), shot[key])
+        rows.append(key + "　" + line)
+    a, b = a + offset, b + offset
+    start, end = timestamp(a, fps), timestamp(b, fps)
+    title = f"{i:02}  {shot['title']}　{start}–{end} 秒　{b-a} 帧　F{a}–F{b-1}"
+    return "\n".join([title, *rows])
 
 
 def assemble(score):
@@ -177,7 +184,7 @@ def main():
     parser.add_argument("--fps", type=int)
     parser.add_argument("--cast", nargs="+")
     parser.add_argument("--shot", type=int, help="仅输出指定镜的相对时间稿，从 1 开始")
-    parser.add_argument("--native-fps", type=int, help="输出单条多镜视频提示词，按指定帧率复核")
+    parser.add_argument("--native-fps", type=int, help="输出正片母稿供帧率复核，未加准备帧")
     args = parser.parse_args()
     try:
         source = args.file.read_text(encoding="utf-8")

@@ -5,6 +5,7 @@ import importlib.util
 import json
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 
 SKILLS = Path(__file__).resolve().parents[1] / "skills"
@@ -15,11 +16,19 @@ SPEC.loader.exec_module(prompt)
 REVIEW_SPEC = importlib.util.spec_from_file_location("review_prompt", DANCE / "scripts/review_prompt.py")
 review = importlib.util.module_from_spec(REVIEW_SPEC)
 REVIEW_SPEC.loader.exec_module(review)
+SEG_SPEC = importlib.util.spec_from_file_location("segment_prompt", DANCE / "scripts/segment_prompt.py")
+segments = importlib.util.module_from_spec(SEG_SPEC)
+with patch.dict("sys.modules", dance_prompt=prompt):
+    SEG_SPEC.loader.exec_module(segments)
 
 
 class DancePromptTest(unittest.TestCase):
     def setUp(self):
-        guide = (DANCE / "references/01.dance-cut.workflow.md").read_text("utf-8")
+        legacy = (DANCE / "references/01.dance-cut.workflow.md").read_text("utf-8")
+        workflow = "verdantflare-crew-choreography/references/01.choreography.workflow.md"
+        self.assertIn("../../" + workflow, legacy)
+        self.assertNotIn("```json", legacy)
+        guide = (SKILLS / workflow).read_text("utf-8")
         self.score = json.loads(guide.split("```json\n")[1]
                                 .split("```")[0])
         shot = deepcopy(self.score["shots"][0])
@@ -117,6 +126,84 @@ class DancePromptTest(unittest.TestCase):
                 score = deepcopy(self.score)
                 score["shots"][1][key] = value
                 prompt.assemble(score)
+
+    def setup_segments(self):
+        self.score["native_rules"] = "甲左乙右，服装与场景不变。"
+        return dict(fps=24, limit=10000, min_seconds=3, max_seconds=6, step_seconds=1,
+                    entries={"1": dict(seconds=1, route="原位吸气。"),
+                             "2": dict(seconds=2, route="两人收肘屈膝，重心回正。")})
+
+    def test_segment_even_single_includes_prep(self):
+        limits = self.setup_segments()
+        part, = segments.segment(self.score, limits)
+        self.assertEqual(part["seconds"], 5)
+        self.assertEqual(part["hold"], [0, 24])
+        self.assertEqual(part["transition"], [24, 48])
+        self.assertEqual(part["take"], [48, 120])
+        self.assertEqual(part["master"], [0, 72])
+        self.assertIn("F0–F23", part["prompt"])
+        self.assertIn("全员正脸全身同框定帧一秒", part["prompt"])
+        self.assertIn("2.000 双脚压地", part["prompt"])
+        self.assertIn("固定 1.500 米", part["prompt"])
+        limits["limit"] = part["chars"]
+        self.assertEqual(len(segments.segment(self.score, limits)), 1)
+
+    def test_split_on_one_extra_character_or_duration(self):
+        for trigger in ("chars", "seconds"):
+            limits = self.setup_segments()
+            master, = segments.segment(self.score, limits)
+            if trigger == "chars":
+                limits["limit"] = master["chars"] - 1
+            else:
+                limits["max_seconds"] = 4
+            a, b = segments.segment(self.score, limits)
+            self.assertEqual([a["master"], b["master"]], [[0, 48], [48, 72]])
+            self.assertEqual(b["take"], [72, 96])
+            self.assertIn("两人收肘屈膝", b["prompt"])
+            self.assertIn("3.000 甲抬眼，乙屈膝。3.750 同停至 4.000", b["prompt"])
+            self.assertIn("3.250 侧光", b["prompt"])
+            self.assertIn("固定 1.500 米", b["prompt"])
+            for part in (a, b):
+                self.assertEqual(part["chars"], len(part["prompt"]))
+                self.assertEqual(review.review(part["prompt"], limits["limit"])[0], 0)
+                self.assertIn(self.score["native_rules"], part["prompt"])
+                self.assertIn("全员正脸全身同框定帧一秒", part["prompt"])
+
+    def test_review_uses_master_shot_number_after_cut(self):
+        limits = self.setup_segments()
+        limits["max_seconds"] = 4
+        baseline = prompt.native_prompt(self.score, 24)
+        _, part = segments.segment(self.score, limits)
+        bad = part["prompt"].replace("固定 1.500 米。", "停")
+        code, lines = review.review(bad, 10000, baseline, 1)
+        self.assertEqual(code, 1)
+        self.assertIn("显著缩短的镜号 2", next(x for x in lines if "动态运镜" in x))
+
+    def test_no_unsafe_split_or_missing_route(self):
+        limits = self.setup_segments()
+        limits["max_seconds"] = 4
+        del limits["entries"]["2"]
+        with self.assertRaisesRegex(ValueError, "安全切分"):
+            segments.segment(self.score, limits)
+        limits["entries"] = {}
+        with self.assertRaisesRegex(ValueError, "首条"):
+            segments.segment(self.score, limits)
+        for value in (0, 4, True):
+            limits["entries"] = {"1": dict(seconds=value, route="转身。")}
+            with self.assertRaisesRegex(ValueError, "一至三秒"):
+                segments.segment(self.score, limits)
+
+    def test_padding_is_excluded_from_edit(self):
+        limits = self.setup_segments()
+        limits.update(step_seconds=2, max_seconds=7)
+        limits["entries"]["1"]["seconds"] = 3
+        self.score["fps"] = 24
+        self.shot.update(end_ms=2750, 动作秒点="2.000 甲抬眼，乙屈膝。")
+        part, = segments.segment(self.score, limits)
+        self.assertEqual(part["seconds"], 7)
+        self.assertEqual(part["trim_tail"], [162, 168])
+        self.assertEqual(part["master"], [0, 66])
+        self.assertEqual(part["take"], [96, 162])
 
     def test_role_handoff(self):
         for role in ("movement", "lighting", "storyboard", "editing"):

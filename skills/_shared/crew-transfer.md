@@ -52,6 +52,7 @@
 - `crew-videoedit`　B · 交取夹和夹牢两处源帧，比较提前切的损失。
 - `crew-story`　B · 先写帮忙，再写主动采用，分别标出证据。
 - `crew-acting`　A · 用目光落点和撤手时机区分察觉与和解。
+- `crew-choreography`　E · 标发力者和落脚拍，比较先见脚与先见全身能否认出领舞。
 - `crew-camera`　D · 机位只升高一次，核指尖空隙和视线。
 - `crew-character`　F · 遮脸后沿肩肘腕辨人，勿只靠腕宽。
 - `crew-continuity`　G · 退回物体跳入手中或受力手提前松开的镜头。
@@ -141,6 +142,7 @@
 - `crew-videoedit`　L · 查段内换源和章声入点，保住许可先于落印。
 - `crew-story`　I · 先交代谁能许可，再试删规则能否读懂例外
 - `crew-acting`　H · 数钱不停到看见人，比较停手早晚半拍
+- `crew-choreography`　M · 写清遮挡前的支撑脚、换向路径和重现时的落拍
 - `crew-camera`　H · 同框读不清点头时才切近景
 - `crew-character`　M · 体态查三视图，出柱转脸查相同角度特写
 - `crew-continuity`　L · 点头、接视、触票三帧分开核
