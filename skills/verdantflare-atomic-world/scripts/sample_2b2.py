@@ -48,7 +48,7 @@ def sample(video, out):
         info.size = len(data)
         shard.addfile(info, io.BytesIO(data))
         rows[-1]["index"] = len(frames)
-        frames.append(dict(frame_id=fid, source="real_capture", path=name, timestamp_sec=t,
+        frames.append(dict(frame_id=fid, source="real_capture", path="world-factory/020/full/" + name, timestamp_sec=t,
                            sha256=hashlib.sha256(data).hexdigest(), held_out=len(frames) % 5 == 2))
     if shard:
         shard.close()
