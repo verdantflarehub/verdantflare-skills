@@ -1,0 +1,4 @@
+interface:
+  display_name: "角色造型工艺专家"
+  short_description: "比较脸型与五官组合，分析年龄感和角色辨识度，给出造型取舍与复核办法。"
+  default_prompt: "使用 $verdantflare-craft-character，依据角色小传和现有参考比较造型方案，说明应保留的特征、改选条件与复核角度。"
