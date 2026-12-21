@@ -60,6 +60,39 @@ def topics(lib, role):
             yield title, number, line
 
 
+# Match a requested exercise, never a technique mentioned in the script.
+# Titles and paths come from the same packaged indexes as find/read.
+DRILLS = {
+    "crew-camera": ("机位单练｜", "space", ("board", "frame", "shoot")),
+}
+
+
+def named_drill(lib, stage, exercise):
+    match = re.fullmatch(r"(?:请)?(?:只练习?|单练|单独练习|练习)(?:一下)?\s*([\u4e00-\u9fff]{2,16})[。？！?!]?",
+                         exercise.strip())
+    if match:
+        for role, (prefix, issue, stages) in DRILLS.items():
+            title = prefix + match[1]
+            if stage in stages and any(t == title for t, _, _ in topics(lib, role)):
+                return role.removeprefix("crew-"), issue, title
+
+
+def drill_file(lib, role, title):
+    """Use the projected index. Do not treat any user-supplied text as a path."""
+    base = lib / "roles" / role
+    name = title.removeprefix(DRILLS[role][0])
+    matches = []
+    for index in base.glob("*.entrypoint.md"):
+        for label, path in re.findall(r"^- (\S+)见 methods/(\d{2}\.[a-z_]+/\d{2}\.[a-z_]+\.md)$",
+                                      index.read_text(encoding="utf-8"), re.M):
+            if label == name:
+                matches.append(path)
+    if len(matches) == 1:
+        page = base / "methods" / matches[0]
+        if page.is_file() and re.search(r"^# " + re.escape(name) + "｜", page.read_text(encoding="utf-8"), re.M):
+            return matches[0]
+
+
 def affirmative(part):
     # A-not-A questions ask for a choice. Keep genuine prohibitions local.
     part = re.sub(r"要不要|需不需要|用不用", "是否", part)
@@ -654,6 +687,11 @@ def route(data, lib, manifest):
         owner, title = "editing", ""
     if issue == "cut" and stage == "board":
         owner, title = "storyboard", ""
+    if not (pick or consult or any(data.get(k) for k in ("role", "topic", "issue"))):
+        drill = named_drill(lib, stage, exercise)
+        if drill:
+            owner, primary_issue, title = drill
+            acting_clarification = ""
     crew = list(dict.fromkeys("crew-" + r for r in [STAGES[stage], owner] if r not in locked))
     sequence_method = issue in ("hold_face", "choice_cut")
     if sequence_method or (kind == "film" and stage == "board" and re.search(
@@ -688,17 +726,20 @@ def route(data, lib, manifest):
         for name, number, line in topics(lib, role):
             if name == target:
                 revision = digest(line)
-                if role == "crew-acting":
-                    method = ACTING_CARDS.get(name)
-                    if method:
-                        page = lib / "roles" / role / "methods" / method
-                        if not page.is_file():
-                            result["blocked"] = "缺少表演单项方法，请恢复原文件"
-                            break
-                        # The offline reader keeps link labels, not Markdown URLs.
-                        # Give it the same method whose contents are signed here.
-                        line += f" 只读 methods/{method} 第 1 至 4 节。"
-                        revision = digest([line, page.read_text(encoding="utf-8")])
+                method = ACTING_CARDS.get(name) if role == "crew-acting" else None
+                if role in DRILLS and name.startswith(DRILLS[role][0]):
+                    method = drill_file(lib, role, name)
+                    if not method:
+                        result["blocked"] = "单练目录与方法不一致，请核对岗位包"
+                        break
+                if method:
+                    page = lib / "roles" / role / "methods" / method
+                    if not page.is_file():
+                        result["blocked"] = "缺少表演单项方法，请恢复原文件"
+                        break
+                    # Bind the source the reader is asked to open, not just its short topic.
+                    line += f" 只读 methods/{method} 第 1 至 4 节。"
+                    revision = digest([line, page.read_text(encoding="utf-8")])
                 result["candidate"] = dict(role=role, topic=name, line=number,
                                            revision=revision, text=line)
                 break

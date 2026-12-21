@@ -844,6 +844,84 @@ class Package(unittest.TestCase):
             for marker in markers:
                 self.assertIn(marker, body)
 
+    def check_numbered_drills(self, role, prefix, groups, stages):
+        from collections import Counter
+        from types import SimpleNamespace
+        sys.path.insert(0, str(self.root / "scripts"))
+        self.addCleanup(sys.path.pop, 0)
+        import routing, vf
+
+        base = self.root / "assets" / "roles" / role
+        src = build.SK / ("verdantflare-" + role)
+        manifest = json.loads((self.root / "manifest.json").read_text())
+        home = (src / "SKILL.md").read_text()
+        paths = re.findall(r"\[([^\]]+)\]\(references/(methods/\d{2}\.[^/]+/\d{2}\.[^)]+\.md)\)", home)
+        self.assertEqual(len(set(n for n, _ in paths)), sum(groups))
+        self.assertEqual(Counter(int(path.split("/")[1][:2]) for _, path in paths),
+                         dict(enumerate(groups, 1)))
+        self.assertCountEqual([path for _, path in paths],
+                              [p.relative_to(base).as_posix() for p in (base / "methods").rglob("*.md")])
+        indexed = [topic[len(prefix):] for topic, _, _ in routing.topics(vf.LIB, role)
+                   if topic.startswith(prefix)]
+        self.assertCountEqual(indexed, [name for name, _ in paths])
+        for name, path in paths:
+            with self.subTest(method=name):
+                text = (base / path).read_text()
+                self.assertIn("# " + name + "｜", text)
+                self.assertIn("编号：`" + role.replace("-", ".") + "." + Path(path).stem[3:] + "`", text)
+                for sec, title in enumerate(["原子能力", "工作流", "规则", "测试"], 1):
+                    doc = SimpleNamespace(command="read", role=role, doc=path, section=str(sec))
+                    excerpt = vf.knowledge(doc, manifest)
+                    self.assertTrue(excerpt.startswith(f"## {sec}. {title}\n"))
+                for marker in ("原题。", "反例。", "换题。"):
+                    self.assertIn(marker, excerpt)
+                for stage in stages:
+                    request = dict(brief="原场景和站位保留", problem="只练" + name, stage=stage)
+                    plan = routing.route(request, vf.LIB, manifest)
+                    self.assertNotIn("blocked", plan)
+                    card = plan["candidate"]
+                    self.assertEqual((card["role"], card["topic"]), (role, prefix + name))
+                    self.assertEqual(re.findall(r"methods/\S+\.md", card["text"]), [path])
+                    self.assertEqual(card["revision"], routing.digest([card["text"], text]))
+                    self.assertNotIn("原题。", card["text"])
+                    locked = dict(request, locked=role.removeprefix("crew-"))
+                    self.assertIsNone(routing.route(locked, vf.LIB, manifest)["candidate"])
+                    manual = dict(request, brief="沿用导演指定的题目", problem="复核", role=role,
+                                  topic=prefix + name)
+                    self.assertEqual(routing.route(manual, vf.LIB, manifest)["candidate"], card)
+
+    def test_named_camera_drills(self):
+        self.check_numbered_drills("crew-camera", "机位单练｜", [8, 6, 6, 4, 3, 6, 4],
+                                   ("board", "frame", "shoot"))
+        for text in ("不要练过肩取景", "只练俯拍和仰拍", "他提到只练浅景深", "只练未知拍法"):
+            plan = self.routed(brief=text, stage="board")
+            self.assertNotIn("机位单练｜", str(plan.get("candidate")))
+        self.assertNotIn("机位单练｜", str(self.routed(brief="正常取景", script="只练俯拍")))
+        self.assertNotIn("机位单练｜", str(self.routed(brief="只练俯拍", issue="space")))
+        self.assertNotIn("机位单练｜", str(self.routed(problem="只练俯拍", consult="cost")))
+        self.assertNotIn("机位单练｜", str(self.routed(brief="只练俯拍", stage="edit")))
+
+    def test_drill_revision_and_misdirected_index(self):
+        from shutil import copytree
+        sys.path.insert(0, str(self.root / "scripts"))
+        self.addCleanup(sys.path.pop, 0)
+        import routing
+
+        manifest = json.loads((self.root / "manifest.json").read_text())
+        with tempfile.TemporaryDirectory() as tmp:
+            lib = Path(tmp)
+            base = lib / "roles/crew-camera"
+            copytree(self.root / "assets/roles/crew-camera", base)
+            request = dict(brief="只练平拍", stage="frame")
+            before = routing.route(request, lib, manifest)["candidate"]
+            method = base / "methods/02.angle/02.level.md"
+            method.write_text(method.read_text() + "\nchanged\n")
+            after = routing.route(request, lib, manifest)["candidate"]
+            self.assertNotEqual(before["revision"], after["revision"])
+            index = base / "01.coverage.entrypoint.md"
+            index.write_text(index.read_text().replace("02.level.md", "03.down.md"))
+            self.assertIn("blocked", routing.route(request, lib, manifest))
+
     def test_one_acting_method_bound_to_prompt_and_rechecked(self):
         from shutil import copytree
         sys.path.insert(0, str(self.root / "scripts"))
