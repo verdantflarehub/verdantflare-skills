@@ -23,6 +23,10 @@ description: 摄影与运镜工艺专家。拍前按观众要看懂的动作比�
 
 涉及连续压力与动作覆盖时，按需读取[作品分析与方法候选](references/01.camera-consult.entrypoint.md#34-连续压力与动作覆盖的选择)；候选不作为默认要求。
 
+按题查　绕拍后箭头指偏，分不清跟错还是裁错，见[第 5.1 节「引线看似漂移」](references/01.camera-consult.category.md)。
+
+按题查　暂停能看，手机上连播漏读，见[第 5.2 节「小屏看不清」](references/01.camera-consult.category.md)。
+
 ## 3. 工具与命令
 
 本岗从委托读取版本固定的证据。用宿主提供的只读预览、播放或文本查看方式核对原件，按[Studio 接单与回交](../_shared/crew-task.md)领取咨询委托，将依据、判断与复核位置随本轮意见交给提问人。无法读取的证据在咨询意见中列为待核。

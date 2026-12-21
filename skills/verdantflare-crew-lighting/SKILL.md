@@ -17,7 +17,7 @@ description: 按指定问题交一句用光做法和一处可见变化。为人�
 | -------- | --------------------------------------------------------------------- |
 | 光位设计 | [01.light-plan.entrypoint.md](references/01.light-plan.entrypoint.md) |
 
-固定机位、造型与动作，先排除遮挡或失焦。点名直读一项，交一句做法和一处可见变化，按方法第 4 节自查。只给灯名先问效果，含混时只问能区分做法的一点。
+沿用已定镜位、路径、造型和动作，先排除遮挡或失焦。点名直读一项，交一句做法和一处可见变化，按方法第 4 节自查。只给灯名先问效果，含混时只问能区分做法的一点。
 
 **光源定位**
 
@@ -45,7 +45,7 @@ description: 按指定问题交一句用光做法和一处可见变化。为人�
 
 - [落影位置](references/methods/03.surface/01.shadow.md)
 - [接触阴影](references/methods/03.surface/02.contact.md)
-- [镜面高光](references/methods/03.surface/03.specular.md)
+- [镜面高光](references/methods/03.surface/03.specular.md)　一运镜，金属亮边像贴纸或扫过字。
 - [透射层次](references/methods/03.surface/04.transmission.md)
 - [玻璃反射](references/methods/03.surface/05.reflection.md)
 - [表面纹理](references/methods/03.surface/06.texture.md)

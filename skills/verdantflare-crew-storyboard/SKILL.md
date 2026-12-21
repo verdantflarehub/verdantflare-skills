@@ -52,8 +52,8 @@ description: 按指定问题交一格画面决定和一句复核。从分场稿�
 
 - [动作相位](references/methods/03.timing/01.phase.md)
 - [交接覆盖](references/methods/03.timing/02.handover.md)
-- [读格时长](references/methods/03.timing/03.duration.md)
-- [剪接余量](references/methods/03.timing/04.bridge.md)
+- [读格时长](references/methods/03.timing/03.duration.md)　手机暂停能看清，连播却读不完。
+- [剪接余量](references/methods/03.timing/04.bridge.md)　前景扫过能不能换景？先标哪段能藏住变化。
 
 **正式帧状态**
 

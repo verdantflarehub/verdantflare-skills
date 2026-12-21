@@ -49,7 +49,7 @@ description: 声音与音乐设计专员，负责声音设计与同步。在项�
 **声部取舍**
 
 - [对白避让](references/methods/04.mix/01.duck.md)
-- [字尾保护](references/methods/04.mix/02.tail.md)
+- [字尾保护](references/methods/04.mix/02.tail.md)　停顿缩短后像断气或吞字，先听哪段？
 - [重叠取舍](references/methods/04.mix/03.overlap.md)
 - [音乐进退](references/methods/04.mix/04.music.md)
 

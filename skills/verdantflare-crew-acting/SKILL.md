@@ -77,7 +77,7 @@ description: 为既定人物设计一项能看见或听见的表演。可练基�
 - [坐姿](references/methods/05.movement/02.sitting.md)
 - [行走](references/methods/05.movement/03.walk.md)
 - [重心变化](references/methods/05.movement/04.balance.md)
-- [手部动作](references/methods/05.movement/05.hands.md)
+- [手部动作](references/methods/05.movement/05.hands.md)　指尖像碰到了却捏空，怎样握实？
 - [物体受力](references/methods/05.movement/06.load.md)
 
 **语言与听答**

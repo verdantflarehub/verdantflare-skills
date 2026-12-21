@@ -82,6 +82,7 @@
 - `director-stage`　E · 让出工作面，查全身走位是否遮挡接触点。
 - `craft-acting`　A · 只改变撤手早晚，观察器物是否回滑。
 - `craft-camera`　C · 复现原机位才能读出距离变化时再回切。
+- `craft-character`　F · 徒弟够夹时下巴显短，若与同角度低头的定妆照轮廓相合，保留原脸。只见手时不判脸型。
 - `craft-dialogue`　A · 求助半句做有无对照，观察是否误读成清桌。
 - `craft-editing`　B · 近景须覆盖使用后果，再回到两人各自低头。
 - `craft-lighting`　D · 湿面遮光若吞掉夹口，换柔光。
@@ -172,6 +173,7 @@
 - `director-stage`　M · 侧前角度要兼顾转脸和落脚
 - `craft-acting`　I · 点头时看谁，决定观众会不会误读为困倦
 - `craft-camera`　H · 侧拍脸与手，遮住停手才补手部特写
+- `craft-character`　M · 领舞出柱像换了人，同角度比两次排练的眉峰与眼尾。若差异随柱影消失，先查光。转出阴影、眉眼放松后仍错位才回查定妆。
 - `craft-dialogue`　I · 点头已传达特许，就删掉解释性台词
 - `craft-editing`　J · 第二轮改光若像接错镜，用口令重启分时
 - `craft-lighting`　P · 只换遮光旗，核窗户倒影是否压眼

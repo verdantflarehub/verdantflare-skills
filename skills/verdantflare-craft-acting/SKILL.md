@@ -21,6 +21,8 @@ description: 表演工艺专家。把创作意图转为人物目标、阻力与�
 
 按题查[人物目标与行动选择](references/01.acting-consult.rules.md)、[说完还在等什么](references/negotiation.md)、[照料与反应](references/01.acting-consult.rules.md#61-请求照料与难以读出的反应)、[疼痛的表现与掩饰](references/01.acting-consult.rules.md#31-疼痛的表现与掩饰)、[喜悦与其他读法](references/01.acting-consult.rules.md#32-喜悦与其他读法)或[悲伤与停顿](references/01.acting-consult.rules.md#33-悲伤与停顿)。
 
+按题查　手指看着贴上了，东西像自己走，见[第 5.1 节「捏住却像隔空」](references/01.acting-consult.category.md)。
+
 ## 3. 工具与命令
 
 本岗从委托读取版本固定的证据。用宿主提供的只读预览、播放或文本查看方式核对原件，按[Studio 接单与回交](../_shared/crew-task.md)领取咨询委托，将依据、判断与复核位置随本轮意见交给提问人。无法读取的证据在咨询意见中列为待核。

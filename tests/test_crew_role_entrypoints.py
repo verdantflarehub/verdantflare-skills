@@ -11,6 +11,28 @@ ANCHOR = "11-岗位分工与执行"
 
 
 class CrewRoleEntrypoints(unittest.TestCase):
+    def test_craft_symptoms_reach_the_same_section_from_home_and_consultation(self):
+        # A working link can still send a question to the wrong diagnosis.
+        for role in ("acting", "camera", "editing", "lighting", "sound"):
+            root = SKILLS / f"verdantflare-craft-{role}"
+            prefix = f"01.{role}-consult"
+            bank = f"{prefix}.category.md"
+            home = (root / "SKILL.md").read_text(encoding="utf-8")
+            entry = (root / "references" / f"{prefix}.entrypoint.md").read_text(encoding="utf-8")
+            source = (root / "references" / bank).read_text(encoding="utf-8")
+            sections = re.findall(r"^### (5\.\d+) (.+)$", source, re.M)
+            with self.subTest(role=role):
+                self.assertTrue(sections)
+                self.assertEqual(len({num for num, _ in sections}), len(sections))
+                for num, title in sections:
+                    label = f"[第 {num} 节「{title}」](references/{bank})"
+                    questions = [line.split(label)[0] for line in home.splitlines() if label in line]
+                    self.assertEqual(len(questions), 1, title)
+                    self.assertTrue(questions[0].strip(), title)
+                    anchor = num.replace(".", "") + "-" + title
+                    link = f"[{title}]({bank}#{anchor})"
+                    self.assertIn(questions[0] + link, entry)
+
     def test_crew_routes_every_deliverable_once(self):
         # The shared linter also accepts legacy 01.base-* packs without a routed entry.
         entries = sorted(SKILLS.glob("verdantflare-crew-*/SKILL.md"))

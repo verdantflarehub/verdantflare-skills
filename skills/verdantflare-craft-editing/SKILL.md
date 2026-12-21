@@ -23,6 +23,10 @@ description: 剪辑与连续性工艺专家，供导演和专员就剪点选择�
 
 涉及现实与主观段落转换时，按需读取[作品分析与方法候选](references/01.editing-consult.entrypoint.md#31-现实主观表达与省略的取舍)；候选不作为默认要求。
 
+按题查　前景扫过仍漏边，或关掉模糊还跳位，见[第 5.1 节「转场处闪一下」](references/01.editing-consult.category.md)。
+
+按题查　价签抢眼，没看懂本来要看的变化，见[第 5.2 节「只记住角标」](references/01.editing-consult.category.md)。
+
 ## 3. 工具与命令
 
 本岗从委托读取版本固定的证据。用宿主提供的只读预览、播放或文本查看方式核对原件，按[Studio 接单与回交](../_shared/crew-task.md)领取咨询委托，将依据、判断与复核位置随本轮意见交给提问人。无法读取的证据在咨询意见中列为待核。

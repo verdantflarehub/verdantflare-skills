@@ -34,10 +34,11 @@ metadata:
 
 **动态合成**
 
-- [贴补追踪](references/methods/02.composite/01.track.md)
-- [遮罩穿插](references/methods/02.composite/02.matte.md)
+- [贴补追踪](references/methods/02.composite/01.track.md)　印在实物上的图案沿表面打滑。
+- [遮罩穿插](references/methods/02.composite/02.matte.md)　前景经过时，手指反被贴片盖住。
 - [边缘融合](references/methods/02.composite/03.edge.md)
 - [旧影残留](references/methods/02.composite/04.shadow.md)
+- [移动标注](references/methods/02.composite/05.pointer.md)　箭头跟错人或部件，字能挪，引线端点该跟谁？
 
 **交付复建**
 

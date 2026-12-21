@@ -29,11 +29,11 @@ description: 剪辑与后期专员，负责段落剪辑与换镜。在项目导�
 
 **动作与视线**
 
-- [动作接点](references/methods/01.cut/01.match.md)
+- [动作接点](references/methods/01.cut/01.match.md)　在两条源片上定哪格切出、从哪格接入，含借遮挡换景。
 - [承重交替](references/methods/01.cut/02.load.md)
 - [视线接点](references/methods/01.cut/03.look.md)
 - [动势衔接](references/methods/01.cut/04.vector.md)
-- [视觉落点](references/methods/01.cut/05.attention.md)
+- [视觉落点](references/methods/01.cut/05.attention.md)　角标先抢眼，主动作没看见。
 
 **信息与反应**
 
@@ -64,7 +64,7 @@ description: 剪辑与后期专员，负责段落剪辑与换镜。在项目导�
 - [条次取舍](references/methods/05.revision/01.select.md)
 - [源时换算](references/methods/05.revision/02.clock.md)
 - [等长换镜](references/methods/05.revision/03.swap.md)
-- [局部对照](references/methods/05.revision/04.compare.md)
+- [局部对照](references/methods/05.revision/04.compare.md)　没说话的停顿能不能剪？先圈不可丢的反应。
 - [清晰度定位](references/methods/05.revision/05.clarity.md)
 
 ## 3. 工具与命令
