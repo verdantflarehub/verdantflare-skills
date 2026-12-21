@@ -879,7 +879,7 @@ class Package(unittest.TestCase):
                     self.assertTrue(excerpt.startswith(f"## {sec}. {title}\n"))
                 for marker in ("原题。", "反例。", "换题。"):
                     self.assertIn(marker, excerpt)
-                if role in {"crew-lighting", "crew-storyboard", "crew-shot", "crew-continuity"}:
+                if role not in {"crew-camera", "crew-movement"}:
                     # The short text is also the only evidence a text-only reader sees.
                     cue = next(line for title, _, line in routing.topics(vf.LIB, role)
                                if title == prefix + name)
@@ -959,6 +959,19 @@ class Package(unittest.TestCase):
                                    ("shoot", "edit"), scope=range(5, 6))
         for stage in ("story", "board", "shoot"):
             self.assertNotIn("审片单练｜", str(self.routed(brief="只练首个差异帧", stage=stage)))
+
+    def check_exercise_boundary(self, label, title, other, stage, outside):
+        # Script quotations and production requests must not activate a drill.
+        for instruction in ("不要练" + title, "台词里说只练" + title, "只练" + title + "和" + other):
+            response = self.routed(brief=instruction, stage=stage)
+            self.assertNotIn(label, str(response.get("candidate")))
+        for request in (dict(brief="按原委托交付", script="只练" + title, stage=stage),
+                        dict(brief="只练" + title, stage=outside)):
+            self.assertNotIn(label, str(self.routed(**request).get("candidate")))
+
+    def test_named_story_drills(self):
+        self.check_numbered_drills("crew-story", "叙事单练｜", [5, 5, 5, 5, 5], ("story",))
+        self.check_exercise_boundary("叙事单练｜", "人物动机", "当场目标", "story", "edit")
 
     def test_drill_revision_and_misdirected_index(self):
         from shutil import copytree
