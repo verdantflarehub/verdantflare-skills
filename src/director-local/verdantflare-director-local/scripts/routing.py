@@ -63,6 +63,7 @@ def topics(lib, role):
 # Match a requested exercise, never a technique mentioned in the script.
 # Titles and paths come from the same packaged indexes as find/read.
 DRILLS = {
+    "单镜单练｜": ("crew-shot", "execution", ("shoot",)),
     "分镜单练｜": ("crew-storyboard", "basic", ("board",)),
     "关键帧单练｜": ("crew-storyboard", "basic", ("frame",)),
     "运镜单练｜": ("crew-movement", "move", ("board", "shoot")),
@@ -89,8 +90,13 @@ def drill_file(lib, role, title):
         return None
     matches = []
     for index in base.glob("*.entrypoint.md"):
+        text = index.read_text(encoding="utf-8")
+        # A long entry can delegate its index to the matching packaged category.
+        category = index.with_suffix("").with_suffix(".category.md")
+        if category.name in text and category.is_file():
+            text += "\n" + category.read_text(encoding="utf-8")
         for label, path in re.findall(r"^- (\S+)见 methods/(\d{2}\.[a-z_]+/\d{2}\.[a-z_]+\.md)$",
-                                      index.read_text(encoding="utf-8"), re.M):
+                                      text, re.M):
             if label == name:
                 matches.append(path)
     if len(matches) == 1:

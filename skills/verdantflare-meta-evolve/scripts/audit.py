@@ -49,6 +49,15 @@ def inventory(folder):
         if name not in direct:
             issues.append(f"入口未链接 {name}")
         else:
+            # Follow only the entry's own, explicitly linked index, never arbitrary paths.
+            category = entry.with_name(entry.name.removesuffix(".entrypoint.md") + ".category.md")
+            if category.name in local_links(doc):
+                key = category.relative_to(base).as_posix()
+                if not category.exists():
+                    issues.append(f"分类页不存在 {key}")
+                else:
+                    extra, result["indexes"][key] = read(category)
+                    doc += "\n" + extra
             indexed.update(local_links(doc))
             for label, url in re.findall(r"^- (\S+)见 \[[^\]\n]+\]\((methods/[^\n)#]+)\)",
                                          CODE.sub("", doc), re.M):

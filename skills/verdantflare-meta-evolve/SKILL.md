@@ -30,4 +30,4 @@ python -X utf8 scripts/audit.py SKILL_DIR > BASELINE.json
 python -X utf8 scripts/audit.py SKILL_DIR --before BASELINE.json --focus METHOD_ID
 ```
 
-脚本只识别 `references/methods/NN.组/NN.方法.md` 下的单项约定。没有这种目录时列出现有入口，沿原文逐项核对。不能由零条记录推断岗位没有能力。另按目标库正常流程检查包、引用和实际交付。
+脚本只识别 `references/methods/NN.组/NN.方法.md` 下的单项约定。入口明确链接同目录、同名前缀的 `.category.md` 时，多读这一层分类并记录摘要。仍须能从技能首页直达方法。没有这种目录时列出现有入口，沿原文逐项核对。不能由零条记录推断岗位没有能力。另按目标库正常流程检查包、引用和实际交付。

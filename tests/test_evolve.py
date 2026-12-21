@@ -81,6 +81,38 @@ class MethodAuditTests(unittest.TestCase):
         self.assertIn("无法直达 demo.one", reasons)
         self.assertIn("入口未收录 demo.one", reasons)
 
+    def test_explicit_matching_category_only(self):
+        card = self.card("one")
+        category = self.entry.with_name("01.demo.category.md")
+        key = "references/" + category.name
+        category.write_bytes(self.entry.read_bytes())
+        self.entry.write_text(f"[group](./{category.name}#list)\n", encoding="utf-8")
+        first = audit.inventory(self.root)
+        self.assertFalse(first["issues"])
+        self.assertIn(key, first["indexes"])
+        card.write_text("# one｜sample\n" + card.read_text(encoding="utf-8"), encoding="utf-8")
+        category.write_text("- two见 [one](methods/01.group/01.one.md)\n", encoding="utf-8")
+        current = audit.inventory(self.root)
+        self.assertNotEqual(first["indexes"][key], current["indexes"][key])
+        self.assertIn("题名与方法不符 demo.one", current["issues"])
+        other = category.with_name("02.other.category.md")
+        other.write_bytes(category.read_bytes())
+        for link in [other.name, "../" + category.name, "./" + category.name + ".bak"]:
+            with self.subTest(link=link):
+                self.entry.write_text(f"[group]({link})\n", encoding="utf-8")
+                data = audit.inventory(self.root)
+                self.assertNotIn(key, data["indexes"])
+                self.assertIn("入口未收录 demo.one", data["issues"])
+        self.entry.write_text(f"[group]({category.name})\n", encoding="utf-8")
+        category.unlink()
+        self.assertIn(f"分类页不存在 {key}", audit.inventory(self.root)["issues"])
+        try:
+            category.symlink_to(self.index)
+        except OSError:
+            self.skipTest("symlinks unavailable")
+        with self.assertRaises(ValueError):
+            audit.inventory(self.root)
+
     def test_duplicate_method_and_incompatible_baseline(self):
         file = self.card("one")
         shutil.copyfile(file, self.folder / "02.two.md")

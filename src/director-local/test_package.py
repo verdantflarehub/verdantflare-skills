@@ -936,6 +936,13 @@ class Package(unittest.TestCase):
         for stage, term in (("frame", "动作相位"), ("board", "起幅状态"), ("shoot", "逐人定脸")):
             self.assertNotIn("单练｜", str(self.routed(brief="只练" + term, stage=stage).get("candidate")))
 
+    def test_named_shot_drills(self):
+        self.check_numbered_drills("crew-shot", "单镜单练｜", [5, 5, 4, 4, 4], ("shoot",))
+        actual = self.routed(brief="只练实际入模", stage="shoot")
+        self.assertEqual(actual["execution"]["topic"], "一个镜头只写当下能发生的变化")
+        self.assertNotEqual(actual["execution"]["revision"], actual["candidate"]["revision"])
+        self.assertNotIn("单镜单练｜", str(self.routed(brief="只练首帧冲突", stage="frame")))
+
     def test_drill_revision_and_misdirected_index(self):
         from shutil import copytree
         sys.path.insert(0, str(self.root / "scripts"))
