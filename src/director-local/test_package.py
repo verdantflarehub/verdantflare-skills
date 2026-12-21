@@ -297,6 +297,26 @@ class Package(unittest.TestCase):
                 self.assertIn(marker, rules)
                 self.assertIn("待验证", rules)
 
+    def test_acting_sources_are_separate_from_performance_directions(self):
+        refs = self.root / "assets" / "roles" / "crew-acting"
+        notes = (refs / "common/emotion-prompts.md").read_text(encoding="utf-8")
+        for source in ("MiniMax H3", "Higgsfield", "Emotion Scale"):
+            self.assertIn(source, notes)
+        usage = notes.split("## 5. ", 1)[1]
+        groups = re.findall(r"^- \*\*([A-Z]\d(?:、[A-Z]\d)*)。\*\* (.+)。$", usage, re.M)
+        self.assertTrue(groups)
+        methods = sorted((refs / "methods").glob("*/[0-9][0-9].*.md"))
+        self.assertEqual(len(methods), 48)
+        names = []
+        for method in methods:
+            body = method.read_text(encoding="utf-8")
+            names.append(re.search(r"^# ([^｜\n]+)｜", body, re.M)[1])
+        for tokens, row in groups:
+            for name in row.split("、"):
+                self.assertIn(name, names)
+            for token in tokens.split("、"):
+                self.assertIn("**" + token + " ", notes.split("## 3. ", 1)[0])
+
     def test_twelve_emotions_ship_with_executable_text_exercises(self):
         role = "crew-acting"
         entry = self.invoke("read", role, "01.performance.entrypoint.md", "2")
@@ -362,9 +382,15 @@ class Package(unittest.TestCase):
                 self.assertEqual(re.findall(r"^## (.+)$", body, re.M),
                                  ["1. 原子能力", "2. 工作流", "3. 规则", "4. 测试"])
                 for marker in ("crew.acting." + issue, "待验证", "触发", "来源", "判断", "做法",
-                               "代价与例外", "交给", "复核", "默认练习", "VF 动作段", "H3 ",
-                               "Higgsfield ", "反例", "换题"):
+                               "代价与例外", "交给", "复核", "默认练习", "VF 动作段", "本场演法",
+                               "辨别", "反例", "换题"):
                     self.assertIn(marker, body)
+                self.assertNotRegex(body, r"Higgsfield|\bH3\b|emotion-prompts\.md|https?://")
+                if category == "01.emotion":
+                    self.assertRegex(body, r"分寸对照。[^\n]+轻，[^\n]+中，[^\n]+强，")
+                    self.assertIn("强弱复核。", body.split("## 4. 测试", 1)[1])
+                else:
+                    self.assertNotIn("分寸对照。", body)
                 self.assertEqual(sum(line.startswith("|") for line in body.splitlines()), 6)
                 # Some emotions use a counterfactual rather than a change of timing.
                 contrast = "时点对照"
@@ -656,8 +682,10 @@ class Package(unittest.TestCase):
                 lesson = self.invoke("read", "crew-acting", card, "2")
                 self.assertIn(excluded, lesson, "Excluded cue missing from source exercise")
                 for item in ("面部特写", "眼神与呼吸近景", "身体中全景", "对手戏", "VF 动作段",
-                             "H3 ", "Higgsfield "):
+                             "本场演法", "辨别"):
                     self.assertIn(item, lesson)
+                self.assertRegex(lesson, r"(?m)^\*\*本场演法。\*\* [^\n]{12,}")
+                self.assertRegex(lesson, r"(?m)^\*\*辨别。\*\* [^\n]*？")
                 self.assertRegex(lesson, r"(?m)^> [A-Z].+\.$")
                 self.assertIn("裁切复核", self.invoke("read", "crew-acting", card, "4"))
                 self.assertNotIn("crew-camera", result["crew"])
