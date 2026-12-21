@@ -943,6 +943,14 @@ class Package(unittest.TestCase):
         self.assertNotEqual(actual["execution"]["revision"], actual["candidate"]["revision"])
         self.assertNotIn("单镜单练｜", str(self.routed(brief="只练首帧冲突", stage="frame")))
 
+    def test_named_continuity_drills(self):
+        self.check_numbered_drills("crew-continuity", "审片单练｜", [5, 5, 4, 4, 4],
+                                   ("edit",), scope=range(1, 5))
+        self.check_numbered_drills("crew-continuity", "场记单练｜", [5, 5, 4, 4, 4],
+                                   ("shoot", "edit"), scope=range(5, 6))
+        for stage in ("story", "board", "shoot"):
+            self.assertNotIn("审片单练｜", str(self.routed(brief="只练首个差异帧", stage=stage)))
+
     def test_drill_revision_and_misdirected_index(self):
         from shutil import copytree
         sys.path.insert(0, str(self.root / "scripts"))
