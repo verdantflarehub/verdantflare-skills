@@ -75,6 +75,7 @@ DRILLS = {
     "剪辑单练｜": ("crew-editing", "cut", ("edit",)),
     "角色单练｜": ("crew-character", "character", ("board", "frame")),
     "场景单练｜": ("crew-set", "set", ("board", "frame")),
+    "台词单练｜": ("crew-dialogue", "dialogue", ("story", "shoot")),
 }
 
 
