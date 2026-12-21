@@ -90,6 +90,18 @@ class MethodAuditTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 audit.compare(data, old)
 
+    def test_valid_paths_swapped_between_named_methods(self):
+        for index, title in enumerate(("wide", "tight"), 1):
+            file = self.card(title, f"{index:02d}")
+            file.write_text("# " + title + "｜example\n" + file.read_text(encoding="utf-8"),
+                            encoding="utf-8")
+        self.assertFalse(audit.inventory(self.root)["issues"])
+        old = self.index.read_text(encoding="utf-8")
+        self.index.write_text(old.replace("[wide]", "[tight]").replace("[tight](references/methods/01.group/02.",
+                              "[wide](references/methods/01.group/02."), encoding="utf-8")
+        issues = audit.inventory(self.root)["issues"]
+        self.assertCountEqual(issues, ["题名与方法不符 demo.wide", "题名与方法不符 demo.tight"])
+
     def test_no_linked_external_method(self):
         sample = self.card("one")
         (self.folder / "02.alias.md").symlink_to(sample)

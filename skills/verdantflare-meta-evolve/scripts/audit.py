@@ -37,6 +37,11 @@ def inventory(folder):
     refs = base / "references"
     if refs.is_symlink() or (refs / "methods").is_symlink():
         raise ValueError("不能跨链接目录盘点")
+    # Compare labels as well as sets of paths: two valid links can be transposed.
+    labels = {}
+    for label, url in re.findall(r"^- \[([^\]\n]+)\]\((?:\./)?references/(methods/[^\n)#]+)\)",
+                                 CODE.sub("", root), re.M):
+        labels.setdefault(unquote(url), set()).add(label)
     indexed = set()
     for entry in sorted(refs.glob("[0-9][0-9].*.entrypoint.md")):
         name = entry.relative_to(base).as_posix()
@@ -45,6 +50,9 @@ def inventory(folder):
             issues.append(f"入口未链接 {name}")
         else:
             indexed.update(local_links(doc))
+            for label, url in re.findall(r"^- (\S+)见 \[[^\]\n]+\]\((methods/[^\n)#]+)\)",
+                                         CODE.sub("", doc), re.M):
+                labels.setdefault(unquote(url), set()).add(label)
     cards = refs / "methods"
     for file in sorted(cards.glob("*/*.md")):
         if not NUMBERED.fullmatch(file.relative_to(cards).as_posix()):
@@ -58,6 +66,9 @@ def inventory(folder):
             continue
         key = ids[0]
         result["methods"][key] = {"file": name, "sha256": digest}
+        heading = re.search(r"^# ([^｜\n]+)｜", text, re.M)
+        if heading and labels.get(file.relative_to(refs).as_posix(), set()) - {heading[1]}:
+            issues.append(f"题名与方法不符 {key}")
         parts = re.split(r"^## (.+?) *$", text, flags=re.M)
         if parts[1::2] != [f"{n}. {s}" for n, s in enumerate(SECTIONS, 1)] or not all(
             body.strip() for body in parts[2::2]
