@@ -7,7 +7,7 @@ description: 按场次交付无人空景、空间白模、盲区诊断与美术�
 
 ## 1. 范围与边界
 
-接单、续作与返修时须执行[岗位分工与执行](../_shared/crew-task.md#11-岗位分工与执行)，再按本岗方法处理本次委托。按剧本先交空间和材质试样，给摄影、灯光与道具共享尺度和开口。使用执行导演派发的同版场次简报，缺项只挂起依赖它的交付。
+接单、续作与返修时须执行[第 1.1 节「岗位分工与执行」](../_shared/crew-task.md)，再按本岗方法处理本次委托。按剧本先交空间和材质试样，给摄影、灯光与道具共享尺度和开口。使用执行导演派发的同版场次简报，缺项只挂起依赖它的交付。
 
 承接空景、白模、盲区补拍与可漫游片场包，向摄影、运镜与单镜交接可复用视角。写实世界交付前须核对冷启动实机截图。区块划界扩建不在本岗当前范围。
 
@@ -24,7 +24,45 @@ description: 按场次交付无人空景、空间白模、盲区诊断与美术�
 
 正式场景出图、片场取景交接和编写 `deliverables/sets.md` 时读取 [公共规则与 `sets.md` 总册规范](references/00.common.rules.md)。
 
-交摄影和灯光复核同一空间的尺度、开口与相邻视角，盲区单列。按[汇报与停止](../_shared/crew-task.md#3-汇报与停止)处理返修和待审项。沿用同一审核记录，保留版本、证据和实际决定。
+交摄影和灯光复核同一空间的尺度、开口与相邻视角，盲区单列。按[第 3 节「汇报与停止」](../_shared/crew-task.md)处理返修和待审项。沿用同一审核记录，保留版本、证据和实际决定。
+
+**指定单练。** 沿同一空间基准，交一处位置关系与复测办法。已点名时直接读对应一项，按方法第 4 节自查。大小失真查尺度参照，反拍认不出原处查反向还原。有歧义时只确认会改变做法的条件。正式委托沿用原交付。
+
+**空间基准**
+
+- [尺度参照](references/methods/01.scale/01.unit.md)
+- [地面标高](references/methods/01.scale/02.ground.md)
+- [空间原点](references/methods/01.scale/03.origin.md)
+- [纵深层次](references/methods/01.scale/04.depth.md)
+- [区域邻接](references/methods/01.scale/05.adjacent.md)
+
+**通行与站位**
+
+- [通行净宽](references/methods/02.path/01.clearance.md)
+- [门扇开合](references/methods/02.path/02.swing.md)
+- [转身余量](references/methods/02.path/03.turn.md)
+- [相对站位](references/methods/02.path/04.position.md)
+- [交错通路](references/methods/02.path/05.cross.md)
+
+**可见面与反打**
+
+- [遮挡判断](references/methods/03.view/01.occlusion.md)
+- [反向还原](references/methods/03.view/02.reverse.md)
+- [盲区定位](references/methods/03.view/03.blind.md)
+- [外观对齐](references/methods/03.view/04.surface.md)
+
+**重建复核**
+
+- [机位对应](references/methods/04.proof/01.pose.md)
+- [深度复核](references/methods/04.proof/02.residual.md)
+- [留出视点](references/methods/04.proof/03.holdout.md)
+- [替换保留](references/methods/04.proof/04.retain.md)
+
+**片场分层**
+
+- [动态接地](references/methods/05.runtime/01.contact.md)
+- [动静分离](references/methods/05.runtime/02.layers.md)
+- [材质还原](references/methods/05.runtime/03.finish.md)
 
 ## 3. 工具与命令
 
