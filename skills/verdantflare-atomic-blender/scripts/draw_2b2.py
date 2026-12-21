@@ -75,15 +75,26 @@ def plan(out,font,video,model):
         a,b,c,e,z,Z=r
         if group=="wall":
             rect(a,b,c,e,ink)
+        elif "wet" in model and name in ("Wardrobe side","Wardrobe return"):
+            rect(a,b,c,e,"#fffefc","#829394",2)
         elif group=="fit" and z<1.25 and name not in ("Spout","Drum","Basin","Sink"):
             rect(a,b,c,e,"#fffefc","#829394",2)
-    for y in [4.84,5.95]:
-        for x in [.235,10.585]:
-            d.rounded_rectangle([xy(x,y),xy(x+.44,y+.64)],radius=15,outline=slate,width=3,fill="#edf4f4")
-            d.ellipse([xy(x+.20,y+.30),xy(x+.24,y+.34)],fill=slate)
-    for x in [.65,10.62]:
-        d.ellipse([xy(x-.31,7.11),xy(x+.31,7.5)],fill=paper,outline=slate,width=3)
-        d.ellipse([xy(x-.22,7.17),xy(x+.22,7.44)],outline=slate,width=2)
+    if "wet" in model:
+        for side, x, wc in [("A",.31,.626),("B",10.61,10.634)]:
+            v=model["wet"][side]
+            for y in v["centres"]:
+                d.rounded_rectangle([xy(x,y-.255),xy(x+.34,y+.255)],radius=10,outline=slate,width=3,fill="#edf4f4")
+            y=v["wc"]
+            for rx,ry in [(.286,.19),(.21,.13)]:
+                d.ellipse([xy(wc-rx,y-ry),xy(wc+rx,y+ry)],fill=paper,outline=slate,width=2)
+    else:
+        for y in [4.84,5.95]:
+            for x in [.235,10.585]:
+                d.rounded_rectangle([xy(x,y),xy(x+.44,y+.64)],radius=15,outline=slate,width=3,fill="#edf4f4")
+                d.ellipse([xy(x+.20,y+.30),xy(x+.24,y+.34)],fill=slate)
+        for x in [.65,10.62]:
+            d.ellipse([xy(x-.31,7.11),xy(x+.31,7.5)],fill=paper,outline=slate,width=3)
+            d.ellipse([xy(x-.22,7.17),xy(x+.22,7.44)],outline=slate,width=2)
     d.rounded_rectangle([xy(2.14,6.21),xy(2.75,7.63)],radius=36,fill="#dcecf0",outline=slate,width=3)
     label(2.445,6.95,"浴缸",23)
     line([(8.08,5.54),(9.08,7.35)],"#adc7ce",2)
