@@ -879,6 +879,15 @@ class Package(unittest.TestCase):
                     self.assertTrue(excerpt.startswith(f"## {sec}. {title}\n"))
                 for marker in ("原题。", "反例。", "换题。"):
                     self.assertIn(marker, excerpt)
+                if role in {"crew-lighting", "crew-storyboard", "crew-shot", "crew-continuity"}:
+                    # The short text is also the only evidence a text-only reader sees.
+                    cue = next(line for title, _, line in routing.topics(vf.LIB, role)
+                               if title == prefix + name)
+                    for field in ("触发", "判断", "做法", "复核"):
+                        value = re.search(rf"^- {field}：(.+)$", text, re.M)
+                        self.assertIsNotNone(value, field)
+                        self.assertIn(value[1], cue)
+                    self.assertNotIn("原题。", cue)
                 for stage in stages:
                     request = dict(brief="原场景和站位保留", problem="只练" + name, stage=stage)
                     plan = routing.route(request, vf.LIB, manifest)
