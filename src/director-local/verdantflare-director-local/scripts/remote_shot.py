@@ -39,14 +39,84 @@ def frame_request(spec, source):
     return req
 
 
-def prepare(spec, call, schemas, manifest):
+def selected_image(spec, call):
+    task = spec["image_task_id"]
+    require(re.fullmatch(r"imgtask-[a-f0-9]{16}", task) and re.fullmatch(r"[0-9a-f]{64}", spec["sha256"]),
+            "需要已选 MOSS 图的任务号和完整摘要")
+    row = call("image.result", {"task_id":task})
+    meta, outputs = row.get("metadata") or {}, row.get("outputs") or []
+    require(row.get("task_id")==task and row.get("project_id")==spec["project_id"]
+            and row.get("sha256")==spec["sha256"] and not row.get("error")
+            and meta.get("engine")==vf.ENGINE and meta.get("model")==vf.IMAGE_MODEL
+            and meta.get("task_id")==task and len(outputs)==1, "原图不可见或项目、模型、摘要已变化")
+    out = outputs[0]
+    require(out.get("artifact_id")==row.get("artifact_id") and out.get("sha256")==spec["sha256"]
+            and out.get("size_bytes")==row.get("size_bytes") and type(row.get("size_bytes")) is int
+            and row["size_bytes"]>0 and re.fullmatch(r"art-[a-f0-9]{16}",row.get("artifact_id",""))
+            and (out.get("width"),out.get("height"))==delivery.canvas(spec["aspect_ratio"])
+            and out.get("media_type") in ("image/png","image/jpeg","image/webp")
+            and re.fullmatch(r"[A-Za-z0-9_-]+\.(?:png|jpg|jpeg|webp)",row.get("filename",""),re.I),
+            "需同一原图、可核对的画幅和文件信息")
+    return dict(project_id=spec["project_id"],image_task_id=task,sha256=spec["sha256"],
+                size=row["size_bytes"],filename=row["filename"])
+
+
+def transfer(spec, call, schemas, folder, allow_write):
+    # The binding file contains no download location, media or credentials.
+    selected = selected_image(spec,call)
+    key = "vf-image-"+digest(selected)
+    path = folder/"image-handoff.json"
+    fresh = not path.exists()
+    if fresh:
+        require(allow_write,"先用 shot-prepare 完成原图交接，审核与投送不得补写")
+        for name, fields in vf.HANDOFF.items():
+            require(fields<=set(schemas.get(name,{}).get("properties",{})),name+" 尚未支持 VF 内部交接")
+        archive = call("image.archive_for_video",dict(project_id=spec["project_id"],
+                       task_id=spec["image_task_id"],expected_sha256=spec["sha256"]))
+        require(archive.get("status")=="archived" and all(archive.get(k)==v for k,v in selected.items()),
+                "归档与原图不符，停止导入")
+        ref = archive.get("source_content_ref")
+    else:
+        old = read(path)
+        require(old.get("selection")==selected and old.get("revision_id")==spec["revision_id"],
+                "选图或修订变化，另起镜头目录重新审核")
+        ref = old["source_content_ref"]
+    require(isinstance(ref,dict) and set(ref)=={"store_id","artifact_id","version_id"} and
+            all(isinstance(x,str) and re.fullmatch(r"[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}",x)
+                for x in ref.values()), "缺少中央固定版本")
+    def matches(row):
+        return (row.get("status")=="committed" and row.get("source_verification")=="station_artifact"
+                and row.get("source_content_ref")==ref and row.get("purpose")=="reference"
+                and all(row.get(k)==v for k,v in selected.items()))
+    if fresh:
+        imported=call("video.import_prepare",dict(selected,source_content_ref=ref,
+                      idempotency_key=key,purpose="reference"))
+        require(matches(imported),"Video 尚未核验原图，请保留原键查询")
+        imp=imported.get("import_id")
+    else:
+        imp=old["import_id"]
+    require(isinstance(imp,str) and re.fullmatch("imp_[0-9a-f]{32}",imp),"无效的 Video 导入号")
+    src=call("video.import_status",dict(project_id=spec["project_id"],import_id=imp))
+    require(matches(src) and (not fresh or imported.get("artifact")==src.get("artifact")),
+            "交接回读与已选原图不符")
+    resolved=dict(spec,import_id=imp)
+    del resolved["image_task_id"]
+    frame_request(resolved,src)
+    if fresh:
+        vf.save(path,dict(selection=selected,source_content_ref=ref,revision_id=spec["revision_id"],import_id=imp))
+    return resolved,src
+
+
+def prepare(spec, call, schemas, manifest, folder=None, allow_write=False):
     from channel_contract import validate_schema
-    require(set(spec) == {"project_id","revision_id","import_id","sha256","shot_id","prompt",
+    moss = "image_task_id" in spec
+    source_key = "image_task_id" if moss else "import_id"
+    require(set(spec) == {"project_id","revision_id",source_key,"sha256","shot_id","prompt",
                           "duration_seconds","aspect_ratio","idempotency_key"},
-            "只接受单镜文字参数和 Video 导入凭证，缺少首帧时先核对来源")
+            "只接受单镜文字参数和一份 MOSS 或 Video 首帧凭证")
     vf.reject_transfer(spec)
     require(all(text(spec[k]) for k in spec if k != "duration_seconds")
-            and re.fullmatch("imp_[a-zA-Z0-9_-]+", spec["import_id"])
+            and (moss or re.fullmatch("imp_[a-zA-Z0-9_-]+", spec["import_id"]))
             and re.fullmatch("[a-zA-Z0-9_-]{1,128}", spec["idempotency_key"])
             and type(spec["duration_seconds"]) is int and 4 <= spec["duration_seconds"] <= 15,
             "无效的项目、镜号、时长、幂等键或导入编号")
@@ -55,7 +125,14 @@ def prepare(spec, call, schemas, manifest):
     head = call("project.open", dict(project_id=project, require_write=True))
     require(head.get("project_id") == project and head.get("can_write") is True
             and head.get("revision_id") == spec["revision_id"], "项目不可写或修订已改变")
-    src = call("video.import_status", dict(project_id=project, import_id=spec["import_id"]))
+    if moss:
+        require(folder is not None,"缺少本镜交接目录")
+        spec,src=transfer(spec,call,schemas,folder,allow_write)
+        after=call("project.open",dict(project_id=project,require_write=True))
+        require(all(after.get(k)==head[k] for k in ("project_id","can_write","revision_id")),
+                "交接期间项目修订或权限变化")
+    else:
+        src = call("video.import_status", dict(project_id=project, import_id=spec["import_id"]))
     req = frame_request(spec, src)
     pre = {k:v for k,v in req.items() if k != "idempotency_key"}
     for name, payload in (("video.preflight",pre),("video.create",req)):
@@ -127,6 +204,7 @@ def run(args,manifest,client):
     if args.host:
         # Host evidence is supplied by the connected agent. It is not an
         # authenticated online submission by this command.
+        require("image_task_id" not in spec,"仅宿主模式须从 Studio 执行同一交接并提供 Video 已核验导入号")
         evidence = read(folder/"host.json")
         schemas = evidence["schemas"]
         def call(name, params):
@@ -140,12 +218,17 @@ def run(args,manifest,client):
                 "Studio 单镜工具不完整，先运行 doctor --goal shot")
         if not schemas.get("video.preflight"):
             schemas["video.preflight"]=vf.inventory(client,config,exact="video.preflight").get("video.preflight")
+        if "image_task_id" in spec and args.command=="shot-prepare" and not (folder/"image-handoff.json").exists():
+            for tool in ("image.archive_for_video","video.import_prepare"):
+                schemas[tool]=vf.inventory(client,config,exact=tool).get(tool,{})
         def call(name, params):
             try:
+                if name in ("image.archive_for_video","video.import_prepare"):
+                    return client.call_mcp_tool(config,name,params)
                 return vf.retry_read(lambda:client.call_mcp_tool(config,name,params))
             except client.MCPToolError as exc:
                 raise ValueError(name+" "+exc.error["code"]+"，未投送，请核对当前服务和原项目") from exc
-    binding=prepare(spec,call,schemas,manifest)
+    binding=prepare(spec,call,schemas,manifest,folder,args.command=="shot-prepare" and not args.host)
     if args.command=="shot-prepare":
         return binding
     unit = read(folder/"unit.json")

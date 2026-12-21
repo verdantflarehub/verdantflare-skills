@@ -1152,7 +1152,7 @@ class Package(unittest.TestCase):
             a=first["arguments"]
             self.assertEqual(a["vf_destination"],"auto")
             self.assertNotIn("group_id",a)
-            self.assertTrue(a["vf_director"].startswith("0.1.9:"))
+            self.assertTrue(a["vf_director"].startswith("0.1.10:"))
             b=json.loads(invoke().stdout)["arguments"]
             self.assertNotEqual(a["vf_director"],b["vf_director"])
             self.assertEqual(a["commit_id"],b["commit_id"])
@@ -1248,7 +1248,7 @@ class Package(unittest.TestCase):
             import vf, video_client, production_gate
             evidence=json.loads(self.invoke("verify"))
             digest=hashlib.sha256((self.root/"manifest.json").read_bytes()).hexdigest()
-            prefix="0.1.9:"+digest+":"
+            prefix="0.1.10:"+digest+":"
             self.assertRegex(evidence["vf_director"],"^"+re.escape(prefix)+"[0-9a-f]{32}$")
             self.assertNotEqual(evidence["vf_director"],json.loads(self.invoke("verify"))["vf_director"])
             req=self.base/"diagnostic.json"
@@ -1314,6 +1314,15 @@ class Package(unittest.TestCase):
             self.assertIn("edit.render",check["missing"])
             self.assertEqual(vf.readiness("edit",vf.EDIT|vf.PROJECT)["state"],"blocked")
             self.assertEqual(vf.readiness("shot",tools,video=True)["state"],"blocked")
+            complete = dict(tools, **{"video.import_status":{}})
+            route = {"route":vf.ROUTE}
+            self.assertEqual(vf.readiness("shot",complete,video=route)["state"],"available")
+            self.assertEqual(vf.readiness("new-shot",complete,engine,route)["state"],"blocked")
+            complete.update({n:{"properties":dict.fromkeys(keys,{})} for n,keys in vf.HANDOFF.items()})
+            self.assertEqual(vf.readiness("new-shot",complete,engine,route)["state"],"available")
+            self.assertEqual(vf.readiness("new-shot",complete,engine,None)["state"],"blocked")
+            del complete["video.import_prepare"]["properties"]["source_content_ref"]
+            self.assertEqual(vf.readiness("new-shot",complete,engine,route)["state"],"blocked")
             request=self.base/"still.json"
             body=dict(project_id="p",engine=vf.ENGINE,model=vf.IMAGE_MODEL,idempotency_key="k")
             args=argparse.Namespace(command="call",tool="image.create",input=request)
