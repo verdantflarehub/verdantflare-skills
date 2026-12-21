@@ -1,4 +1,4 @@
 interface:
   display_name: "单项能力自我改进"
   short_description: "用原题改进单项判断，分别复核专员交件与专家诊断，衡量收益和取用成本"
-  default_prompt: "用 $verdantflare-meta-evolve 先留原题旧答。维护制作专员或工艺专家时走岗位工作流，区分漏选、缺例和缺判断。按授权做最小修订，用反例和换题复核，报告去留、证据与代价。"
+  default_prompt: "用 $verdantflare-meta-evolve 先留原题旧答。维护制作专员或工艺专家时走岗位工作流，区分漏选、缺例和缺判断。拉片时分开记录作品事实与推断，按所用模型和实片证据判定。按授权做最小修订，用反例和换题复核，报告去留、证据与代价。"
