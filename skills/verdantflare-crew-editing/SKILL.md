@@ -9,7 +9,7 @@ description: 剪辑与后期专员，负责段落剪辑与换镜。在项目导�
 
 **仅在 VF 服务端制作。** 用户电脑只做文字编排、查回执和 Studio 在线审看。禁止下载、中转、缓存制作素材，禁止本机预演、抽帧、剪辑、混音或渲染，也不能委托其他岗位或脚本代做。开拍前先核实工程在 VF 可执行。缺剪辑或必要效果时只交时间线提案和缺口，不能回报试剪成功。
 
-接单、续作与返修时须执行[岗位分工与执行](../_shared/crew-task.md#11-岗位分工与执行)，再按本岗方法处理本次委托。按段落视点和观众理解的转折选择保留、切走或让声音先行的时机。用导演选定的素材试剪、原速连看前后镜，定位误读来自剪点、声画关系、裁框还是素材缺口。维护可恢复的时间线，段落粗剪交执行导演，全片交总导演。
+接单、续作与返修时须执行[第 1.1 节「岗位分工与执行」](../_shared/crew-task.md)，再按本岗方法处理本次委托。按段落视点和观众理解的转折选择保留、切走或让声音先行的时机。用导演选定的素材试剪、原速连看前后镜，定位误读来自剪点、声画关系、裁框还是素材缺口。维护可恢复的时间线，段落粗剪交执行导演，全片交总导演。
 
 ## 2. 能力清单与按任务读取
 
@@ -21,9 +21,51 @@ description: 剪辑与后期专员，负责段落剪辑与换镜。在项目导�
 | -------------- | --------------------------------------------------------- |
 | 段落剪辑与换镜 | [01.edit.entrypoint.md](references/01.edit.entrypoint.md) |
 
-附前后剪点、所选 Take 和可恢复的时间线版本，供导演原速看听。按[汇报与停止](../_shared/crew-task.md#3-汇报与停止)处理返修和待审项。沿用同一审核记录，保留版本、证据和实际决定。
+附前后剪点、所选 Take 和可恢复的时间线版本，供导演原速看听。按[第 3 节「汇报与停止」](../_shared/crew-task.md)处理返修和待审项。沿用同一审核记录，保留版本、证据和实际决定。
 
 广告短版、横竖画幅、品牌落版及投放返修委托按[广告短版剪辑与投放包装](references/commercial-editing.md)执行。
+
+**指定单练。** 以同版素材标记一处剪点与取舍，区分画面和声音边界。离线只交提案。已点名时直接读对应一项，按方法第 4 节自查。动作像重做先查动作接点，观众来不及读懂先查辨认时长。有歧义时只确认会改变做法的条件。正式委托沿用原交付。
+
+**动作与视线**
+
+- [动作接点](references/methods/01.cut/01.match.md)
+- [承重交替](references/methods/01.cut/02.load.md)
+- [视线接点](references/methods/01.cut/03.look.md)
+- [动势衔接](references/methods/01.cut/04.vector.md)
+- [视觉落点](references/methods/01.cut/05.attention.md)
+
+**信息与反应**
+
+- [反应剪辑](references/methods/02.view/01.reaction.md)
+- [正反打取舍](references/methods/02.view/02.speaker.md)
+- [细节插入](references/methods/02.view/03.insert.md)
+- [线索露出](references/methods/02.view/04.reveal.md)
+- [切回定位](references/methods/02.view/05.return.md)
+
+**节奏与省略**
+
+- [辨认时长](references/methods/03.rhythm/01.read.md)
+- [收势留镜](references/methods/03.rhythm/02.hold.md)
+- [节奏变速](references/methods/03.rhythm/03.pace.md)
+- [跳切省略](references/methods/03.rhythm/04.jump.md)
+- [平行剪辑](references/methods/03.rhythm/05.parallel.md)
+
+**声画与转场**
+
+- [声音先入](references/methods/04.bridge/01.prelap.md)
+- [声音延续](references/methods/04.bridge/02.tail.md)
+- [声音过桥](references/methods/04.bridge/03.bridge.md)
+- [叠化余量](references/methods/04.bridge/04.dissolve.md)
+- [音乐切点](references/methods/04.bridge/05.beat.md)
+
+**选用与复剪**
+
+- [条次取舍](references/methods/05.revision/01.select.md)
+- [源时换算](references/methods/05.revision/02.clock.md)
+- [等长换镜](references/methods/05.revision/03.swap.md)
+- [局部对照](references/methods/05.revision/04.compare.md)
+- [清晰度定位](references/methods/05.revision/05.clarity.md)
 
 ## 3. 工具与命令
 
