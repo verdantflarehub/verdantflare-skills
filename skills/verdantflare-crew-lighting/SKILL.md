@@ -7,13 +7,9 @@ description: 按指定问题交一句用光做法和一处可见变化。为人�
 
 ## 1. 范围与边界
 
-接单、续作与返修时须执行[第 1.1 节「岗位分工与执行」](../_shared/crew-task.md)，再按本岗方法处理本次委托。先依时空设定出光源动机，取得同版空间与机位后试主反打，回收实际材质的受光结果。使用执行导演派发的同版场次简报，缺项只挂起依赖它的交付。
-
-承接影视镜头与场次的照明设计：无需导演手把手摆灯，默认按戏剧基调主动审查并调整实用光源（油灯、吊灯、窗光、火光等）的空间高度与挂位，按已定意图安排面部层次、受光色与眼神光，核对刻意保留的暗区；同时核对关键动作可读性、揭示拍点与相邻机位光向连续性。向场景、分镜、关键帧和执行导演交付光位调整提案、下游光影硬约束块与按机位对齐的预览。
+接单、续作与返修须执行[第 1.1 节「岗位分工与执行」](../_shared/crew-task.md)。依同版简报主动提光位，缺项只挂起相关交付。先定光源动机，按同版空间、机位核主反打和实际材质。向场景、分镜、关键帧与执行导演交光位提案、光影约束和对照画格。
 
 ## 2. 能力清单与按任务读取
-
-在场景图标主光来源和空间方向，再比较人物转头前后的鼻影、眼神光和背景受光。跨日夜沿用颜色关系，为各场另定亮暗和有动机的变化。 [跨镜画面风格方法](../verdantflare-crew-style/references/production-look.md)
 
 **表 2-1 交付物与入口**
 
@@ -21,9 +17,7 @@ description: 按指定问题交一句用光做法和一处可见变化。为人�
 | -------- | --------------------------------------------------------------------- |
 | 光位设计 | [01.light-plan.entrypoint.md](references/01.light-plan.entrypoint.md) |
 
-**已指明方法就直接读一项。** 按指定问题交一句用光做法和一处可见变化。固定机位、造型与动作。先查遮挡与失焦，能用光改变可见性时才调光。按方法第 4 节自查。
-
-**只描述现象时。** 先问哪处看不清。眼里少了亮点查“眼神光”，整张脸过暗先查“辅光范围”。前者核反射位置，后者核亮暗分布。按题名回查，核对触发条件。若两个判断会导向不同做法，只追问能区分它们的那一点。
+固定机位、造型与动作，先排除遮挡或失焦。点名直读一项，交一句做法和一处可见变化，按方法第 4 节自查。只给灯名先问效果，含混时只问能区分做法的一点。
 
 **光源定位**
 
@@ -32,6 +26,8 @@ description: 按指定问题交一句用光做法和一处可见变化。为人�
 - [入射高度](references/methods/01.source/03.height.md)
 - [实景灯显亮](references/methods/01.source/04.practical.md)
 - [反射补光](references/methods/01.source/05.bounce.md)
+- [远近衰减](references/methods/01.source/06.falloff.md)
+- [多源投影](references/methods/01.source/07.shadows.md)
 
 **人物塑形**
 
@@ -42,6 +38,8 @@ description: 按指定问题交一句用光做法和一处可见变化。为人�
 - [轮廓光](references/methods/02.shape/05.rim.md)
 - [眼神光](references/methods/02.shape/06.catchlight.md)
 - [剪影控制](references/methods/02.shape/07.silhouette.md)
+- [面部影型](references/methods/02.shape/08.pattern.md)
+- [多人分光](references/methods/02.shape/09.isolate.md)
 
 **材质与遮光**
 
@@ -52,6 +50,8 @@ description: 按指定问题交一句用光做法和一处可见变化。为人�
 - [玻璃反射](references/methods/03.surface/05.reflection.md)
 - [表面纹理](references/methods/03.surface/06.texture.md)
 - [杂散光限制](references/methods/03.surface/07.spill.md)
+- [投影尺度](references/methods/03.surface/08.shadow_scale.md)
+- [镜头眩光](references/methods/03.surface/09.flare.md)
 
 **光色与亮度**
 
@@ -59,6 +59,10 @@ description: 按指定问题交一句用光做法和一处可见变化。为人�
 - [明度分离](references/methods/04.tone/02.separation.md)
 - [光源冷暖](references/methods/04.tone/03.temperature.md)
 - [局部染色](references/methods/04.tone/04.tint.md)
+- [亮部保层](references/methods/04.tone/05.highlight.md)
+- [偏色校正](references/methods/04.tone/06.bias.md)
+- [显色保真](references/methods/04.tone/07.fidelity.md)
+- [色光浓度](references/methods/04.tone/08.chroma.md)
 
 **动态与跨镜用光**
 
@@ -67,13 +71,36 @@ description: 按指定问题交一句用光做法和一处可见变化。为人�
 - [过光区](references/methods/05.time/03.crossing.md)
 - [亮灯时点](references/methods/05.time/04.cue.md)
 - [明暗过渡](references/methods/05.time/05.ramp.md)
+- [双路换光](references/methods/05.time/06.crossfade.md)
+- [亮色接续](references/methods/05.time/07.match.md)
+- [异常闪变](references/methods/05.time/08.flicker.md)
+- [移动光源](references/methods/05.time/09.moving.md)
 
-同机位对照主光方向、脸部和关键动作是否可读，附光位图与需要改光的画格。按[第 3 节「汇报与停止」](../_shared/crew-task.md)处理返修和待审项。沿用同一审核记录，保留版本、证据和实际决定。
+**特效与动态灯光**
 
-接到广告委托时，按[商品试光与真实颜色](references/01.light-plan.workflow.md)执行。
+光束灯看光路，激光灯看线面，染色灯看铺色，频闪灯看明灭。追光灯看跟随，跑马灯看分区接力。常亮灯横纹查异常闪变。
+
+- [光束显形](references/methods/06.effects/01.beam.md)
+- [光束扫动](references/methods/06.effects/02.sweep.md)
+- [光束排列](references/methods/06.effects/03.array.md)
+- [激光造型](references/methods/06.effects/04.laser.md)
+- [区域铺色](references/methods/06.effects/05.wash.md)
+- [光色转换](references/methods/06.effects/06.change.md)
+- [频闪节奏](references/methods/06.effects/07.pulse.md)
+- [图案投光](references/methods/06.effects/08.gobo.md)
+- [追光跟随](references/methods/06.effects/09.follow.md)
+- [光斑收放](references/methods/06.effects/10.iris.md)
+- [切光边界](references/methods/06.effects/11.cut.md)
+- [分区追逐](references/methods/06.effects/12.chase.md)
+- [图案运动](references/methods/06.effects/13.spin.md)
+- [同步受光](references/methods/06.effects/14.response.md)
+- [不规则起伏](references/methods/06.effects/15.variance.md)
+- [荧光显色](references/methods/06.effects/16.fluor.md)
+- [空间渐色](references/methods/06.effects/17.gradient.md)
+- [雾层分离](references/methods/06.effects/18.haze.md)
+
+只说现象或需核商品真色时，查[光影问题辨别与商品试光](references/01.light-plan.workflow.md)。
 
 ## 3. 工具与命令
 
-从现有片场灯位、白模、实拍预览或正式参考取证。需要新预览时按授权使用图像制作或片场工具，记录其来源和版本。
-
-通过宿主的 verdantflare-atomic-project 能力登记项目数据，按[专员接单与回交](../_shared/crew-task.md)领取委托、报告进展和恢复待审任务。
+从片场灯位、白模、预览或正式参考取证。新预览须有授权，保留来源和版本。用 verdantflare-atomic-project 登记及[回交](../_shared/crew-task.md)。

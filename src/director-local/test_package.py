@@ -930,12 +930,67 @@ class Package(unittest.TestCase):
         self.assertEqual(manual["candidate"]["topic"], "机位单练｜平拍")
 
     def test_named_lighting_drills(self):
-        self.check_numbered_drills("crew-lighting", "光影单练｜", [5, 7, 7, 4, 5],
+        self.check_numbered_drills("crew-lighting", "光影单练｜", [7, 9, 9, 8, 9, 18],
                                    ("board", "frame", "shoot"))
         for text in ("别练主光方向", "只练眼神光和反打光向", "剧本里说只练眼神光"):
             self.assertNotIn("光影单练｜", str(self.routed(brief=text, stage="board")))
         self.assertNotIn("光影单练｜", str(self.routed(brief="不改原稿", script="只练眼神光")))
         self.assertNotIn("光影单练｜", str(self.routed(brief="只练眼神光", stage="edit")))
+
+    def test_lighting_effects_use_one_method_without_changing_the_scene(self):
+        for term, expected in [
+            ("光束灯", "光束显形"), ("扫光", "光束扫动"), ("交叉光束", "光束排列"),
+            ("激光灯", "激光造型"), ("染色灯", "区域铺色"), ("染色灯换色", "光色转换"),
+            ("频闪灯", "频闪节奏"), ("图案投射", "图案投光"),
+            ("追光灯", "追光跟随"), ("光圈收放", "光斑收放"), ("切光", "切光边界"),
+            ("跑马灯", "分区追逐"), ("旋转图案", "图案运动"), ("屏幕互动光", "同步受光"),
+            ("烛光起伏", "不规则起伏"), ("黑光灯", "荧光显色"), ("渐变铺色", "空间渐色"),
+            ("雾层受光", "雾层分离"),
+        ]:
+            with self.subTest(term=term):
+                alias = self.routed(problem="只练" + term, stage="shoot")["candidate"]
+                direct = self.routed(problem="只练" + expected, stage="shoot")["candidate"]
+                self.assertEqual(alias, direct)
+                self.assertEqual(alias["topic"], "光影单练｜" + expected)
+                self.assertEqual(alias["role"], "crew-lighting")
+                self.assertEqual(alias["text"].count("methods/06.effects/"), 1)
+        self.check_exercise_boundary("光影单练｜", "光束灯", "频闪灯", "frame", "edit")
+        for request in (dict(brief="台上有激光灯，沿用原照明"), dict(brief="灯具故障，不要频闪"),
+                        dict(brief="只练染色灯", locked="lighting"),
+                        dict(brief="只练区域铺色", problem="只练局部染色")):
+            candidate = self.routed(stage="frame", **request).get("candidate")
+            self.assertNotIn("methods/06.effects/", str(candidate))
+        manual = self.routed(brief="只练光束灯", role="crew-lighting", topic="光影单练｜过光区")
+        self.assertEqual(manual["candidate"]["topic"], "光影单练｜过光区")
+
+    def test_lighting_symptom_guide_covers_the_method_menu(self):
+        base = self.root / "assets/roles/crew-lighting"
+        guide = (base / "01.light-plan.workflow.md").read_text(encoding="utf-8")
+        symptoms, sep, handoff = guide.partition("## 2. 单项回交")
+        self.assertTrue(sep)
+        self.assertIn("## 3. 商品试光与真实颜色", handoff)
+        for method in (base / "methods").glob("*/*.md"):
+            name = re.search(r"^# (.+?)｜", method.read_text(encoding="utf-8"), re.M)[1]
+            self.assertIn(name, symptoms, method.name)
+
+    def test_lighting_skill_aliases_are_scoped_to_explicit_drills(self):
+        import sys
+        sys.path.insert(0, str(self.root / "scripts"))
+        self.addCleanup(sys.path.pop, 0)
+        import routing, vf
+
+        topics = {title for prefix, (role, _, _) in routing.DRILLS.items()
+                  for title, _, _ in routing.topics(vf.LIB, role) if title.startswith(prefix)}
+        names = {title.split("｜", 1)[1] for title in topics}
+        for term, expected in routing.LIGHTING_DRILL_ALIASES.items():
+            with self.subTest(term=term):
+                self.assertNotIn(term, names)
+                for stage in ("board", "frame", "shoot"):
+                    result = routing.named_drill(vf.LIB, stage, "只练" + term)
+                    self.assertEqual(result, ("lighting", "light", "光影单练｜" + expected))
+                for text in (term, "不要练" + term, "她说只练" + term, "只练" + term + "和扫光"):
+                    self.assertIsNone(routing.named_drill(vf.LIB, "shoot", text))
+                self.assertIsNone(routing.named_drill(vf.LIB, "edit", "只练" + term))
 
     def test_named_storyboard_drills(self):
         self.check_numbered_drills("crew-storyboard", "分镜单练｜", [5, 5, 4, 5, 4],
