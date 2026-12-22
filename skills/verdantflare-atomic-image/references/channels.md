@@ -33,4 +33,6 @@
 - **角色一致性边界**：`moss-image` 参考图（1–3 张实验性 R2I）不保证人物身份一致，角色 IP 一致性出图不选 `moss-image`；实测 `gemini-nano-banana-3` 在中远景真人全身多图合成中存在明显锁脸崩坏（`<5/10`），严禁将其直接用于真人角色中远景定妆或全身合成交付，须改用 ROI 人脸贴回或 PhotoCraft 精修兜底（该模型主攻单图/多轮编辑、中英文排版海报、数据图表与 `svg_layering`）。用户明确指定时如实说明限制，不自动切换收费渠道。
 - **失败不静默切渠道**：上游返回 `image_safety`、`prohibited_content`、`no_image_returned` 或预算/配额错误时保留原 `reason_code` 并停止；`moss-image` 无人场景 `moss_mode="edit"` 另须核对 `execution.mode=edit`、`conditioning_mode=moss_edit_reference_latents` 与 `weight_sha256_checked`。
 
+**Midjourney 速度档位**：技能默认不设置 `speed`（省略 `speed` / `--speed`），由服务端渠道策略决定（例如 `engine=midjourney` 会员渠道按账号策略 `default_speed` 决策，`engine=apimart` 按渠道默认策略执行）。仅在用户明确指定速度档位时才按需透传 `speed=fast` / `relax` / `turbo`；若用户或预设指定的档位账号未放开，按渠道返回处理，不自动换档或转单。
+
 Midjourney 会员渠道须显式指定 `engine=midjourney`；`midjourney-v9` / `midjourney-v8.2` / `midjourney-niji-8` 省略引擎仍走 APIMart。可选 `channel_account_id=default` 或 `acct_<8hex>`，指定后不换号；全部账号不可用时失败，不自动转单。预算为十进制字符串，单位 `gpu_minutes`，不能与 USD 相加。首验配置不匹配或能力未验证时保持关闭；目前编辑、遮罩与放大不得作为已启用能力使用。四候选以主图 `artifact_id` 和按序 `metadata.extra_artifact_ids` / `candidates` 收取，各图分别核验摘要与 K09；恢复沿原任务，只补收缺失候选，不重新生成。

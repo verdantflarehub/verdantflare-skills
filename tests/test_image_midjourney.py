@@ -27,6 +27,7 @@ class MidjourneyClientTests(unittest.TestCase):
         self.assertEqual(args["channel_account_id"], "default")
         self.assertEqual((args["budget_limit"], args["budget_unit"]), ("1.5", "gpu_minutes"))
         self.assertNotIn("resolution", args)
+        self.assertNotIn("speed", args)
 
     def test_default_models_keep_apimart(self):
         for model in ("midjourney-v9", "midjourney-v8.2", "midjourney-niji-8"):

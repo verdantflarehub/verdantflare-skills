@@ -21,6 +21,8 @@ description: 用户选择 VF 图像制作时，通过 VerdantFlare Image MCP 执
 
 人物五视图、半身照或 16:9 档案卡先读[人物设定技能](../verdantflare-crew-character/SKILL.md)；Project/World 接入遵循[共同接入规则](../_shared/project-world.md)，认证排查见[环境说明](../ENVIRONMENT.md)。
 
+**Midjourney 速度档位**：技能默认不设置 `speed`（省略 `speed` / `--speed`），由服务端渠道策略决定（例如 `engine=midjourney` 会员渠道按账号策略 `default_speed` 决策，`engine=apimart` 按渠道默认策略执行）。仅在用户明确指定速度档位时才按需透传 `speed=fast` / `relax` / `turbo`；若用户或预设指定的档位账号未放开，按渠道返回处理，不自动换档或转单。
+
 Midjourney 会员渠道须显式指定 `engine=midjourney`；`midjourney-v9` / `midjourney-v8.2` / `midjourney-niji-8` 省略引擎仍走 APIMart。可选 `channel_account_id=default` 或 `acct_<8hex>`，指定后不换号；全部账号不可用时失败，不自动转单。预算为十进制字符串，单位 `gpu_minutes`，不能与 USD 相加。首验配置不匹配或能力未验证时保持关闭；目前编辑、遮罩与放大不得作为已启用能力使用。四候选以主图 `artifact_id` 和按序 `metadata.extra_artifact_ids` / `candidates` 收取，各图分别核验摘要与 K09；恢复沿原任务，只补收缺失候选，不重新生成。
 
 ## 2. 能力清单与按任务读取

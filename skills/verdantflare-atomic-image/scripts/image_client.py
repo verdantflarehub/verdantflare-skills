@@ -1440,7 +1440,7 @@ def main() -> int:
     sub_gen.add_argument("--aspect-ratio", choices=["16:9", "9:16", "1:1", "4:3", "3:4", "3:2", "2:3"], default="16:9", help="画幅比例 (默认 16:9)")
     sub_gen.add_argument("--resolution", choices=["1k", "2k", "4k"], default=None, help="分辨率 (默认 2k)")
     sub_gen.add_argument("--upscale", choices=["2k", "4k"], default=None, help="Google Flow / APIMart 生成时可选超分/高清放大导出 (2k | 4k，默认关闭)")
-    sub_gen.add_argument("--speed", choices=["fast", "relax", "turbo"], default=None, help="APIMart Midjourney 速度档位 (fast | relax | turbo)")
+    sub_gen.add_argument("--speed", choices=["fast", "relax", "turbo"], default=None, help="可选 Midjourney 速度档位覆写 (fast | relax | turbo；默认不传，由服务端决定)")
     sub_gen.add_argument("--stylize", type=int, default=None, help="APIMart Midjourney --stylize [0, 1000]")
     sub_gen.add_argument("--chaos", type=int, default=None, help="APIMart Midjourney --chaos [0, 100]")
     sub_gen.add_argument("--weird", type=int, default=None, help="APIMart Midjourney --weird [0, 3000]")
