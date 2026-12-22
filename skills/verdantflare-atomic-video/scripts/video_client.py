@@ -347,6 +347,7 @@ def check_mcp_tools(config: MCPConfig, *, motion_transfer: bool = False) -> dict
                 "video.import",
                 "video.import_prepare",
                 "video.import_chunk",
+                "video.import_status",
                 "video.import_commit",
                 "artifact.read",
             ])
