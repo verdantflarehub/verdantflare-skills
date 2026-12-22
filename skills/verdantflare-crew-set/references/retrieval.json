@@ -1,0 +1,27 @@
+{
+  "schema": "vf.crew.retrieval/1",
+  "role": "crew-set",
+  "methods": [
+    {"id": "crew.set.unit", "entry": "01.spatial-whitebox.entrypoint.md", "stage": "frame", "aliases": ["房间像玩具", "门窗比例不对", "比例尺", "尺寸参照"], "exclude": ["演员跨镜变高", "镜头透视"]},
+    {"id": "crew.set.ground", "entry": "01.spatial-whitebox.entrypoint.md", "stage": "frame", "aliases": ["地面高差", "台阶落差", "站位高低", "地坪高度"], "exclude": ["眼平机位", "物体悬空"]},
+    {"id": "crew.set.origin", "entry": "01.spatial-whitebox.entrypoint.md", "stage": "frame", "aliases": ["坐标对不上", "对齐基准点", "布局叠不齐"], "exclude": ["时间码起点", "只换视角"]},
+    {"id": "crew.set.depth", "entry": "01.spatial-whitebox.entrypoint.md", "stage": "frame", "aliases": ["前后挤成一层", "空间太平", "远近距离"], "exclude": ["雾气糊在一起", "背景虚化"]},
+    {"id": "crew.set.adjacent", "entry": "01.spatial-whitebox.entrypoint.md", "stage": "frame", "aliases": ["房间怎么连", "房间相通", "从哪通往哪里", "中间经过哪里"], "exclude": ["通道宽度", "真实步速"]},
+    {"id": "crew.set.clearance", "entry": "01.spatial-whitebox.entrypoint.md", "stage": "frame", "aliases": ["并排通行", "能过两个人", "通道最窄处", "净空宽度"], "exclude": ["门扇扫过", "转角卡住"]},
+    {"id": "crew.set.swing", "entry": "01.spatial-whitebox.entrypoint.md", "stage": "frame", "aliases": ["开门会撞", "柜门打开", "开合范围", "门扇挡路"], "exclude": ["通道本身太窄", "接镜门开度"]},
+    {"id": "crew.set.turn", "entry": "01.spatial-whitebox.entrypoint.md", "stage": "frame", "aliases": ["拐弯卡住", "转角过不去", "掉头空间"], "exclude": ["角色原地转脸", "直道太窄"]},
+    {"id": "crew.set.position", "entry": "01.spatial-whitebox.entrypoint.md", "stage": "frame", "aliases": ["两人间距", "谁靠近窗", "左右站位", "相对位置"], "exclude": ["演员站姿", "切后跳轴"]},
+    {"id": "crew.set.cross", "entry": "01.spatial-whitebox.entrypoint.md", "stage": "frame", "aliases": ["迎面交错", "相向通行", "机位与人撞上", "交会让路"], "exclude": ["两人并排行走", "画面遮住动作"]},
+    {"id": "crew.set.occlusion", "entry": "02.blindspot-and-look.entrypoint.md", "stage": "frame", "aliases": ["视线被挡", "机位看不到", "从这个高度能看见吗"], "exclude": ["缺少背面参考", "后期遮罩"]},
+    {"id": "crew.set.reverse", "entry": "02.blindspot-and-look.entrypoint.md", "stage": "frame", "aliases": ["反过来拍", "反打看门窗", "回头看布局", "门窗左右反了"], "exclude": ["反打灯光", "没有背面依据"]},
+    {"id": "crew.set.blind", "entry": "02.blindspot-and-look.entrypoint.md", "stage": "frame", "aliases": ["哪一面没拍到", "缺背面", "照片覆盖不全", "反面缺图", "视角没覆盖"], "exclude": ["已知布局还原", "一时被挡"]},
+    {"id": "crew.set.surface", "entry": "02.blindspot-and-look.entrypoint.md", "stage": "frame", "aliases": ["同一面墙颜色不同", "多张图材质不一致", "外观参照"], "exclude": ["写实层换光失真", "临时受光"]},
+    {"id": "crew.set.pose", "entry": "03.world-reconstruct.entrypoint.md", "stage": null, "aliases": ["相机外参对齐", "机位反求", "远近反向滑动"], "exclude": ["人物姿态", "原点偏移"]},
+    {"id": "crew.set.residual", "entry": "03.world-reconstruct.entrypoint.md", "stage": null, "aliases": ["换角度后错层", "横移视差", "深度偏差"], "exclude": ["色差", "留出视点"]},
+    {"id": "crew.set.holdout", "entry": "03.world-reconstruct.entrypoint.md", "stage": null, "aliases": ["没参与重建的角度", "新视角检验", "留出相机"], "exclude": ["训练视角对齐", "补拍一张"]},
+    {"id": "crew.set.retain", "entry": "03.world-reconstruct.entrypoint.md", "stage": null, "aliases": ["替换后布局变了", "换件不动空间", "只替一个部件"], "exclude": ["整体重建", "换镜头"]},
+    {"id": "crew.set.contact", "entry": "04.aaa-world-production.entrypoint.md", "stage": null, "aliases": ["几何穿地", "模型悬空", "碰撞面不对"], "exclude": ["只有阴影缺失", "后期贴补"]},
+    {"id": "crew.set.layers", "entry": "04.aaa-world-production.entrypoint.md", "stage": null, "aliases": ["动态物件重影", "移走后原位还有一份", "分离可动物"], "exclude": ["剪辑拖影", "残留阴影"]},
+    {"id": "crew.set.finish", "entry": "04.aaa-world-production.entrypoint.md", "stage": null, "aliases": ["换光后材质变样", "写实层和编辑层色差", "材质重照明"], "exclude": ["多张参考外观不同", "换灯显色"]}
+  ]
+}

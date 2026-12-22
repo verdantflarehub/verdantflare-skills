@@ -20,6 +20,63 @@ def local_links(doc):
     return {unquote(url).removeprefix("./") for url in LINK.findall(CODE.sub("", doc))}
 
 
+RETRIEVAL = "references/retrieval.json"
+PILOT_STAGES = {"crew-acting": "board", "crew-lighting": "frame", "crew-set": "frame",
+                "crew-continuity": "review", "crew-videoedit": "review"}
+
+
+def unique_object(pairs):
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError("检索表键重复")
+    return obj
+
+
+def check_retrieval(raw, role, owners, result):
+    """Compare the optional host index with the actual cards and delivery links."""
+    issues = result["issues"]
+    if role not in PILOT_STAGES:
+        issues.append(f"尚未核准检索阶段 {role}")
+        return
+    table = json.loads(raw, object_pairs_hook=unique_object)
+    if (not isinstance(table, dict) or set(table) != {"schema", "role", "methods"}
+            or table["schema"] != "vf.crew.retrieval/1" or table["role"] != role
+            or not isinstance(table["methods"], list) or not table["methods"]):
+        issues.append("检索表格式或岗位不符")
+        return
+    seen = {}
+    for row in table["methods"]:
+        if (not isinstance(row, dict) or set(row) != {"id", "entry", "stage", "aliases", "exclude"}
+                or not isinstance(row["id"], str)):
+            issues.append("检索项字段不符")
+            continue
+        mid = row["id"]
+        if mid in seen or mid not in owners or not mid.startswith(role.replace("-", ".") + "."):
+            issues.append(f"重复或未知检索编号 {mid}")
+            continue
+        seen[mid] = hashlib.sha256(json.dumps(row, sort_keys=True).encode()).hexdigest()
+        links = owners[mid]
+        if len(links) != 1 or row["entry"] != next(iter(links)):
+            issues.append(f"检索入口与交付不符 {mid}")
+        else:
+            dedicated = role == "crew-set" and row["entry"].startswith(("03.", "04."))
+            if row["stage"] != (None if dedicated else PILOT_STAGES[role]):
+                issues.append(f"检索阶段不符 {mid}")
+        for name in ("aliases", "exclude"):
+            terms = row[name]
+            if (not isinstance(terms, list) or (name == "aliases" and not terms)
+                    or any(not isinstance(t, str) or not t or t.strip() != t or not t.isprintable()
+                           or len(t) > 80 for t in terms) or len(set(terms)) != len(terms)):
+                issues.append(f"无效检索短语 {mid} {name}")
+                break
+        else:
+            if set(row["aliases"]) & set(row["exclude"]):
+                issues.append(f"检索与排除重叠 {mid}")
+    for mid in sorted(owners.keys() - seen.keys()):
+        issues.append(f"检索漏项 {mid}")
+    result["retrieval"] = seen
+
+
 def inventory(folder):
     base = folder.resolve()
     result = {"skill": base.name, "indexes": {}, "methods": {}, "issues": []}
@@ -42,13 +99,18 @@ def inventory(folder):
     for label, url in re.findall(r"^- \[([^\]\n]+)\]\((?:\./)?references/(methods/[^\n)#]+)\)",
                                  CODE.sub("", root), re.M):
         labels.setdefault(unquote(url), set()).add(label)
-    indexed = set()
+    indexed, entry_links = set(), {}
+    profile = base / RETRIEVAL
+    has_profile = profile.exists() or profile.is_symlink()
+    if has_profile != (RETRIEVAL in direct):
+        issues.append("检索表与首页链接不一致")
     for entry in sorted(refs.glob("[0-9][0-9].*.entrypoint.md")):
         name = entry.relative_to(base).as_posix()
         doc, result["indexes"][name] = read(entry)
         if name not in direct:
             issues.append(f"入口未链接 {name}")
         else:
+            entry_links[entry.name] = local_links(doc)
             # Follow only the entry's own, explicitly linked index, never arbitrary paths.
             category = entry.with_name(entry.name.removesuffix(".entrypoint.md") + ".category.md")
             if category.name in local_links(doc):
@@ -63,17 +125,25 @@ def inventory(folder):
                                          CODE.sub("", doc), re.M):
                 labels.setdefault(unquote(url), set()).add(label)
     cards = refs / "methods"
+    owners = {}
     for file in sorted(cards.glob("*/*.md")):
-        if not NUMBERED.fullmatch(file.relative_to(cards).as_posix()):
+        numbered = NUMBERED.fullmatch(file.relative_to(cards).as_posix())
+        if not numbered and not has_profile:
             continue
         name = file.relative_to(base).as_posix()
         text, digest = read(file)
         text = CODE.sub("", text)
         ids = IDENTIFIER.findall(text)
-        if len(ids) != 1 or ids[0] in result["methods"]:
+        if not numbered and not ids:
+            continue
+        if len(ids) != 1 or ids[0] in owners:
             issues.append(f"编号缺失或重复 {name}")
             continue
         key = ids[0]
+        owners[key] = {entry for entry, links in entry_links.items()
+                       if file.relative_to(refs).as_posix() in links}
+        if not numbered:  # A legacy delivery can be indexed without being a numbered L1 exercise.
+            continue
         result["methods"][key] = {"file": name, "sha256": digest}
         heading = re.search(r"^# ([^｜\n]+)｜", text, re.M)
         if heading and labels.get(file.relative_to(refs).as_posix(), set()) - {heading[1]}:
@@ -92,6 +162,9 @@ def inventory(folder):
         if link.startswith("methods/") and NUMBERED.fullmatch(short) and not (cards / short).is_file():
             issues.append(f"目标不存在 {link}")
     result["count"] = len(result["methods"])
+    if has_profile:
+        raw, result["indexes"][RETRIEVAL] = read(profile)
+        check_retrieval(raw, base.name.removeprefix("verdantflare-"), owners, result)
     return result
 
 
@@ -115,8 +188,18 @@ def compare(current, before, focus=None):
     }
     if removed:
         current["issues"].append("旧编号减少，核对迁移或误删")
+    old_rows, new_rows = before.get("retrieval", {}), current.get("retrieval", {})
+    if not isinstance(old_rows, dict):
+        raise ValueError("基线检索清单不符")
+    if old_rows or new_rows:
+        diff = {key for key in old_rows.keys() | new_rows.keys() if old_rows.get(key) != new_rows.get(key)}
+        current["delta"]["retrieval"] = sorted(diff)
+        if old_rows.keys() - new_rows.keys():
+            current["issues"].append("检索编号减少，核对遗漏或迁移")
+        if focus and diff - {focus}:
+            current["issues"].append("范围外检索变化 " + ", ".join(sorted(diff - {focus})))
     if focus:
-        if focus not in after:
+        if focus not in after and focus not in new_rows:
             current["issues"].append(f"未找到指定编号 {focus}")
         extra = (changed | added | removed) - {focus}
         if extra:

@@ -1,0 +1,28 @@
+{
+  "schema": "vf.crew.retrieval/1",
+  "role": "crew-continuity",
+  "methods": [
+    {"id": "crew.continuity.onset", "entry": "01.review.entrypoint.md", "stage": "review", "aliases": ["最早哪一格跳了", "首处穿帮", "第一次对不上"], "exclude": ["只记录可用区间", "故意跳切"]},
+    {"id": "crew.continuity.edge", "entry": "01.review.entrypoint.md", "stage": "review", "aliases": ["成片剪点错了", "切口附近跳变", "原素材对成片不对"], "exclude": ["原素材就有偏差", "重设时间线原点"]},
+    {"id": "crew.continuity.phase", "entry": "01.review.entrypoint.md", "stage": "review", "aliases": ["切完又做一遍", "接上少了一步", "动作重复", "动作跳过"], "exclude": ["编舞重复", "同一帧导出两次"]},
+    {"id": "crew.continuity.elision", "entry": "01.review.entrypoint.md", "stage": "review", "aliases": ["省略过程", "中间没拍", "是否允许跳过"], "exclude": ["动作重复", "意外丢帧"]},
+    {"id": "crew.continuity.scope", "entry": "01.review.entrypoint.md", "stage": "review", "aliases": ["返修波及哪几镜", "替换影响范围", "前后也要改吗"], "exclude": ["全片重剪", "已定替换区间"]},
+    {"id": "crew.continuity.turn", "entry": "01.review.entrypoint.md", "stage": "review", "aliases": ["转过来换人了", "切回像换人", "遮挡后变脸"], "exclude": ["第一次定脸", "只是光线变了"]},
+    {"id": "crew.continuity.scale", "entry": "01.review.entrypoint.md", "stage": "review", "aliases": ["跨镜身高变化", "近景人变大", "人和栏杆比例"], "exclude": ["场景初始尺度", "身体姿态"]},
+    {"id": "crew.continuity.wardrobe", "entry": "01.review.entrypoint.md", "stage": "review", "aliases": ["衣服接不上", "袖子换边", "衣层穿帮", "湿痕消失"], "exclude": ["设计新造型", "只有亮度变了"]},
+    {"id": "crew.continuity.hand", "entry": "01.review.entrypoint.md", "stage": "review", "aliases": ["换手了", "左右手拿反", "切回换成左手", "持物换边"], "exclude": ["排练递物", "道具换样式"]},
+    {"id": "crew.continuity.object", "entry": "01.review.entrypoint.md", "stage": "review", "aliases": ["杯中液面变了", "切回数量不对", "道具开合穿帮"], "exclude": ["持用手变化", "新道具设计"]},
+    {"id": "crew.continuity.course", "entry": "01.review.entrypoint.md", "stage": "review", "aliases": ["航向不对", "船头方向", "行进方向相反", "像要靠岸", "偏离航线"], "exclude": ["画面左右换位", "设计首次航线"]},
+    {"id": "crew.continuity.look", "entry": "01.review.entrypoint.md", "stage": "review", "aliases": ["正反打眼神接不上", "两人没在对看", "视线方向不符"], "exclude": ["排练对视", "镜头转焦"]},
+    {"id": "crew.continuity.axis", "entry": "01.review.entrypoint.md", "stage": "review", "aliases": ["跳轴", "人物左右颠倒", "前后位置换边"], "exclude": ["真实转弯", "已有过轴交代"]},
+    {"id": "crew.continuity.layout", "entry": "01.review.entrypoint.md", "stage": "review", "aliases": ["切到近景换了船", "场景接不上", "栏杆样式变了"], "exclude": ["重新设计空间", "只是景别改变"]},
+    {"id": "crew.continuity.light", "entry": "01.review.entrypoint.md", "stage": "review", "aliases": ["相邻镜头亮面换边", "光影穿帮", "剪完光向不连"], "exclude": ["设计新光位", "人物转身"]},
+    {"id": "crew.continuity.matte", "entry": "01.review.entrypoint.md", "stage": "review", "aliases": ["发丝边缘穿帮", "遮罩缺口", "边缘闪烁"], "exclude": ["制作遮罩", "物体接触阴影"]},
+    {"id": "crew.continuity.sync", "entry": "01.review.entrypoint.md", "stage": "review", "aliases": ["口型晚了", "声画不同步", "落地声音提前"], "exclude": ["台词发音", "声音桥"]},
+    {"id": "crew.continuity.ambience", "entry": "01.review.entrypoint.md", "stage": "review", "aliases": ["切镜底噪变了", "环境声断了", "空间听感不连"], "exclude": ["配乐改编", "动作声错位"]},
+    {"id": "crew.continuity.take", "entry": "02.script-supervision.entrypoint.md", "stage": "review", "aliases": ["哪条素材", "条次编号", "同名文件分辨", "逐条登记"], "exclude": ["选择最佳片段", "核对剪点"]},
+    {"id": "crew.continuity.range", "entry": "02.script-supervision.entrypoint.md", "stage": "review", "aliases": ["可用帧段", "起止帧", "首尾源帧", "有效区间"], "exclude": ["剪点建议", "序列落位"]},
+    {"id": "crew.continuity.state", "entry": "02.script-supervision.entrypoint.md", "stage": "review", "aliases": ["每条开头的姿势", "每条起止姿态", "收尾姿态", "初态末态", "按条次记动作"], "exclude": ["跨镜对比", "预设动作"]},
+    {"id": "crew.continuity.gap", "entry": "02.script-supervision.entrypoint.md", "stage": "review", "aliases": ["缺拍内容", "素材覆盖不足", "缺口清单", "补拍依据"], "exclude": ["确定重拍方案", "已拍完整"]}
+  ]
+}

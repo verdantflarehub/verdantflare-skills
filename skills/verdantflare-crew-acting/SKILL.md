@@ -91,7 +91,7 @@ description: 为既定人物设计一项能看见或听见的表演。可练基�
 - [倾听反应](references/methods/06.dialogue/05.listening.md)
 - [话轮控制](references/methods/06.dialogue/06.turn_taking.md)（接话）
 
-**需要辨别时再查。** 分不清相近要求时看[第 1 节「按委托选方法」](references/01.performance.category.md)。只知道类别时可查[第 2 节「分类」](references/01.performance.entrypoint.md)中对应的一组。已有材料仍不足以选定一项时只问一个问题。例如“恶心”指身体反胃，还是对某件事反感？多个独立目标并列时只问先练哪项。
+**需要辨别时再查。** [检索表](references/retrieval.json)只供初筛。相近要求看[第 1 节「按委托选方法」](references/01.performance.category.md)。仅知类别查[第 2 节「分类」](references/01.performance.entrypoint.md)中对应的一组。仍难区分只问一句。例如“恶心”指身体反胃，还是对某件事反感？多个独立目标并列时只问先练哪项。
 
 若同一句请求被拒后，人物下一次开口需要换办法，查[既有的听答与行动交接](references/methods/06.dialogue/negotiation.md)。
 

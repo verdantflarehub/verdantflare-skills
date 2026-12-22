@@ -1,0 +1,18 @@
+{
+  "schema": "vf.crew.retrieval/1",
+  "role": "crew-videoedit",
+  "methods": [
+    {"id": "crew.videoedit.origin", "entry": "01.timeline.entrypoint.md", "stage": "review", "aliases": ["源时码起点", "第零帧在哪", "时间线偏移", "对不上时间码"], "exclude": ["人物偏离站位", "相机原点"]},
+    {"id": "crew.videoedit.boundary", "entry": "01.timeline.entrypoint.md", "stage": "review", "aliases": ["两段接缝", "重帧", "少一格", "出点算不算", "前后段重叠"], "exclude": ["演员重复动作", "重新选剪点"]},
+    {"id": "crew.videoedit.sample", "entry": "01.timeline.entrypoint.md", "stage": "review", "aliases": ["变速漏帧", "导出动作消失", "一闪而过没了"], "exclude": ["源片没有动作", "有意删减"]},
+    {"id": "crew.videoedit.relink", "entry": "01.timeline.entrypoint.md", "stage": "review", "aliases": ["代理换原片", "高清回套", "替换代理", "素材重新链接"], "exclude": ["另选表演", "换画面文字"]},
+    {"id": "crew.videoedit.track", "entry": "01.timeline.entrypoint.md", "stage": "review", "aliases": ["图案打滑", "贴图跟不住", "物面跟踪"], "exclude": ["画外箭头", "固定字幕"]},
+    {"id": "crew.videoedit.matte", "entry": "01.timeline.entrypoint.md", "stage": "review", "aliases": ["前景挡不住", "遮挡关系反了", "人手被盖住"], "exclude": ["贴图滑动", "跟错目标"]},
+    {"id": "crew.videoedit.edge", "entry": "01.timeline.entrypoint.md", "stage": "review", "aliases": ["像贴纸", "合成白边", "接缝露馅", "边缘不融合"], "exclude": ["原物阴影", "贴片位置错误"]},
+    {"id": "crew.videoedit.shadow", "entry": "01.timeline.entrypoint.md", "stage": "review", "aliases": ["旧影子", "残影没擦掉", "替换后留影", "原物投影"], "exclude": ["前景遮挡", "现场打光"]},
+    {"id": "crew.videoedit.pointer", "entry": "01.timeline.entrypoint.md", "stage": "review", "aliases": ["箭头指错", "标签跟错", "标注跟到别人身上", "箭头指向", "标记跟随对象", "引线跑偏", "标注换人"], "exclude": ["固定字幕", "实物贴图"]},
+    {"id": "crew.videoedit.stem", "entry": "01.timeline.entrypoint.md", "stage": "review", "aliases": ["分轨交付", "音轨分开导出", "垫乐与人声分离", "重新混合", "分轨叠加"], "exclude": ["只调演员音量", "只导出成片"]},
+    {"id": "crew.videoedit.rebuild", "entry": "01.timeline.entrypoint.md", "stage": "review", "aliases": ["工程打不开", "换电脑重现", "缺依赖", "重新导出不一致"], "exclude": ["成片播放失败", "代理回套"]},
+    {"id": "crew.videoedit.promo", "entry": "01.timeline.entrypoint.md", "stage": "review", "aliases": ["预告断章取义", "宣传短剪", "原意被改了"], "exclude": ["新写宣传词", "普通重剪"]}
+  ]
+}
