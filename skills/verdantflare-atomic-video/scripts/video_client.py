@@ -259,8 +259,13 @@ def _mcp_json_request(config: MCPConfig, method: str, params: dict[str, Any]) ->
     return result
 
 
-def call_mcp_tool(config: MCPConfig, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
-    result = _mcp_json_request(config, "tools/call", {"name": name, "arguments": arguments})
+def call_mcp_tool(config: MCPConfig, name: str, arguments: dict[str, Any], *, via_gateway: bool = False) -> dict[str, Any]:
+    params = (
+        {"name": "studio.invoke_tool", "arguments": {"name": name, "arguments": arguments}}
+        if via_gateway
+        else {"name": name, "arguments": arguments}
+    )
+    result = _mcp_json_request(config, "tools/call", params)
     structured = result.get("structuredContent")
     content = result.get("content")
     textual = None
@@ -289,6 +294,23 @@ def call_mcp_tool(config: MCPConfig, name: str, arguments: dict[str, Any]) -> di
     return value
 
 
+def _discover_mcp_tool(config: MCPConfig, tool_name: str) -> dict[str, Any] | None:
+    response = call_mcp_tool(config, "studio.discover_tools", {"name": tool_name, "include_schema": True})
+    tools = response.get("tools")
+    if not isinstance(tools, list):
+        raise ProtocolError(f"studio.discover_tools returned an invalid response for {tool_name}")
+    for entry in tools:
+        if isinstance(entry, dict) and entry.get("name") == tool_name:
+            return entry
+    return None
+
+
+def _call_inventory_tool(config: MCPConfig, inventory: dict[str, Any], name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+    if inventory.get("invoke_via_gateway") and name in set(inventory.get("discovered_tools") or ()):
+        return call_mcp_tool(config, name, arguments, via_gateway=True)
+    return call_mcp_tool(config, name, arguments)
+
+
 def check_mcp_tools(config: MCPConfig, *, motion_transfer: bool = False) -> dict[str, Any]:
     names = set()
     schemas = {}
@@ -308,6 +330,44 @@ def check_mcp_tools(config: MCPConfig, *, motion_transfer: bool = False) -> dict
             raise ClientError("Video MCP tool pagination is invalid")
         cursors.add(cursor)
         params = {"cursor": cursor}
+    listed_names = set(names)
+    can_discover = "studio.discover_tools" in listed_names
+    invoke_via_gateway = "studio.invoke_tool" in listed_names
+    discovered_tools: set[str] = set()
+    if can_discover:
+        candidates = ["video.status", "video.result", "video.preflight"]
+        if motion_transfer:
+            candidates.append("video.motion_transfer")
+        else:
+            candidates.extend([
+                "video.create",
+                "video.capabilities",
+                "video.regenerate_2k",
+                "video.character_swap",
+                "video.import",
+                "video.import_prepare",
+                "video.import_chunk",
+                "video.import_commit",
+                "artifact.read",
+            ])
+        for tool_name in candidates:
+            if tool_name in names and isinstance(schemas.get(tool_name), dict) and schemas[tool_name].get("properties"):
+                continue
+            entry = _discover_mcp_tool(config, tool_name)
+            if entry is not None:
+                names.add(tool_name)
+                if isinstance(entry.get("inputSchema"), dict):
+                    schemas[tool_name] = entry["inputSchema"]
+                if tool_name not in listed_names:
+                    discovered_tools.add(tool_name)
+        if not motion_transfer and "video.create" not in names and "video.generate" not in names:
+            entry = _discover_mcp_tool(config, "video.generate")
+            if entry is not None:
+                names.add("video.generate")
+                if isinstance(entry.get("inputSchema"), dict):
+                    schemas["video.generate"] = entry["inputSchema"]
+                if "video.generate" not in listed_names:
+                    discovered_tools.add("video.generate")
     required = {"video.status", "video.result"}
     if motion_transfer:
         required.update({"video.preflight", "video.motion_transfer"})
@@ -317,9 +377,26 @@ def check_mcp_tools(config: MCPConfig, *, motion_transfer: bool = False) -> dict
         missing.append("video.create (or registered video.generate)")
     if missing:
         raise ClientError("Video MCP is missing required tools: " + ", ".join(missing))
-    capabilities = call_mcp_tool(config, "video.capabilities", {}) if not motion_transfer and "video.capabilities" in names else None
-    return {"status": "ok", "create_tool": create_tool, "tools": sorted(names), "schemas": schemas, "capabilities": capabilities,
-            "create_supports_title": 'title' in schemas.get(create_tool, {}).get('properties', {})}
+    inventory_meta = {
+        "invoke_via_gateway": invoke_via_gateway,
+        "discovered_tools": sorted(discovered_tools),
+    }
+    capabilities = (
+        _call_inventory_tool(config, inventory_meta, "video.capabilities", {})
+        if not motion_transfer and "video.capabilities" in names
+        else None
+    )
+    return {
+        "status": "ok",
+        "create_tool": create_tool,
+        "tools": sorted(names),
+        "schemas": schemas,
+        "capabilities": capabilities,
+        "create_supports_title": 'title' in schemas.get(create_tool, {}).get('properties', {}),
+        "discovery_mode": "lite" if can_discover and discovered_tools else "full",
+        "discovered_tools": sorted(discovered_tools),
+        "invoke_via_gateway": invoke_via_gateway,
+    }
 
 
 def _mcp_reference(value: str) -> dict[str, str]:
@@ -514,7 +591,7 @@ def generate_mcp(config: MCPConfig, args: argparse.Namespace) -> dict[str, Any]:
         if previous.get("video_task_id"):
             return {**previous["response"], "attempt_path": str(path)}
         raise ClientError("Submission is unresolved; retain the original attempt and reconcile it before retrying")
-    if "video.preflight" not in inventory["tools"] and route in {"grok", "h3-fasth3", "h3-singularity", "higgsfield", "google-flow"}:
+    if "video.preflight" not in inventory["tools"] and route in {"grok", "h3-fasth3", "h3-singularity", "higgsfield", "google-flow", "jimeng"}:
         raise ClientError("Selected route requires the deployed video.preflight adapter")
     if "video.preflight" in inventory["tools"]:
         preflight = {k: v for k, v in request.items() if k != "idempotency_key"}
@@ -522,7 +599,7 @@ def generate_mcp(config: MCPConfig, args: argparse.Namespace) -> dict[str, Any]:
             validate_tool(inventory, "video.preflight", preflight)
         except ValueError as exc:
             raise ClientError(str(exc)) from exc
-        attempt["preflight"] = call_mcp_tool(config, "video.preflight", preflight)
+        attempt["preflight"] = _call_inventory_tool(config, inventory, "video.preflight", preflight)
         quote = attempt["preflight"]
         if quote.get("can_submit") is False:
             reason = quote.get("blocked_reason") or quote.get("reason_code") or "preflight_blocked"
@@ -536,7 +613,7 @@ def generate_mcp(config: MCPConfig, args: argparse.Namespace) -> dict[str, Any]:
                 raise ClientError(str(exc)) from exc
     _save_mcp_attempt(path, attempt)
     try:
-        result = call_mcp_tool(config, inventory["create_tool"], {**request, **naming})
+        result = _call_inventory_tool(config, inventory, inventory["create_tool"], {**request, **naming})
         if getattr(args, 'title', None) is not None and not inventory.get('create_supports_title'):
             result = {**result, 'title_warning': 'host_does_not_support_title; requested title was not saved'}
     except Exception as exc:
@@ -616,7 +693,7 @@ def character_swap_mcp(config, args):
     if args.preflight_only:
         payload = {k: v for k, v in request.items() if k != "idempotency_key"}
         validate_tool(inventory, "video.preflight", payload)
-        return call_mcp_tool(config, "video.preflight", payload)
+        return _call_inventory_tool(config, inventory, "video.preflight", payload)
     return _submit_artifact_edit(config, args, inventory, request, "video.character_swap")
 
 
@@ -634,7 +711,7 @@ def motion_transfer_mcp(config, args):
     if args.preflight_only:
         payload = {**request, "operation": "motion_transfer"}
         validate_tool(inventory, "video.preflight", payload)
-        return call_mcp_tool(config, "video.preflight", payload)
+        return _call_inventory_tool(config, inventory, "video.preflight", payload)
     request["idempotency_key"] = args.idempotency_key
     return _submit_artifact_edit(config, args, inventory, request, "video.motion_transfer")
 
@@ -674,7 +751,7 @@ def _submit_artifact_edit(config, args, inventory, request, tool):
             validate_tool(inventory, "video.preflight", preflight)
         except ValueError as exc:
             raise ClientError(str(exc)) from exc
-        attempt["preflight"] = call_mcp_tool(config, "video.preflight", preflight)
+        attempt["preflight"] = _call_inventory_tool(config, inventory, "video.preflight", preflight)
         quote = attempt["preflight"]
         if tool == "video.motion_transfer" and isinstance(quote.get("error"), dict):
             raise MCPToolError({**quote["error"], "accepted": False})
@@ -692,7 +769,7 @@ def _submit_artifact_edit(config, args, inventory, request, tool):
             raise MCPToolError(error if isinstance(error, dict) else {"code": "preflight_blocked", "message": str(error), "accepted": False})
     _save_mcp_attempt(path, attempt)
     try:
-        result = call_mcp_tool(config, tool, {**request, **naming})
+        result = _call_inventory_tool(config, inventory, tool, {**request, **naming})
         if getattr(args, "title", None) is not None and not supports_title:
             result = {**result, "title_warning": "host_does_not_support_title; requested title was not saved"}
     except Exception as exc:
