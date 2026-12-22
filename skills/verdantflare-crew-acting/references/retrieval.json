@@ -10,7 +10,7 @@
     {"id": "crew.acting.disgust", "entry": "01.performance.entrypoint.md", "stage": "board", "aliases": ["嫌弃", "反感", "想躲开", "排斥接触"], "exclude": ["胃里翻腾", "美术太丑"]},
     {"id": "crew.acting.nervousness", "entry": "01.performance.entrypoint.md", "stage": "board", "aliases": ["忐忑", "坐立不安", "压力下绷紧", "心里发慌"], "exclude": ["气氛紧张", "工期紧张", "照录原话"]},
     {"id": "crew.acting.grievance", "entry": "01.performance.entrypoint.md", "stage": "board", "aliases": ["被冤枉", "不被理解", "受了气", "有苦说不出"], "exclude": ["愧对别人", "承认做错"]},
-    {"id": "crew.acting.disappointment", "entry": "01.performance.entrypoint.md", "stage": "board", "aliases": ["失落", "落空", "灰心", "泄气", "白高兴"], "exclude": ["仍在盼望", "只是没哭"]},
+    {"id": "crew.acting.disappointment", "entry": "01.performance.entrypoint.md", "stage": "board", "aliases": ["失落", "落空", "灰心", "泄气", "白高兴", "有点气馁", "显得气馁"], "exclude": ["仍在盼望", "只是没哭"]},
     {"id": "crew.acting.shame", "entry": "01.performance.entrypoint.md", "stage": "board", "aliases": ["羞耻", "无地自容", "没脸见人", "抬不起头"], "exclude": ["只是低头", "承担责任"]},
     {"id": "crew.acting.guilt", "entry": "01.performance.entrypoint.md", "stage": "board", "aliases": ["自责", "自己的错", "对不起别人", "觉得亏欠"], "exclude": ["只改道歉词", "害怕丢脸"]},
     {"id": "crew.acting.anticipation", "entry": "01.performance.entrypoint.md", "stage": "board", "aliases": ["盼着", "迫不及待", "等好消息", "满怀希望"], "exclude": ["喜讯已确认", "等待镜头"]},
@@ -48,7 +48,7 @@
     {"id": "crew.acting.pause", "entry": "01.performance.entrypoint.md", "stage": "board", "aliases": ["说到一半停住", "欲言又止", "句间留白"], "exclude": ["剪出停格", "配乐休止"]},
     {"id": "crew.acting.stress", "entry": "01.performance.entrypoint.md", "stage": "board", "aliases": ["台词重读", "话里强调", "语气重音"], "exclude": ["读音校对", "改词"]},
     {"id": "crew.acting.volume", "entry": "01.performance.entrypoint.md", "stage": "board", "aliases": ["压低声音", "耳语", "大声喊", "说话音量"], "exclude": ["混音增益", "调轨道音量"]},
-    {"id": "crew.acting.listening", "entry": "01.performance.entrypoint.md", "stage": "board", "aliases": ["听明白才反应", "听完再动", "听者反应", "提前点头"], "exclude": ["只调清晰度", "接话抢拍"]},
+    {"id": "crew.acting.listening", "entry": "01.performance.entrypoint.md", "stage": "board", "aliases": ["听明白才反应", "听完再动", "听者反应", "提前点头", "听清再动", "等他说完再"], "exclude": ["只调清晰度", "接话抢拍"]},
     {"id": "crew.acting.turn_taking", "entry": "01.performance.entrypoint.md", "stage": "board", "aliases": ["抢话", "插嘴", "接话时机", "让对方说完"], "exclude": ["一个人停顿", "替换台词"]},
     {"id": "crew.acting.reply", "entry": "01.performance.entrypoint.md", "stage": "board", "aliases": ["被拒后再争取", "改口继续问", "有条件答应"], "exclude": ["只调整停顿", "第一次开口"]}
   ]
