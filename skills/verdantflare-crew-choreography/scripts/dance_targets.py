@@ -164,11 +164,20 @@ def prompt_text(score, shot, start, stop, n):
     lines.extend([f"U{start} 起幅 {op['pose']}。全镜取景要求　{op['visible']}",
                   f"正片 U{start}–{stop-1} {shot['title']}"])
     for key, value in shot["prompt"].items():
-        lines.append(key + "　" + (remap(value, a, b, start) if key in ("动作秒点", "光束与肤质") else value))
+        lines.append(key + "　" + (remap(value, a, b, start) if key in ("动作秒点", "光束与肤质", "激光") else value))
     lines.append("起、到、收及眼／头肩／手／脚／发／衣依次标素材帧。已稳的部位维持支点。")
     for prior, _, e in walk(score):
+        music = e["music_cue"]
+        if music["status"] == "verified":
+            motion = next(m for m in e["motions"] if m["motion_id"] == music["motion_id"])
+            phase = music["phase"]
+            label = {"start": "起势", "hit": "命中", "settle": "收势"}[phase]
+            at = motion["phases"][phase]
+            if a <= at < b:
+                names = "、".join(motion["performers"])
+                lines.append(f"{local_frame(at)} 音乐　{names}{label}，{music['reason']}。")
         if prior["master_frames"][0] >= a:
-            break
+            continue
         for m in e["motions"]:
             for names, move in versions(m):
                 late = [label+"U"+str(start+move["follow"][k]-a) for label, k in zip(PARTS, FOLLOW)

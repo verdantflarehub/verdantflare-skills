@@ -51,6 +51,41 @@ class ScoreTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "依据缺失"):
             score.check_music(event, music, "test")
 
+    def test_unknown_phase_cannot_prove_timing(self):
+        cue = dict(status="verified", motion_id="m", phase="hit", accent_id="a", offset_frames=0, reason="踩")
+        music = dict(revision="test", evidence="test", zero_ms=0, fps=24,
+                     accents={"a": dict(ms=250, evidence="test")})
+        event = dict(music_cue=cue, motions=[dict(motion_id="m", phases=dict(hit=None))])
+        with self.assertRaisesRegex(ValueError, "相位"):
+            score.check_music(event, music, "test")
+
+    def test_independent_light_changes(self):
+        changes = [dict(master_frame=f, source_ms=ms, offset_frames=f-12, action=name)
+                   for f, ms, name in [(6, 250, "预亮"), (12, 500, "踏实"), (15, 625, "退光")]]
+        cue = dict(changes=changes, offset_frames=0)
+        self.assertEqual(score.light_changes(cue, 12, 0, 24, 24, "test"),
+                         [(250, "预亮"), (500, "踏实"), (625, "退光")])
+        for bad, lo, hi in [(cue, 0, 15), (dict(cue, changes=changes[::-1]), 0, 24),
+                            (dict(cue, offset_frames=1), 0, 24)]:
+            with self.assertRaisesRegex(ValueError, "光影"):
+                score.light_changes(bad, 12, lo, hi, 24, "test")
+
+    def test_music_phase_lands_in_next_shot(self):
+        cue = dict(status="verified", motion_id="m", phase="settle", reason="尾音收势")
+        motion = dict(motion_id="m", performers=["甲"], phases=dict(settle=26),
+                      follow={k: 23 for k in score.FOLLOW})
+        event = dict(music_cue=cue, motions=[motion])
+        first = dict(master_frames=[0, 24], director=dict(beats=[dict(dance=dict(events=[event]))]))
+        second = dict(shot_id="J02", master_frames=[24, 48], director=dict(beats=[]), title="续镜",
+                      transition=dict(blocking="入位", approach="柔光"), opening=dict(pose="稳", visible="脚"),
+                      prompt=dict(激光="1.125 收束"))
+        data = dict(shots=[first, second], cast=["甲"], performance_rules="排练")
+        text = target.prompt_text(data, second, 48, 72, 72)
+        self.assertIn("U50 音乐　甲收势，尾音收势", text)
+        self.assertIn("激光　2.125 收束", text)
+        cue["status"] = "unverified"
+        self.assertNotIn("音乐　", target.prompt_text(data, second, 48, 72, 72))
+
     def test_group(self):
         events = dict(a=dict(master_frame=5, motions=[dict(performers=["p"])]),
                       b=dict(master_frame=7, motions=[dict(performers=["q"])]),

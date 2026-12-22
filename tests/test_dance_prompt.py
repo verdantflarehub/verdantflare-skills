@@ -133,6 +133,21 @@ class DancePromptTest(unittest.TestCase):
                     entries={"1": dict(seconds=1, route="原位吸气。"),
                              "2": dict(seconds=2, route="两人收肘屈膝，重心回正。")})
 
+    def test_laser_round_trip_segment_and_missing_row(self):
+        self.score["fps"] = 24
+        self.shot["激光"] = "2.000 细束灭。2.500 从中轴向两翼开扇。"
+        text, singles, warnings = prompt.assemble(self.score)
+        self.assertFalse(warnings)
+        self.assertEqual(prompt.unpack(text, 24, ["甲", "乙"]), self.score)
+        self.assertIn("激光　0.000 细束灭。0.500 从中轴", singles[1])
+        limits = self.setup_segments()
+        limits["max_seconds"] = 4
+        baseline = prompt.native_prompt(self.score, 24)
+        _, part = segments.segment(self.score, limits)
+        self.assertIn("激光　3.000 细束灭。3.500 从中轴", part["prompt"])
+        bad = part["prompt"].split("激光　")[0].rstrip()
+        self.assertEqual(review.review(bad, 10000, baseline, 1)[0], 1)
+
     def test_segment_even_single_includes_prep(self):
         limits = self.setup_segments()
         part, = segments.segment(self.score, limits)

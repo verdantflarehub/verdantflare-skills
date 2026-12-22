@@ -106,11 +106,32 @@ def check_music(event, music, ctx):
     require(accent and accent.get("evidence") and cue.get("reason") and type(cue["offset_frames"]) is int,
             ctx, "缺少原曲位置或事先偏移依据")
     motion = next((m for m in event["motions"] if m["motion_id"] == cue["motion_id"]), None)
-    require(motion and cue["phase"] in motion["phases"], ctx, "重音未绑定动作相位")
+    phase = cue["phase"]
+    require(motion and phase in ("start", "hit", "settle")
+            and type(motion["phases"].get(phase)) is int, ctx, "重音未绑定已知动作相位")
     base = frame(accent["ms"] - music["zero_ms"], music["fps"])
     residual = motion["phases"][cue["phase"]] - base - cue["offset_frames"]
     require(abs(residual) <= 1, ctx, f"音乐落点超差 {residual} 帧")
     return True
+
+
+def light_changes(cue, f, start, stop, fps, ctx):
+    """Each change has its own clock. The cue offset identifies the principal change."""
+    changes = cue.get("changes", [])
+    times = []
+    rows = []
+    for change in changes:
+        ms, offset = change["source_ms"], change["offset_frames"]
+        lf = frame(ms, fps)
+        require(type(offset) is int and type(change["master_frame"]) is int and
+                lf == change["master_frame"] == f + offset and start <= lf < stop
+                and change["action"].strip(), ctx, "光影时点偏移或动作缺失")
+        times.append(ms)
+        rows.append((ms, change["action"]))
+    require(times == sorted(times) and (not changes or any(
+        item["offset_frames"] == cue["offset_frames"] for item in changes
+    )), ctx, "光影次序或主变化偏移错误")
+    return rows
 
 
 def check_groups(groups, events, cast):
@@ -262,6 +283,7 @@ def audit(score, original):
         start, stop = shot["master_frames"]
         require(shot["director"]["continuous_shot"] is True and shot["master_frames"] == fixed["master_frames"] and shot["title"] == fixed["title"],
                 sid, "镜界或四行原文改变，请核对差异")
+        require(("激光" in fixed["prompt"]) == ("激光" in shot["prompt"]), sid, "激光行增删")
         for col in fixed["prompt"]:
             require(shot["prompt"][col] == fixed["prompt"][col], sid, col+" 原文改变")
         require(all(shot["opening"][k].strip() for k in ("visible", "risk", "offscreen")) and
@@ -294,12 +316,7 @@ def audit(score, original):
                     c = e[cue]
                     require(c["beat"] == beat["beat_id"] and type(c["offset_frames"]) is int and
                             start <= f+c["offset_frames"] < stop and c["action"].strip(), ctx, cue+" 无效")
-                for light in e["light_cue"].get("changes", []):
-                    lf = frame(light["source_ms"], fps)
-                    require(lf == light["master_frame"] == f + light["offset_frames"] and
-                            light["offset_frames"] == e["light_cue"]["offset_frames"]
-                            and start <= lf < stop, ctx, "光影时点偏移")
-                    observed_lights.append((light["source_ms"], light["action"]))
+                observed_lights.extend(light_changes(e["light_cue"], f, start, stop, fps, ctx))
                 if not check_music(e, music, ctx):
                     pending.append(eid)
                 require(e["motions"], ctx, "缺动作")
@@ -327,6 +344,10 @@ def audit(score, original):
             after = shots[i+1]
             right = after["director"]["beats"][0]["dance"]["events"][0]
             check_join(score["connections"][i], shot, after, previous, right, feet, refs, fps)
+        if "激光" in shot["prompt"]:
+            laser = [int(m[1])*1000 + int(m[2]) for m in STAMP.finditer(shot["prompt"]["激光"])]
+            require(laser and laser == sorted(laser) and all(start <= frame(t, fps) < stop for t in laser),
+                    sid, "激光秒点缺失、越界或错序")
         lighting = fixed["prompt"]["光束与肤质"]
         stamps = list(STAMP.finditer(lighting))
         expected_lights = [(1000*int(m[1])+int(m[2]),

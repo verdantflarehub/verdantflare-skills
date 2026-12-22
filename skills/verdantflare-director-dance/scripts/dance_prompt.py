@@ -7,6 +7,13 @@ import sys
 from pathlib import Path
 
 FIELDS = ("人物与队形", "动作秒点", "动态运镜", "光束与肤质")
+TIMED = ("动作秒点", "光束与肤质", "激光")
+
+
+def fields(shot):
+    return (*FIELDS, "激光") if "激光" in shot else FIELDS
+
+
 STAMP = re.compile(r"(?<![\d.])[-+]?\d+\.\d+(?![\d.])")
 HEADER = re.compile(r"(\d+)  (.+)　(\d+\.\d{3})–(\d+\.\d{3}) 秒　(\d+) 帧")
 FIRST = "\n\n一　首帧生图　·　0.000 秒\n\n"
@@ -25,7 +32,7 @@ def milliseconds(value):
 
 
 def localize(line, a, b, fps, label, warnings):
-    """Treat decimals only in the two timed rows as timestamps."""
+    """Treat decimals only in timed rows as timestamps."""
     previous = -1
     last_frame = -1
 
@@ -87,8 +94,8 @@ def render_shot(shot, i, fps, offset=0):
     a, b = (frame_at(shot[k], fps) for k in ("start_ms", "end_ms"))
     if b <= a:
         raise ValueError(f"镜 {i} 在目标帧率下没有可用画格")
-    for key in FIELDS:
-        if key not in ("动作秒点", "光束与肤质"):
+    for key in fields(shot):
+        if key not in TIMED:
             rows.append(key + "　" + shot[key])
             continue
         previous = -1
@@ -130,7 +137,7 @@ def assemble(score):
         end = b
         frames = (b - a) * fps // 1000
         if not all(isinstance(shot[k], str) and shot[k].strip()
-                   and "\n" not in shot[k] for k in ("title", *FIELDS)):
+                   and "\n" not in shot[k] for k in ("title", *fields(shot))):
             raise ValueError(f"镜 {i} 题名和四行内容须非空且各占一行")
         title = f"{i:02}  {shot['title']}"
         for name in cast:
@@ -138,10 +145,10 @@ def assemble(score):
                              r"(?![A-Za-z0-9_])", shot["动作秒点"]):
                 raise ValueError(f"{title} 动作缺少 {name}")
         full_rows, rows = [], []
-        for key in FIELDS:
+        for key in fields(shot):
             value = shot[key]
             full_rows.append(key + "　" + value)
-            if key in ("动作秒点", "光束与肤质"):
+            if key in TIMED:
                 value = localize(value, a, b, fps, f"{i:02} {key}", warnings)
             rows.append(key + "　" + value)
         parts.append("\n".join([f"{title}　{seconds(a)}–{seconds(b)} 秒　{frames} 帧",
@@ -163,11 +170,11 @@ def unpack(text, fps, cast):
     for block in blocks:
         header, *rows = block.splitlines()
         match = HEADER.fullmatch(header)
-        if not match or len(rows) != 4:
-            raise ValueError("请检查镜头标题与四行正文")
+        if not match or len(rows) not in (4, 5):
+            raise ValueError("请检查镜头标题、四行正文与可选激光行")
         _, title, start, end, _ = match.groups()
         shot = dict(title=title, start_ms=milliseconds(start), end_ms=milliseconds(end))
-        for key, row in zip(FIELDS, rows):
+        for key, row in zip((*FIELDS, "激光"), rows):
             shot[key] = row.removeprefix(key + "　")
         shots.append(shot)
     score = dict(intro=intro, first=first, last=last, rules=rules,

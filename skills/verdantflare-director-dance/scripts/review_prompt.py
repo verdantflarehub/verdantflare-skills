@@ -25,7 +25,7 @@ def shots(text):
     for i, header in enumerate(matches):
         end = matches[i + 1].start() if i + 1 < len(matches) else len(text)
         body = text[header.end():end].strip().splitlines()
-        if int(header[1]) != i + first or len(body) != 4:
+        if int(header[1]) != i + first or len(body) not in (4, 5):
             raise ValueError(f"第 {i+first} 镜编号不连续或缺少四行正文")
         full = body[0].startswith("人物与队形")
         if full and not body[0].removeprefix("人物与队形").strip():
@@ -35,6 +35,12 @@ def shots(text):
             if not row.startswith(label) or not row[len(label):].strip():
                 raise ValueError(f"第 {i+first} 镜缺少{label}")
             lengths.append(len(row))
+        if len(body) == 5:
+            if not body[4].startswith("激光　") or not body[4][3:].strip():
+                raise ValueError(f"第 {i+first} 镜激光行错误")
+            lengths.append(len(body[4]))
+        else:
+            lengths.append(0)
         result.append(lengths)
     return result
 
@@ -59,10 +65,12 @@ def review(text, limit, baseline=None, pairs=None):
         before = shots(baseline)[offset:]
         if not 0 < pairs <= min(len(before), len(current)):
             raise ValueError("比较镜数超出有效范围")
-        for j, label in enumerate(("人物与队形", *LABELS)):
+        for j, label in enumerate(("人物与队形", *LABELS, "激光")):
             old = [row[j] for row in before[:pairs]]
             new = [row[j] for row in current[:pairs]]
-            flags = [str(i) for i, (a, b) in enumerate(zip(old, new), first) if 3*b <= 2*a]
+            if not any(old) and not any(new):
+                continue
+            flags = [str(i) for i, (a, b) in enumerate(zip(old, new), first) if a and 3*b <= 2*a]
             lines.append(f"{label}每镜平均字符 {sum(old)/pairs:.1f} → {sum(new)/pairs:.1f}，"
                          f"显著缩短的镜号 {'、'.join(flags) or '无'}")
             if flags:
