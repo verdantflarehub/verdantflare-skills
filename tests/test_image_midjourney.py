@@ -326,5 +326,32 @@ class MidjourneyClientTests(unittest.TestCase):
                 image_client.main()
 
 
+class EditComparisonTests(unittest.TestCase):
+    def test_outside_and_inside(self):
+        from PIL import Image
+        from mj_compare import compare
+        source = Image.new("RGB", (3, 1))
+        mask = Image.frombytes("L", source.size, bytes([0, 0, 255]))
+        candidate = source.copy()
+        candidate.putpixel((1, 0), (0, 0, 3))
+        candidate.putpixel((2, 0), (6, 3, 0))
+        result = compare(source, mask, candidate)
+        self.assertEqual(result["outside"]["fraction"], 0.5)
+        self.assertEqual(result["outside"]["rgb_mae"], 0.5)
+        self.assertEqual(result["inside"]["rgb_mae"], 3)
+        self.assertEqual(result["status"], "review_required")
+
+    def test_reject_wrong_frame_and_mask(self):
+        from PIL import Image
+        from mj_compare import compare
+        source = Image.new("RGB", (2, 1))
+        mask = Image.frombytes("L", source.size, bytes([0, 255]))
+        result = compare(source, mask, Image.new("RGB", (1, 1)))
+        self.assertEqual(result["status"], "size_mismatch")
+        self.assertNotIn("outside", result)
+        with self.assertRaises(ValueError):
+            compare(source, Image.new("L", source.size), source)
+
+
 if __name__ == "__main__":
     unittest.main()
