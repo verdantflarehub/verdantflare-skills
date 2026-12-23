@@ -117,7 +117,7 @@ def compile_yaml(path):
     if end != duration:
         raise ValueError("beat timeline does not match duration")
     media = _media(shot, mode)
-    prompt, edit_notes = adapter(d, fps, mode)
+    prompt, edit_notes = adapter(d, fps, mode, shot.get("references"))
     if len(prompt) > 20000:
         raise ValueError("compiled prompt exceeds 20000 characters")
     return {"route": route, "model": model, "mode": MODES[mode],

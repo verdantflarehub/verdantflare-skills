@@ -10,7 +10,7 @@ python scripts/video_client.py generate --shot Assets/S01.Shot.yaml --project-id
 python scripts/video_client.py generate --shot Assets/S01.Shot.yaml --project-id PROJECT_ID --idempotency-key UNIQUE_KEY
 ```
 
-第一行离线输出请求参数、提示词、素材清单和剪辑备注。已有声音总述时，逐音演奏谱和部分亮度曲线会单列到 `edit_notes` 供后期核对，不传给模型。第二行读取同项目导入记录并预检。第三行只在已授权生成时使用，预检允许后才提交。不得与手写提示词、额外素材或冲突的生成参数混用。
+第一行离线输出请求参数、提示词、素材清单和剪辑备注。已有声音总述时，逐音演奏谱、精确帧级运镜/调色曲线和拍摄坐标系说明会单列到 `edit_notes` 供后期核对，模型提示词保留动作同步的声画节奏、镜头序号与硬切边界。第二行读取同项目导入记录并预检。第三行只在已授权生成时使用，预检允许后才提交。不得与手写提示词、额外素材或冲突的生成参数混用。
 
 ## 2. 字段与映射
 
