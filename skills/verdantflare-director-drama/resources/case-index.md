@@ -1,6 +1,6 @@
 # 短剧导演练习索引
 
-原教材《VerdantFlare Drama Directing Full》2026-12-12 汇编。按编号保留作品出处与 VF 另拟的试拍选择，基础 80 条依教材组内次序编目。作品资料链接为教材所列。仅 VF 002 有预告拆解，VF 068 有正片拆解；两者的 VF 试拍也须另行验证。
+原教材《VerdantFlare Drama Directing Full》2026-12-12 汇编。按编号保留作品出处与 VF 另拟的试拍选择，基础 80 条依教材组内次序编目。作品资料链接与随包教材同步，已下线的作品保留可查的资料页。仅 VF 002 有预告拆解，VF 068 有正片拆解；两者的 VF 试拍也须另行验证。
 
 按当前场戏的问题选一题，交给岗位时附上选中的内容与适用条件。[教材全文及两份逐镜时间表](handbook/full.md) · [总导演使用方法](../references/case-study.md) · [66 张视觉参考索引](visual-case-index.md)
 
@@ -15,7 +15,7 @@
 - VF 007　[虚颜｜微短剧预告](https://w.mgtv.com/b/457600/17283305.html?lang=zh-cn)　换脸后，什么行为还认得出本人？ 换演员前后都让角色下意识把茶杯缺口转离客人。第二次先给对手看见，暂不解释。 观众认出的是习惯还是服装？认不出先补初次动作。
 - VF 008　[开端｜剧集](https://m.thepaper.cn/newsDetail_forward_16419836)　公交循环里，重复到哪一刻才需要新信息？ 同一段电梯旅程，第一轮交代全员，第二轮从报层声起，第三轮只见原先没按亮的楼层。 若有人误以为换了电梯，恢复一个固定乘客作坐标。
 - VF 009　[Salt｜恐怖短片](https://www.youtube.com/watch?v=fuxVFJb3P-s)　母女遭遇威胁，怎样让观众快速理解限制？ 原创规则设为钟声停下才能开门。第一次完整示范，第二次让门外响起熟人的声音。 观众能提前说出两难吗？若不能，延后第二次打断。
-- VF 010　[Jeom｜动画短片](https://static.shortoftheweek.com/2018/10/11/jeom/)　孩子相信两人身上的胎记有关。 孩子擦旧合照上的裂缝，以为父母就会和好。结尾保留裂缝，只让两人同时伸手接照片。 能分清孩子相信的因果与现实吗？
+- VF 010　[Jeom｜动画短片](https://www.shortoftheweek.com/2018/10/11/jeom/)　孩子相信两人身上的胎记有关。 孩子擦旧合照上的裂缝，以为父母就会和好。结尾保留裂缝，只让两人同时伸手接照片。 能分清孩子相信的因果与现实吗？
 
 ## 2. 多人对话与群戏调度
 
@@ -77,7 +77,7 @@
 - VF 054　[The Booth at the End](https://www.cynopsis.com/monday-june-18th-2012/)　同一笔交易的条件与回应。 把下一场的敲门声提前放到上一场沉默里，再试把上一句回答拖到下一位来客画面上。 跨场声让人期待新人物，还是误认说话人？
 - VF 055　[One Day｜剧集](https://media.netflix.com/en/only-on-netflix/81256740)　同一日期跨年，怎样交代省略的生活？ 在同一公交站连切三次等车。第一次共用一副耳机，第二次各戴一副，第三次只留一人。 观众能读出关系经过了哪些阶段吗？混淆时再加年份。
 - VF 056　[Soft Animals｜动画短片](https://www.shortoftheweek.com/2023/06/06/soft-animals/)　车站偶遇时，短暂现实容纳多少回忆？ 一句“好久不见”前插入三处手部记忆，再把同样的镜头移到答话之后。 前置像犹豫，后置像事后回想。问观众此刻在跟谁回忆。
-- VF 057　[Negative Space｜动画短片](https://static.shortoftheweek.com/2019/07/16/negative-space/)　父子关系怎样靠收行李的动作延续？ 父亲折衣、孩子接过、成年后的手完成最后一折。用袖口变化提示年代，折痕位置保持一致。 看不清换人时多留半个手腕，不急着补旁白。
+- VF 057　[Negative Space｜动画短片](https://www.shortoftheweek.com/2019/07/16/negative-space/)　父子关系怎样靠收行李的动作延续？ 父亲折衣、孩子接过、成年后的手完成最后一折。用袖口变化提示年代，折痕位置保持一致。 看不清换人时多留半个手腕，不急着补旁白。
 - VF 058　[Validation｜短片](https://kurtkuenne.com/movies/validation/)　连续赞美不同的人，重复怎样逐次升级？ 第一位留完整对话，第二位从夸奖切入，第三位先给反应。第四位没有笑，突然恢复连续时间。 观众有没有在第四人出现时察觉规则失效？
 - VF 059　[Parisian Love｜品牌短片](https://blog.google/products-and-platforms/products/assistant/google-super-bowl-here-to-help/)　只看检索行为，怎样拼出屏幕外的人生？ 原创用三个不同城市的天气查询讲搬家。最后一条打完又删，改查原城市。把城市名放在手机能读清的位置。 让观众复述发生了什么。若全在念字，减少输入内容。
 - VF 060　[我在八零年代当后妈｜竖屏微短剧](https://www.xinhuanet.com/ent/20240321/ac89983315954e5a97203e2bf0b9a37d/c.html)　穿越开局要让观众多快知道年代和新关系？ 试剪先看陌生孩子叫妈，再看旧挂历；另一版颠倒。两版保留同一段人物反应。 前者先抛身份疑问，后者先交代世界。记录观众漏掉哪条信息。
@@ -116,7 +116,7 @@
 - VF 084　[Copy Shop](https://www.shortoftheweek.com/0000/00/00/copy-shop)　复印店出现第二个自己，先见双份工牌/先听两个应答
 - VF 085　[I'm You, Dickhead](https://www.shortoftheweek.com/0000/00/00/im-you-dickhead)　回到童年先听练琴失败/先看成年人的后悔
 - VF 086　[Pixied](https://www.shortoftheweek.com/2022/04/18/pixied/)　弹指前交代桌面斜坡/物件滑走后才露坡度
-- VF 087　[Exit Strategy](https://static.shortoftheweek.com/2018/10/01/exit-strategy/)　兄弟重走岔路，一人提前转弯/等对方开口才变道
+- VF 087　[Exit Strategy](https://www.shortoftheweek.com/2018/10/01/exit-strategy/)　兄弟重走岔路，一人提前转弯/等对方开口才变道
 - VF 088　[Circuit](https://www.shortoftheweek.com/2022/10/11/circuit/)　小镇重复早班车，让一人迟到/改让全车提前
 - VF 089　[Life is a Particle Time is a Wave](https://www.shortoftheweek.com/2022/12/30/life-is-a-particle-time-is-a-wave/)　修表人恢复走时/让指针停在两人初遇时
 - VF 090　[Everyone Does It](https://www.shortoftheweek.com/0000/00/00/everyone-does-it/)　宿醉醒来先听半句评价/等门关上才听到自己的名字
@@ -126,12 +126,12 @@
 - VF 091　[隐婚是假，千金是真](https://www.soduanju.com/duanju/yinhunshijiaqianjinshizhen.html)　隐婚妻子藏戒指却保留合影/摘戒后留下浅痕
 - VF 092　[影帝非要揭穿我千金身份](https://www.soduanju.com/duanju/yingdifeiyaojiechuanwoqianjinshenfen.html)　明星在直播中念出姓氏/镜头外改口喊小名
 - VF 093　[假千金她身份超硬](https://www.soduanju.com/duanju/jiaqianjintashenfenchaoying.html)　被赶出家门时归还门卡/留下仍能开门的指纹
-- VF 094　[The Bride's Curse](https://static.shortoftheweek.com/2025/12/01/the-brides-curse/)　新娘撒谎先让伴娘失手/先让新郎改誓词
+- VF 094　[The Bride's Curse](https://www.shortoftheweek.com/2025/12/01/the-brides-curse/)　新娘撒谎先让伴娘失手/先让新郎改誓词
 - VF 095　[Twisted](https://www.shortoftheweek.com/0000/00/00/twisted)　夸口者身后道具慢慢漏气/散场才露道具
 - VF 096　[Doughnut](https://www.shortoftheweek.com/2021/11/22/doughnut/)　即兴小组失控由主持人先喊停/最沉默者突然退场
 - VF 097　[Diagnosis](https://www.shortoftheweek.com/0000/00/00/diagnosis/)　夜班结束先换制服/保留制服绕开熟人
 - VF 098　[Zoe and Hanh](https://www.shortoftheweek.com/0000/00/00/zoe-and-hanh)　母亲识破谎言先摆第二副碗筷/只问晚饭够不够
-- VF 099　[Codename: Simon](https://www.shortoftheweek.com/2013/10/07/codename-simon/)（原片下线）　假身份被叫到真名时下意识回头/撑到第三声
+- VF 099　[Codename: Simon](https://fest.afi.com/2004/international-shorts-competition-2004/codename-simon/)（AFI 影展档案，原片下线）　假身份被叫到真名时下意识回头/撑到第三声
 - VF 100　[Keep Your Mouth Shut](https://www.shortoftheweek.com/2018/12/18/keep-mouth-shut/)　目击者答应沉默却在照片上圈人/默默抽走一张
 
 ## 11. 面试与荒诞规则
@@ -143,7 +143,7 @@
 - VF 105　[The Interview](https://www.shortoftheweek.com/0000/00/00/the-interview)　怪公司让应聘者给考官打分/让他自己盖拒信章
 - VF 106　[The Gallery](https://www.shortoftheweek.com/0000/00/00/the-gallery)　试镜循环每轮椅子少一把/每轮台词少一个词
 - VF 107　[Slow Vine](https://www.shortoftheweek.com/0000/00/00/slow-vine)　自我怀疑者先不断重录/交出第一次废片
-- VF 108　[Kop Op (Heads Together)](https://static.shortoftheweek.com/2021/08/04/kop-op-heads-together/)　交换面孔后靠签名验证/靠朋友习惯认人
+- VF 108　[Kop Op (Heads Together)](https://www.shortoftheweek.com/2021/08/04/kop-op-heads-together/)　交换面孔后靠签名验证/靠朋友习惯认人
 - VF 109　[Business](https://www.shortoftheweek.com/2018/02/26/business/)　推销员把商品退给上司/上司反过来推销退货权
 - VF 110　[Extn.21](https://www.shortoftheweek.com/0000/00/00/extn-21)　电话转接回自己，先听见回声/最后显示本机号
 
@@ -155,7 +155,7 @@
 - VF 114　[Hello World](https://www.shortoftheweek.com/0000/00/00/hello-world)　新设备第一次免费试用/先展示退订时失去什么
 - VF 115　[Memory 2.0](https://www.shortoftheweek.com/0000/00/00/memory-2-0/)　回放旧爱先听无误台词/先露被修饰的笑容
 - VF 116　[Thursday](https://www.shortoftheweek.com/0000/00/00/thursday-2)　未来通勤日复一日，某天机器迟到/人主动错过
-- VF 117　[The Most Perfect Perfect Person](https://static.shortoftheweek.com/2026/05/08/perfect-perfect-person/)　偶像复制品替她谢幕/替她第一次拒绝合照
+- VF 117　[The Most Perfect Perfect Person](https://www.shortoftheweek.com/2026/05/08/perfect-perfect-person/)　偶像复制品替她谢幕/替她第一次拒绝合照
 - VF 118　[Algorithm](https://www.shortoftheweek.com/0000/00/00/algorithm)　购物助手拒绝订单/寄来用户曾退掉的旧物
 - VF 119　[JEFF](https://www.shortoftheweek.com/0000/00/00/jeff/)　最后一单无人接收，配送机折返/一直等待签收
 - VF 120　[We Were Here](https://www.shortoftheweek.com/2026/11/03/we-were-here/)　退休者抗议自动化先让机器出错/机器完美但老人没了见面理由
@@ -178,13 +178,13 @@
 - VF 131　[晚歌的复仇](https://www.soduanju.com/duanju/wangedefuchou.html)　晚宴揭穿旧人先向全桌举杯/只把证据递给受害者
 - VF 132　[逆局擒凶](https://www.soduanju.com/duanju/nijuqinxiong.html)　逼出供述后先拍庆祝/先拍被误解者离席
 - VF 133　[地狱归来：前妻的复仇](https://www.soduanju.com/duanju/diyuguilaiqianqidefuchou.html)　前妻收回公司先换门牌/保留旧员工工位
-- VF 134　[Good Luck Fuck Face](https://static.shortoftheweek.com/2025/06/26/good-luck-fuck-face/)　恶作剧发帖前两人一起笑/发送后只有一人笑
-- VF 135　[Blind Mice](https://static.shortoftheweek.com/2019/04/18/blind-mice/)　黑色侦探故事先交酬金/结尾发现酬金来自委托人家人
+- VF 134　[Good Luck Fuck Face](https://www.shortoftheweek.com/2025/06/26/good-luck-fuck-face/)　恶作剧发帖前两人一起笑/发送后只有一人笑
+- VF 135　[Blind Mice](https://www.shortoftheweek.com/2019/04/18/blind-mice/)　黑色侦探故事先交酬金/结尾发现酬金来自委托人家人
 - VF 136　[Fuck Me, Richard](https://www.shortoftheweek.com/2023/11/07/fuck-me-richard/)　远距恋爱骗局先让观众听矛盾口音/先让主角发现重复话术
 - VF 137　[Givertaker](https://www.shortoftheweek.com/0000/00/00/givertaker)　许愿同学出丑后发现自己也在合照/好友也被牵连
 - VF 138　[One of Those](https://www.shortoftheweek.com/2026/10/08/one-of-those/)　理发师遇旧人先系围布/先收起两人的合影
 - VF 139　[D.I.Y.](https://www.shortoftheweek.com/0000/00/00/d-i-y)　去对方公司对质却先替他接待客户/先见他被辞退
-- VF 140　[Diabla](https://static.shortoftheweek.com/2022/05/24/diabla/)　受伤害的女孩主动夺回讲述权/选择由朋友陪同离场
+- VF 140　[Diabla](https://www.shortoftheweek.com/2022/05/24/diabla/)　受伤害的女孩主动夺回讲述权/选择由朋友陪同离场
 
 ## 15. 饭桌上的权力
 
@@ -193,7 +193,7 @@
 - VF 143　[寿宴惊澜](https://www.soduanju.com/duanju/shouyanjinglan.html)　寿宴宣读名单，漏名者站起来/旁人主动让座
 - VF 144　[Next Floor](https://www.shortoftheweek.com/0000/00/00/next-floor)　奢宴不断上菜，侍者从边缘围拢/宾客向桌心挤
 - VF 145　[The Dinner Party](https://www.shortoftheweek.com/2024/05/15/the-dinner-party/)　订婚晚餐失控，母亲绕桌补救/守在门口不准人走
-- VF 146　[Guests](https://static.shortoftheweek.com/2024/04/16/guests-timi-akindele-ajani/)　异国同事来访，主人坐对面观察/绕到同侧教夹菜
+- VF 146　[Guests](https://www.shortoftheweek.com/2024/04/16/guests-timi-akindele-ajani/)　异国同事来访，主人坐对面观察/绕到同侧教夹菜
 - VF 147　[The Proposal](https://www.shortoftheweek.com/0000/00/00/the-proposal)　求婚时让亲友全部看男方/一人先看女方
 - VF 148　[F is for Friendship](https://www.shortoftheweek.com/2017/05/02/f-is-for-friendship/)　朋友揭短让知情人互换眼神/同时低头夹菜
 - VF 149　[DINNER FOR FEW](https://www.shortoftheweek.com/0000/00/00/dinner-for-few)　分配食物时固定看盛菜者/跟盘子绕到空碗
@@ -209,7 +209,7 @@
 - VF 156　[Made Public](https://www.shortoftheweek.com/2019/06/24/made-public/)　婚前犹疑被公开，宾客先看手机/先齐看新郎
 - VF 157　[Special Day](https://www.shortoftheweek.com/2018/10/31/special-day/)　生日秘密揭开前全家围拢/齐退一步让出寿星
 - VF 158　[Reception](https://www.shortoftheweek.com/2018/07/14/reception/)　两位陌生人躲婚宴，在走廊同向站/隔玻璃相望
-- VF 159　[Topfpalmen (Potted Palm Trees)](https://static.shortoftheweek.com/2024/01/12/topfpalmen-potted-palm-trees/)　礼服卡在窄门，伴娘同时拉扯/一人清场一人解围
+- VF 159　[Topfpalmen (Potted Palm Trees)](https://www.shortoftheweek.com/2024/01/12/topfpalmen-potted-palm-trees/)　礼服卡在窄门，伴娘同时拉扯/一人清场一人解围
 - VF 160　[Together](https://www.shortoftheweek.com/2021/04/26/together/)　婚礼筹备谈话，主持者居中/让新人隔着他互递纸条
 
 ## 17. 职场联盟
@@ -219,20 +219,20 @@
 - VF 163　[我的同事是npc](https://www.soduanju.com/duanju/wodetongshishinpc.html)　同事重复问候，新人逆行穿过队伍/全员只有他没转身
 - VF 164　[MOP](https://www.shortoftheweek.com/0000/00/00/mop)　家具店午休对峙，第三人隔沙发观望/径直坐进两人之间
 - VF 165　[all the words but the one](https://www.shortoftheweek.com/2025/05/29/all-the-words-but-the-one/)　与老板聚餐，伴侣在桌下提醒/服务员进场中断
-- VF 166　[FriendSheep](https://static.shortoftheweek.com/2012/04/11/friendsheep/)　异类进办公室，全员撤开/一位同事留空工位
+- VF 166　[FriendSheep](https://www.shortoftheweek.com/2012/04/11/friendsheep/)　异类进办公室，全员撤开/一位同事留空工位
 - VF 167　[ILY, BYE](https://www.shortoftheweek.com/2024/11/22/ily-bye/)　求职留言出错，朋友隔窗打手势/接管手机让主角失去话语权
 - VF 168　[Terry Tate Office Linebacker](https://www.shortoftheweek.com/2013/01/31/terry-tate-office-linebacker/)　运动员进办公室，员工依次避路/主管反而被挤到墙角
-- VF 169　[Purl](https://static.shortoftheweek.com/2019/02/05/purl/)　新人模仿精英群体，众人给她让位/新人转身给下一个人让位
-- VF 170　[Drawcard](https://www.shortoftheweek.com/2019/02/24/drawcard/)　同事恶作剧过头，联名卡片原路退回/所有人争抢涂改
+- VF 169　[Purl](https://www.shortoftheweek.com/2019/02/05/purl/)　新人模仿精英群体，众人给她让位/新人转身给下一个人让位
+- VF 170　[Drawcard](https://www.shortoftheweek.com/2016/02/24/drawcard/)　同事恶作剧过头，联名卡片原路退回/所有人争抢涂改
 
 ## 18. 课堂与集体目光
 
 - VF 171　[同学，我是你爸爸](https://www.soduanju.com/duanju/tongxuewoshinibaba.html)　父亲混入同学中，孩子挡在前排/同学主动让出同桌位
 - VF 172　[Galapagos](https://www.shortoftheweek.com/0000/00/00/galapagos)　老师发现宠物异常，学生围向笼子/只一人看老师
-- VF 173　[Tashrih (Dissect)](https://yrdyinh.shortoftheweek.com/2023/03/23/tashrih-dissect/)　课堂意外后证人坐最后排/被同桌留在空圈中央
-- VF 174　[Classmates](https://yrdyinh.shortoftheweek.com/2025/01/22/classmates/)　新生被分组，镜头随挑人者/守在最后一个人身边
+- VF 173　[Tashrih (Dissect)](https://www.shortoftheweek.com/2023/03/23/tashrih-dissect/)　课堂意外后证人坐最后排/被同桌留在空圈中央
+- VF 174　[Classmates](https://www.shortoftheweek.com/2025/01/22/classmates/)　新生被分组，镜头随挑人者/守在最后一个人身边
 - VF 175　[The First Men](https://www.shortoftheweek.com/0000/00/00/the-first-men/)　商场偶遇师生，母亲先招手/学生绕到货架后
-- VF 176　[Viaje de Negocios (Business Trip)](https://static.shortoftheweek.com/2025/06/13/viaje-de-negocios-business-trip/)　周一新装引注意，前排逐排回头/后排起身越过人群
+- VF 176　[Viaje de Negocios (Business Trip)](https://www.shortoftheweek.com/2025/06/13/viaje-de-negocios-business-trip/)　周一新装引注意，前排逐排回头/后排起身越过人群
 - VF 177　[Clare](https://www.shortoftheweek.com/2022/12/26/clare/)　才艺演出先看后台同伴/先看台下家长
 - VF 178　[Wright's Law](https://www.shortoftheweek.com/0000/00/00/wrights-law)　物理实验全班前倾/只保留一名学生后退
 - VF 179　[2nd Class](https://www.shortoftheweek.com/2021/07/14/2nd-class/)　新老师进班，孩子主动围桌/家长留在窗边观察
@@ -256,12 +256,12 @@
 - VF 191　[返乡](https://www.soduanju.com/duanju/fanxiang.html)　返乡者出闸迎接者往前挤/主角逆行找送站人
 - VF 192　[春运之夫人绝世无双](https://www.soduanju.com/duanju/chunyunzhifurenjueshiwushuang.html)　拥挤车厢身份揭晓后众人让路/仍只有原先一位乘客让座
 - VF 193　[春运之游子归乡](https://www.soduanju.com/duanju/chunyunzhiyouziguixiang.html)　游子归家亲人举牌等候/先认出他身后的旧行李
-- VF 194　[Cheer Up Baby](https://yrdyinh.shortoftheweek.com/2018/10/05/cheer-up-baby/)　受惊乘客向人群靠拢/同行者主动腾出安全座位
+- VF 194　[Cheer Up Baby](https://www.shortoftheweek.com/2018/10/05/cheer-up-baby/)　受惊乘客向人群靠拢/同行者主动腾出安全座位
 - VF 195　[Hotel 22](https://www.shortoftheweek.com/0000/00/00/hotel-22)　夜班公交乘客依次坐下/固定后排看座位渐成临时床铺
 - VF 196　[Your Hands](https://www.shortoftheweek.com/0000/00/00/your-hands)　分手后困在地铁，两人共握一根杆/隔人群松手
 - VF 197　[Huntsville Station](https://www.shortoftheweek.com/2021/01/27/huntsville-station/)　候车厅陌生人共用插座/一个人借出手机后退远
 - VF 198　[Classmate](https://www.shortoftheweek.com/0000/00/00/classmate)　公交重逢隔过道叙旧/有人下车后仍不坐近
-- VF 199　[Catching The Bus](https://static.shortoftheweek.com/2021/03/24/catching-the-bus/)　赶车时队尾提醒司机/前排逐人传话
+- VF 199　[Catching The Bus](https://www.shortoftheweek.com/2021/03/24/catching-the-bus/)　赶车时队尾提醒司机/前排逐人传话
 - VF 200　[Simone](https://www.shortoftheweek.com/0000/00/00/simone)　母亲推车过站，众人同时帮忙/只一人扶门其余让道
 
 ## 21. 父子之间说不出的请求
@@ -271,7 +271,7 @@
 - VF 203　[爸](https://www.soduanju.com/duanju/ba.html)　父亲递车钥匙不松手/先替儿子调好座位
 - VF 204　[Fennel](https://www.shortoftheweek.com/0000/00/00/fennel)　午餐沉默时替对方切菜/只把刀叉摆齐
 - VF 205　[A Reasonable Request](https://www.shortoftheweek.com/2015/06/19/reasonable-request/)　疏远的儿子开口借钱先问近况/说完金额才记起问候
-- VF 206　[St. Elmo](https://static.shortoftheweek.com/2019/01/31/st-elmo/)　父子整理山中旧屋各干各的/在同一颗钉子上较劲
+- VF 206　[St. Elmo](https://www.shortoftheweek.com/2019/01/31/st-elmo/)　父子整理山中旧屋各干各的/在同一颗钉子上较劲
 - VF 207　[Plum Town](https://www.shortoftheweek.com/0000/00/00/plum-town)　开发商回老家先量门宽/先摸童年身高刻度
 - VF 208　[38-39ºC](https://www.shortoftheweek.com/2012/05/07/3839c/)　父子泡澡，孩子模仿父亲搓手/父亲反过来学孩子
 - VF 209　[Raspberry](https://www.shortoftheweek.com/0000/00/00/raspberry)　告别时最后一次整理衣领/整理到一半停住
@@ -284,7 +284,7 @@
 - VF 213　[我和我妈当闺蜜](https://www.soduanju.com/duanju/wohewomadangguimi.html)　母女做朋友，女儿教自拍/母亲主动删掉不满意的照片
 - VF 214　[Hot Mother](https://www.shortoftheweek.com/2022/11/03/hot-mother/)　赶时间时母亲替女儿拉拉链/退一步让她自己试
 - VF 215　[Lonely Blue Night](https://www.shortoftheweek.com/2025/01/29/lonely-blue-night/)　母亲缺席晚餐，女儿照样摆碗/把空碗放回柜里
-- VF 216　[Three](https://yrdyinh.shortoftheweek.com/2026/08/13/three/)　异乡生日先切蛋糕给家人视频看/挂断后才敢尝
+- VF 216　[Three](https://www.shortoftheweek.com/2026/08/13/three/)　异乡生日先切蛋糕给家人视频看/挂断后才敢尝
 - VF 217　[Dún Laoghaire](https://www.shortoftheweek.com/0000/00/00/dun-laoghaire/)　争执后母亲替女儿披外套/女儿接过只搭在手臂
 - VF 218　[The Law of Averages](https://www.shortoftheweek.com/2019/01/28/the-law-of-averages/)　冬天等车把手套硬塞给对方/两人各戴一只
 - VF 219　[Bita Joon](https://www.shortoftheweek.com/2025/10/07/bita-joon/)　让家人重演旧事，照原话说/允许当事人打断纠正
@@ -297,11 +297,11 @@
 - VF 223　[离婚后，前夫追悔莫及](https://www.soduanju.com/duanju/lihunhouqianfuzhuihuimoji.html)　归还钥匙时习惯性试锁/只把钥匙放在门垫下
 - VF 224　[Weighting](https://www.shortoftheweek.com/0000/00/00/weighting)　挽留者挡在出口/主动替对方打开门
 - VF 225　[Forever Now](https://www.shortoftheweek.com/0000/00/00/forever-now)　最后一夜两人照旧调闹钟/各设不同的时间
-- VF 226　[Friends Like That](https://yrdyinh.shortoftheweek.com/2021/10/12/friends-like-that/)　失恋投奔好友先霸占沙发/反复问能住几天
+- VF 226　[Friends Like That](https://www.shortoftheweek.com/2021/10/12/friends-like-that/)　失恋投奔好友先霸占沙发/反复问能住几天
 - VF 227　[Try For You](https://www.shortoftheweek.com/2019/07/22/try-for-you/)　挽回者准备长篇道歉/只问对方冷不冷
 - VF 228　[Bozo](https://www.shortoftheweek.com/2017/03/29/bozo/)　敏感男生把难堪说成玩笑/说完偷偷等对方笑
-- VF 229　[Norteños](https://static.shortoftheweek.com/2020/07/03/nortenos/)　解释错误一路加快语速/突然承认最小的一处谎言
-- VF 230　[I Ship It](https://static.shortoftheweek.com/2014/11/05/i-ship-it/)　分手后同台演出沿用合唱分工/空出对方原先的一句
+- VF 229　[Norteños](https://www.shortoftheweek.com/2020/07/03/nortenos/)　解释错误一路加快语速/突然承认最小的一处谎言
+- VF 230　[I Ship It](https://www.shortoftheweek.com/2014/11/05/i-ship-it/)　分手后同台演出沿用合唱分工/空出对方原先的一句
 
 ## 24. 哀伤如何进入日常
 
@@ -313,8 +313,8 @@
 - VF 236　[The Day That](https://www.shortoftheweek.com/0000/00/00/the-day-that)（原片下线）　六人应对噩耗，长姐逐个安排/反复漏掉自己的名字
 - VF 237　[The Ultimate (by Lou Fescano)](https://www.shortoftheweek.com/0000/00/00/ultimate-lou-fescano/)　整理朋友的影像时反复倒回笑声/第一次完整放到黑屏
 - VF 238　[Telsche](https://www.shortoftheweek.com/0000/00/00/telsche)　盐地独行紧攥纪念物/走几步回头认脚印
-- VF 239　[Huella (Footprint)](https://static.shortoftheweek.com/2023/06/27/huella-footprint/)　祖母离世后试穿她的鞋/照她的步幅走一段
-- VF 240　[How to Bury Your Father](https://static.shortoftheweek.com/2026/05/21/how-to-bury-your-father/)　连夜完成父亲遗愿先抱怨细节/办完才想拨电话报喜
+- VF 239　[Huella (Footprint)](https://www.shortoftheweek.com/2023/06/27/huella-footprint/)　祖母离世后试穿她的鞋/照她的步幅走一段
+- VF 240　[How to Bury Your Father](https://www.shortoftheweek.com/2026/05/21/how-to-bury-your-father/)　连夜完成父亲遗愿先抱怨细节/办完才想拨电话报喜
 
 ## 25. 约会中的试探与边界
 
@@ -337,10 +337,10 @@
 - VF 254　[This Time Away](https://www.shortoftheweek.com/0000/00/00/this-time-away)　独居者迎来新伙伴先划分地盘/悄悄多备一只杯子
 - VF 255　[Moon Under Water](https://www.shortoftheweek.com/0000/00/00/moon-under-water)　想与人建立联系先在窗边排练问候/走出门借一个小物件
 - VF 256　[Sauna Rules](https://www.shortoftheweek.com/2022/11/18/sauna-rules/)　移民老人进公共浴室尝试模仿寒暄/主动递出毛巾
-- VF 257　[Isabella](https://static.shortoftheweek.com/2017/03/01/isabella/)　记忆不稳时答不出名字/凭习惯接住旧舞步
+- VF 257　[Isabella](https://www.shortoftheweek.com/2017/03/01/isabella/)　记忆不稳时答不出名字/凭习惯接住旧舞步
 - VF 258　[A Beat to Rest](https://www.shortoftheweek.com/0000/00/00/a-beat-to-rest/)　老鼓手遇到快段停下来/主动改编成另一种节拍
 - VF 259　[Ousmane](https://www.shortoftheweek.com/0000/00/00/ousmane)　下班路上帮助老人，牵着走/让对方带路自己跟随
-- VF 260　[Dissolution](https://static.shortoftheweek.com/2025/05/19/dissolution/)　伴侣体力下降，妻子直接代劳/悄悄把物品换到顺手位置
+- VF 260　[Dissolution](https://www.shortoftheweek.com/2025/05/19/dissolution/)　伴侣体力下降，妻子直接代劳/悄悄把物品换到顺手位置
 
 ## 27. 跟拍何时交棒
 
@@ -363,7 +363,7 @@
 - VF 274　[The Irrational Fear of Nothing](https://www.shortoftheweek.com/0000/00/00/irrational-fear-nothing)　疑心者背后保持等距/每次回头摄影机都稍近
 - VF 275　[False Alarm](https://www.shortoftheweek.com/2016/11/08/false-alarm/)　慌乱穿越大厅让手部入画/切旁观者看主角误闯
 - VF 276　[Random Stop](https://www.shortoftheweek.com/0000/00/00/random-stop/)　路边意外全程停在车内/切外侧展示盲区
-- VF 277　[Storm](https://static.shortoftheweek.com/2024/10/03/storm/)　暴雨困屋从窗内看积水/从雨中看亮着的窗
+- VF 277　[Storm](https://www.shortoftheweek.com/2024/10/03/storm/)　暴雨困屋从窗内看积水/从雨中看亮着的窗
 - VF 278　[Backstory](https://www.shortoftheweek.com/2017/12/04/backstory/)　一生片段固定第一人称手势/同一镜面里人物年龄改变
 - VF 279　[Au prix de la chair (The Cost of Flesh)](https://www.shortoftheweek.com/2026/07/20/the-cost-of-flesh/)　把关键动作移到画外只看投影/留在现场只见局部
 - VF 280　[SLR](https://www.shortoftheweek.com/0000/00/00/slr)　相机取景框先裁掉拍摄者/拉开才见对方拒绝被拍
@@ -377,7 +377,7 @@
 - VF 285　[The Move](https://www.shortoftheweek.com/2024/09/03/the-move/)　情侣搬家发现旧物从纸箱内仰看两人/从两人之间俯看箱底
 - VF 286　[The Price of Cheap Rent](https://www.shortoftheweek.com/2023/10/02/the-price-of-cheap-rent/)　低租金看房沿墙一圈展示缺陷/固定看中介不断遮挡
 - VF 287　[I'm in Here](https://www.shortoftheweek.com/0000/00/00/im-in-here)　房中传来求助声先看紧闭房门/从低处拍门外来回的鞋
-- VF 288　[Curiosa](https://static.shortoftheweek.com/2024/11/11/curiosa/)　好奇者打开恋人抽屉沿手推进/从镜面发现有人回来
+- VF 288　[Curiosa](https://www.shortoftheweek.com/2024/11/11/curiosa/)　好奇者打开恋人抽屉沿手推进/从镜面发现有人回来
 - VF 289　[Voyage d'affaires](https://www.shortoftheweek.com/2013/01/11/voyage-daffaires/)　出差客在酒店通话借镜同框行李/让空床占去半幅
 - VF 290　[Single Room Occupancy](https://www.shortoftheweek.com/2018/03/14/single-room-occupancy/)　逼仄单间搬离时每移一件家具就退一步/始终留在最后会被搬走的椅子旁
 
@@ -386,11 +386,11 @@
 - VF 291　[逃婚那年，我捡了个家](https://www.soduanju.com/duanju/taohunnanianwojianlegejia.html)　逃婚者奔向陌生院子，侧跟到门口/从屋里看门被推开
 - VF 292　[苏小姐，劫个婚](https://www.soduanju.com/duanju/suxiaojiejiegehun.html)　抢婚者冲进会场先看空台/跟宾客齐转寻找新人
 - VF 293　[女友逃婚为白月光妈哭丧](https://www.soduanju.com/duanju/nvyoutaohunweibaiyueguangmakusang.html)　两种仪式撞期，让人物跑过街口/守住岔路看他选哪边
-- VF 294　[The Chase](https://static.shortoftheweek.com/2012/07/06/the-chase-2/)　多人追赶用同一橱窗反射队形/在拐角让末位赶到前排
-- VF 295　[The Runner](https://static.shortoftheweek.com/2022/10/10/the-runner-amar-chebib/)　独跑者从正面缓退/固定看他第二次经过时已掉速
+- VF 294　[The Chase](https://www.shortoftheweek.com/2012/07/06/the-chase-2/)　多人追赶用同一橱窗反射队形/在拐角让末位赶到前排
+- VF 295　[The Runner](https://www.shortoftheweek.com/2022/10/10/the-runner-amar-chebib/)　独跑者从正面缓退/固定看他第二次经过时已掉速
 - VF 296　[The Cloud Racer](https://www.shortoftheweek.com/2022/08/15/the-cloud-racer/)　未来竞速把观众放在终点看远处来者/切旁边家人追随的视线
 - VF 297　[Maximall](https://www.shortoftheweek.com/0000/00/00/maximall)　商场追逐以扶梯方向做对照/从楼上看两条通路汇合
-- VF 298　[Mac 'n' Cheese](https://static.shortoftheweek.com/2011/08/02/mac-n-cheese/)　动画追跑让背景全速掠过/人物脚步快却始终跑不出画
+- VF 298　[Mac 'n' Cheese](https://www.shortoftheweek.com/2011/08/02/mac-n-cheese/)　动画追跑让背景全速掠过/人物脚步快却始终跑不出画
 - VF 299　[Mile 19](https://www.shortoftheweek.com/2017/04/06/mile-19/)　长跑后程先拍路牌再见疲态/先跟呼吸再露距离
 - VF 300　[The Runners](https://www.shortoftheweek.com/0000/00/00/the-runners)　跑者访谈同速平移/每次回答都在固定补给点完成
 
@@ -401,22 +401,22 @@
 - VF 303　[出租罗曼史](https://www.soduanju.com/duanju/chuzuluomanshi.html)　告白留后排双人景/只在镜中交换一次目光
 - VF 304　[The Car that Came Back from the Sea](https://www.shortoftheweek.com/0000/00/00/car-came-back-sea)　六友出游从前排回望层层人头/每站固定车门拍谁没回来
 - VF 305　[A Simple F*cking Gesture](https://www.shortoftheweek.com/0000/00/00/a-simple-f-cking-gesture)　堵车争吵保持两张侧脸/切车外只看隔窗手势
-- VF 306　[Nula (Zero)](https://static.shortoftheweek.com/2023/08/02/zero-lee-filipovski/)　导航出错镜头在两人中轴/移到被责怪者一侧露出路牌
+- VF 306　[Nula (Zero)](https://www.shortoftheweek.com/2023/08/02/zero-lee-filipovski/)　导航出错镜头在两人中轴/移到被责怪者一侧露出路牌
 - VF 307　[The Sunshine State](https://www.shortoftheweek.com/0000/00/00/the-sunshine-state)　深夜陌生乘客先由车窗映出/先见座椅下沉
-- VF 308　[Gridlock](https://static.shortoftheweek.com/2021/06/21/gridlock/)　堵车寻找孩子从车窗逐辆扫过/卡在后座看大人跑过
+- VF 308　[Gridlock](https://www.shortoftheweek.com/2021/06/21/gridlock/)　堵车寻找孩子从车窗逐辆扫过/卡在后座看大人跑过
 - VF 309　[People in Cars](https://www.shortoftheweek.com/2017/12/20/people-in-cars/)　一组车中人统一副驾高度/随每人姿态调整眼平
 - VF 310　[De dag die wit was (The Day That Was White)](https://www.shortoftheweek.com/2023/06/14/the-day-that-was-white/)　雾中停车先贴玻璃拍手擦开视野/外景远看多人走向同一亮点
 
 ## 32. 屏幕中的第二层画面
 
 - VF 311　[直播间的秘密](https://www.soduanju.com/duanju/zhibojiandemimi.html)　直播曝光先让观众从背景看见访客/先见主播关掉预览
-- VF 312　[Notice Me](https://static.shortoftheweek.com/2022/12/14/notice-me/)　抬头前整屏手机界面/抬头后才见擦肩而过的人
+- VF 312　[Notice Me](https://www.shortoftheweek.com/2022/12/14/notice-me/)　抬头前整屏手机界面/抬头后才见擦肩而过的人
 - VF 313　[Pocket](https://www.shortoftheweek.com/2019/02/27/pocket?limit=10&page=0)　手机跟随一天从口袋黑场接出/持续看前置镜头里换掉的背景
 - VF 314　[Sticky Notes](https://www.shortoftheweek.com/2026/07/24/sticky-notes/)　备忘录里自动多出一行/已删文字逐字回来
 - VF 315　[The Mind Job](https://www.shortoftheweek.com/0000/00/00/the-mind-job)　私密想法误上公屏先看发送进度/只拍同事突然抬头
-- VF 316　[Noah](https://static.shortoftheweek.com/2016/08/22/noah/)　电脑争执在聊天窗和搜索窗切换/停在输入后未发送的整句
+- VF 316　[Noah](https://www.shortoftheweek.com/2016/08/22/noah/)　电脑争执在聊天窗和搜索窗切换/停在输入后未发送的整句
 - VF 317　[Plurality](https://www.shortoftheweek.com/0000/00/00/plurality)　未来身份核验先看屏幕姓名/先看被叫错名字的人的表情
-- VF 318　[Dial Tone](https://static.shortoftheweek.com/2023/06/22/dial-tone/)　邻居通话用窗框并列/切到两边同步亮起的屏幕
+- VF 318　[Dial Tone](https://www.shortoftheweek.com/2023/06/22/dial-tone/)　邻居通话用窗框并列/切到两边同步亮起的屏幕
 - VF 319　[160 Characters](https://www.shortoftheweek.com/0000/00/00/160-characters/)　旧手机短信按日期从头看/从最后一条逐次向回翻
 - VF 320　[Double Tap](https://www.shortoftheweek.com/2020/03/16/double-tap/)　连锁消息被忽略后让通知角标累积/关屏后用反光露出异常
 
@@ -444,7 +444,7 @@
 - VF 337　[The Pavement](https://www.shortoftheweek.com/0000/00/00/pavement)　夜街听到叫声先照亮湿地/只点亮一扇楼窗
 - VF 338　[Among The Black Waves](https://www.shortoftheweek.com/2018/03/28/among-black-waves/)　海上传说用白浪切断黑色人形/人形随浪逐渐浮出
 - VF 339　[Information Superhighway](https://www.shortoftheweek.com/2021/02/23/information-superhighway/)　人工智能测试让白屏吞掉脸部层次/保留眼中小矩形反光
-- VF 340　[La Petite Maison](https://static.shortoftheweek.com/2015/03/30/la-petite-maison/)　恋人化作物件以相同灰阶连接/以彻底相反明度制造惊跳
+- VF 340　[La Petite Maison](https://www.shortoftheweek.com/2015/03/30/la-petite-maison/)　恋人化作物件以相同灰阶连接/以彻底相反明度制造惊跳
 
 ## 35. 材质怎样演戏
 
@@ -452,7 +452,7 @@
 - VF 342　[超时空萌宝](https://www.soduanju.com/duanju/chaoshikongmengbao.html)　跨时空玩具新外壳藏旧划痕/旧外壳露新电池
 - VF 343　[萌宝总动员](https://www.soduanju.com/duanju/mengbaozongdongyuan.html)　几名孩子按贴纸颜色辨认物件/靠不同折角分辨主人
 - VF 344　[Playing God](https://www.shortoftheweek.com/2025/12/23/playing-god?limit=10&page=1)　泥偶初醒先见指印变形/先见桌上干粉落下
-- VF 345　[Les Bêtes](https://static.shortoftheweek.com/2025/07/24/les-betes/)　钥匙召来的客人共享金属光泽/每位只保留同形钥匙孔
+- VF 345　[Les Bêtes](https://www.shortoftheweek.com/2025/07/24/les-betes/)　钥匙召来的客人共享金属光泽/每位只保留同形钥匙孔
 - VF 346　[Lost & Found](https://www.shortoftheweek.com/0000/00/00/lost-found)　针织玩具牺牲先给松线近景/留全身看轮廓缩小
 - VF 347　[Stems](https://www.shortoftheweek.com/0000/00/00/stems/)　乐器人偶用木纹延续关节方向/用异色关节突出节拍
 - VF 348　[Freeze Frame](https://www.shortoftheweek.com/2020/12/29/freeze-frame/)　相同人偶守冰块靠水痕标时间/靠手套逐个变湿
@@ -478,9 +478,9 @@
 - VF 362　[海屿岛之恋](https://www.soduanju.com/duanju/haiyudaozhilian.html)　恋人共用一片伞影/一人离开后影子仍罩空位
 - VF 363　[海角迷雾](https://www.soduanju.com/duanju/haijiaomiwu.html)　海雾吞掉码头只留红围巾/让红色先在水里反射
 - VF 364　[Gorgones (Mermaids)](https://www.shortoftheweek.com/2026/08/26/gorgones-mermaids/)　烈日下搭讪用手遮住眼神/退到墙阴才看清表情
-- VF 365　[Été 96 (Summer 96)](https://static.shortoftheweek.com/2025/07/28/ete-96-summer-96/)　夏日回忆统一淡蓝海面/只让褪色毛巾跨时空保留原色
+- VF 365　[Été 96 (Summer 96)](https://www.shortoftheweek.com/2025/07/28/ete-96-summer-96/)　夏日回忆统一淡蓝海面/只让褪色毛巾跨时空保留原色
 - VF 366　[Towels](https://www.shortoftheweek.com/2020/08/26/towels)　海滩抢位置俯看两条毛巾边界/低机位看阴影侵入邻座
-- VF 367　[Heatwave](https://static.shortoftheweek.com/2020/08/31/heatwave/)　热浪中孩子找凉处，阴影逐镜缩小/壁上温度色逐渐偏暖
+- VF 367　[Heatwave](https://www.shortoftheweek.com/2020/08/31/heatwave/)　热浪中孩子找凉处，阴影逐镜缩小/壁上温度色逐渐偏暖
 - VF 368　[Nun's Beach](https://www.shortoftheweek.com/2025/11/10/nuns-beach/)　静默来客站在一家人彩衣之间/用同色遮阳帽把她纳入家庭
 - VF 369　[როცა ზღვა იყო მშვიდი ( When The Sea Was Calm )](https://www.shortoftheweek.com/2026/12/01/when-the-sea-was-calm/)　海边初恋让平静海面占大半画面/用远处晾衣遮住将来方向
 - VF 370　[Suicide by Sunlight](https://www.shortoftheweek.com/2020/02/27/suicide-by-sunlight/)　能走进日光的奇异人物让皮肤保持自然层次/只靠周围人退入暗处制造反差
@@ -505,11 +505,11 @@
 - VF 383　[错位重生，一曲重逢十年故人](https://www.soduanju.com/duanju/cuoweizhongshengyiquchongfengshinianguren.html)　旧曲唤回故人按同一句旋律跳年/在唱错的地方切回现在
 - VF 384　[Life on the Line](https://www.shortoftheweek.com/2026/12/08/life-on-the-line/)　鱼从海到餐桌以每次换手跳切/让冰块融化串起等待
 - VF 385　[3,000 Miles](https://www.shortoftheweek.com/2017/10/02/3000-miles/)　离家后把家人的语音按日历排/把同一个问候连在一起
-- VF 386　[A Single Life](https://static.shortoftheweek.com/2015/05/20/single-life/)　唱片跳针让生活突然前进/先退回一次错过的机会
+- VF 386　[A Single Life](https://www.shortoftheweek.com/2015/05/20/single-life/)　唱片跳针让生活突然前进/先退回一次错过的机会
 - VF 387　[Ecorce (Peel)](https://www.shortoftheweek.com/2023/03/30/ecorce-peel/)　养老院长日用茶杯从满到空/让窗影扫过静止的杯子
 - VF 388　[Snooze Time](https://www.shortoftheweek.com/2014/10/15/snooze-time/)　贪睡闹钟每响一次换一个年纪/同一天省掉全部起床过程
 - VF 389　[Each Moment is the Universe](https://www.shortoftheweek.com/0000/00/00/each-moment-is-the-universe)　带前世记忆重来先列历次失败/只在相同错误出现时插一瞬
-- VF 390　[Udahnut zivot (Imbued Life)](https://static.shortoftheweek.com/2023/04/14/udahnut-zivot-imbued-life/)　修复标本逐步恢复外形/用最后一个针脚接回鲜活记忆
+- VF 390　[Udahnut zivot (Imbued Life)](https://www.shortoftheweek.com/2023/04/14/udahnut-zivot-imbued-life/)　修复标本逐步恢复外形/用最后一个针脚接回鲜活记忆
 
 ## 40. 喜剧如何留半拍
 
@@ -546,7 +546,7 @@
 - VF 415　[Late Afternoon](https://www.shortoftheweek.com/0000/00/00/late-afternoon)　下午茶蘸饼干接童年水面/杯中倒影回到照顾者
 - VF 416　[Now You Know](https://www.shortoftheweek.com/0000/00/00/now-you-know)　孩子遇尴尬先剪同学事后反应/本人回家才碎片式想起
 - VF 417　[Handheld](https://www.shortoftheweek.com/0000/00/00/handheld)　睡前翻出旧摄像机先听旧声音/当前人物走进旧构图
-- VF 418　[Old Fangs](https://www.shortoftheweek.com/2010/10/12/old-fangs/)　探望父亲先看熟悉门把/从对方接话切回儿时
+- VF 418　[Old Fangs](https://www.shortoftheweek.com/2010/10/11/old-fangs/)　探望父亲先看熟悉门把/从对方接话切回儿时
 - VF 419　[Pillow Fortress](https://www.shortoftheweek.com/0000/00/00/pillow-fortress)　新伴侣进入旧友家中，枕头搭起时插童年/拆掉才闪回
 - VF 420　[White Morning](https://www.shortoftheweek.com/2015/12/01/white-morning/)　晨光唤起童年，完整回放一次/每一次回忆只增加一个细节
 
@@ -554,7 +554,7 @@
 
 - VF 421　[热血](https://www.soduanju.com/duanju/rexue.html)　集体热身在队长抬手切/等最后一个队员跟上再切
 - VF 422　[我在八零年代当舞王](https://www.soduanju.com/duanju/wozaibalingniandaidangwuwang.html)　年代舞赛用鞋底落地切观众/留在选手直到站稳
-- VF 423　[SYNCOPE](https://static.shortoftheweek.com/2025/05/12/syncope/)　舞台出现意外先断掉节奏/让节拍照走而舞者停下
+- VF 423　[SYNCOPE](https://www.shortoftheweek.com/2025/05/12/syncope/)　舞台出现意外先断掉节奏/让节拍照走而舞者停下
 - VF 424　[Choros](https://www.shortoftheweek.com/0000/00/00/choros)　独舞叠影每拍多一人/只在旋转顶点增人
 - VF 425　[Tennis, Oranges](https://www.shortoftheweek.com/2026/07/02/tennis-oranges/)　日常物件与舞步并行用弹跳高度匹配/用反方向运动制造碰撞
 - VF 426　[MOVING](https://www.shortoftheweek.com/2021/03/12/moving/)　抬床垫上楼每过转角跳一层/卡住那层用实时长镜
@@ -568,7 +568,7 @@
 - VF 431　[无声嘶吼](https://www.soduanju.com/duanju/wushengsihou.html)　呼救被人群盖过，贴近听急促换气/远离只见旁人没有回应
 - VF 432　[无声的音符](https://www.soduanju.com/duanju/wushengdeyinfu.html)　合奏找拍靠指挥手势/切到脚底与地板同步振动
 - VF 433　[无声千金飒翻天](https://www.soduanju.com/duanju/wushengqianjinsafantian.html)　家人私下议论先留观众听见/跟主角看众人突然闭嘴
-- VF 434　[Sylvia](https://static.shortoftheweek.com/2026/07/01/sylvia/)　拥挤社交场合突出一个熟悉人声/只在对方转身时恢复清晰
+- VF 434　[Sylvia](https://www.shortoftheweek.com/2026/07/01/sylvia/)　拥挤社交场合突出一个熟悉人声/只在对方转身时恢复清晰
 - VF 435　[This Is Normal](https://www.shortoftheweek.com/0000/00/00/this-is-normal)　初次接触陌生声场从水滴单声开始/让几种声音同时涌入再逐一辨认
 - VF 436　[14 in February](https://www.shortoftheweek.com/0000/00/00/14-in-february/)　二月的约会用桌面轻敲提醒/通过对方进入视线再起话
 - VF 437　[Can You Read My Lips?](https://www.shortoftheweek.com/2016/01/05/can-you-read-my-lips/)　读唇时先不加文字让观众猜/第二遍补字幕核对误读
@@ -595,7 +595,7 @@
 - VF 452　[午夜送餐人](https://www.soduanju.com/duanju/wuyesongcanren.html)　外卖员敲门听到同节奏回敲/门开后声音仍隔一堵墙
 - VF 453　[诡异摆渡人](https://www.soduanju.com/duanju/guiyibaiduren.html)　摆渡船桨停下水面仍有第二拍/靠岸才听到另一声解缆
 - VF 454　[In Sound, We Live Forever](https://www.shortoftheweek.com/0000/00/00/sound-live-forever)　事故只留迟到的回声/先听完整事件再看空场
-- VF 455　[They Hear It](https://static.shortoftheweek.com/2021/11/09/they-hear-it/)　兄妹听同一异响一人辨成歌/一人跟着重复节拍
+- VF 455　[They Hear It](https://www.shortoftheweek.com/2021/11/09/they-hear-it/)　兄妹听同一异响一人辨成歌/一人跟着重复节拍
 - VF 456　[The Thing in the Apartment](https://www.shortoftheweek.com/0000/00/00/the-thing-in-the-apartment)　公寓响动先听楼上拖椅/主角挪椅时上方同步停
 - VF 457　[Analog Medium](https://www.shortoftheweek.com/0000/00/00/analog-medium)（原片下线）　乡间录音底噪里出现下一句歌词/按停后节拍仍在屋外继续
 - VF 458　[Odotusaika (Expectancy)](https://www.shortoftheweek.com/2023/05/03/odotusaika-expectancy/)　准父亲装修反复听见屋内敲击/收工安静才听出摇篮曲
@@ -635,7 +635,7 @@
 - VF 483　[末世我在卡BUG，你们哭什么](https://www.soduanju.com/duanju/moshiwozaikanimenkushenme.html)　系统漏洞用角色重复拾起同一物件/再加一次环境整体回退
 - VF 484　[Stasis](https://www.shortoftheweek.com/0000/00/00/stasis)　破碎记忆以同机位替换桌面陈设/用合成让两段时间同时出现
 - VF 485　[Panic Attack](https://www.shortoftheweek.com/0000/00/00/panic-attack)　巨型来客用窗框振动和路人视线/只在结尾加一张城市尺度全景
-- VF 486　[Liminal](https://static.shortoftheweek.com/2019/02/18/liminal/)　临界空间用同门反复进出/做一处门内不可能的纵深
+- VF 486　[Liminal](https://www.shortoftheweek.com/2019/02/18/liminal/)　临界空间用同门反复进出/做一处门内不可能的纵深
 - VF 487　[The Raven](https://www.shortoftheweek.com/2010/05/27/the-raven/)　超常能力只拍路面尘土反应/补人物与环境同框的完整变化
 - VF 488　[Burnt Grass](https://www.shortoftheweek.com/2015/04/02/burnt-grass/)　后院异象固定机位拍两次草地/增加演员绕过异常边界的移动镜
 - VF 489　[Prospect](https://www.shortoftheweek.com/0000/00/00/prospect)　异星父女靠服装磨损和陌生环境声/补一处远景说明回程距离

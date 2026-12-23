@@ -17,9 +17,9 @@ description: 人物选角、定妆、全身三视图或五视图、高清人脸�
 
 先按[共用交接](references/00.common.workflow.md)确认角色意图、母版、造型和可改范围。剧情选角读 10，跨项约束见[共用规则](references/00.common.rules.md)。
 
-受托设计角色即[逐人定身高与头身比](references/00.common.rules.md#7-多人身高与头身比校准)，未指定项由专员设计并随首稿交付。
+受托设计角色即按[第 7 节「多人身高与头身比校准」](references/00.common.rules.md)逐人定身高与头身比，未指定项由专员设计并随首稿交付。
 
-新机位、双人侧景或转头返修，先做[按镜选角度与交接](references/04.multi-angle-lib.entrypoint.md#34-按镜选角度与交接)，再按[角色与分镜](../_shared/cross-shot-identity.md#1-角色与分镜)逐人交身份出处、目标角度的识别点和不能判定的部分。
+新机位、双人侧景或转头返修，先执行[第 3.4 节「按镜选角度与交接」](references/04.multi-angle-lib.entrypoint.md)，再按[第 1 节「角色与分镜」](../_shared/cross-shot-identity.md)逐人交身份出处、目标角度的识别点和不能判定的部分。
 
 **表 2-1 交付物与入口**
 

@@ -21,7 +21,7 @@ description: 按指定问题交一格画面决定和一句复核。从分场稿�
 
 粗分镜先表达视点和动作。正式关键帧把已选风格用于生成；正反打共享空间与主光，按每镜改焦距和构图，首尾帧并排检查。 [跨镜画面风格方法](../verdantflare-crew-style/references/production-look.md)
 
-同框换角度先按[角色与分镜](../_shared/cross-shot-identity.md#1-角色与分镜)对照每人的相邻近景。不能用有问题的合照证明自己。
+同框换角度先按[第 1 节「角色与分镜」](../_shared/cross-shot-identity.md)对照每人的相邻近景。不能用有问题的合照证明自己。
 
 **表 2-1 交付物与入口**
 
@@ -74,11 +74,11 @@ description: 按指定问题交一格画面决定和一句复核。从分场稿�
 
 分镜先审叙事和覆盖。正式关键帧另交原图、镜号和用途，注明实际投送的首帧。按[第 3 节「汇报与停止」](../_shared/crew-task.md)处理返修和待审项。沿用同一审核记录，保留版本、证据和实际决定。
 
-接到广告委托时，按[广告信息顺序与动态分镜](references/01.storyboard.entrypoint.md#31-广告信息顺序与动态分镜)执行。
+接到广告委托时，按[第 3.1 节「广告信息顺序与动态分镜」](references/01.storyboard.entrypoint.md)执行。
 
 ## 3. 工具与命令
 
-通过宿主取得固定项目引用，按[原单写回与恢复](../_shared/crew-task.md#4-写回与恢复)续作。
+通过宿主取得固定项目引用，按[第 4 节「写回与恢复」](../_shared/crew-task.md)在原单续作。
 
 - **远景小脸 / MJ 调色保护 ROI 无损锁脸工具**：[roi_face_fix.py](scripts/roi_face_fix.py)（支持 `crop` / `paste` / `compare`，强制校验 `outside_diff == 0.0`）。
 - **正式拍摄投送工具**：[逐镜投送检查](../verdantflare-crew-shot/scripts/production_gate.py)执行 `check`、`submit-image` 和原任务恢复，操作见 `02.keyframe.entrypoint.md`。

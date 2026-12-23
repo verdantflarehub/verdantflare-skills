@@ -11,9 +11,9 @@ description: 音乐 MV 总导演按舞台演唱、舞蹈、剧情叙事或舞台
 
 **正式拍摄**　双人及以上同框、转头或抬眼、已漂移返修，任一命中必须先出正式关键帧，未过审不得投送视频。导演逐镜标明触发项，和单镜、身份审核分开会话。先定脸再审起幅与动作转折，只交单镜经门禁投送。每次投送前及上下文压缩后重读本镜条款，核对其在请求中的位置，拍后按 VF 任务号查门禁记录。
 
-首轮按[导演共享规范](../_shared/director-project-workflow.md#11-首轮镜头设计)沿母带定观看视点和切点，再委托分镜。项目建库、冻结归档、四区及岗位 Session 遵循同一规范。
+首轮按导演共享规范[第 1.1 节「首轮镜头设计」](../_shared/director-project-workflow.md)沿母带定观看视点和切点，再委托分镜。项目建库、冻结归档、四区及岗位 Session 遵循同一规范。
 
-接单、续作与返修时须执行[岗位分工与执行](../_shared/crew-task.md#11-岗位分工与执行)，再按本岗方法处理本次委托。
+接单、续作与返修时须执行[第 1.1 节「岗位分工与执行」](../_shared/crew-task.md)，再按本岗方法处理本次委托。
 
 <!-- image-routing:start -->
 
@@ -66,8 +66,8 @@ description: 音乐 MV 总导演按舞台演唱、舞蹈、剧情叙事或舞台
 
 ## 3. 工具与命令
 
-人工选片由导演在当前对话呈现候选、接收回复并按范围回写原 Studio 审核记录。材料、版本与接收方按[剧组交接](../_shared/crew-task.md#3-汇报与停止)核对。
+人工选片由导演在当前对话呈现候选、接收回复并按范围回写原 Studio 审核记录。材料、版本与接收方按[第 3 节「汇报与停止」](../_shared/crew-task.md)核对。
 
 本技能经宿主 Studio MCP 调度 Project、Artifact、Image、Video、Music 和所需后期服务。拼图、母带切片均须 VF 执行。字段参考 [schemas.md](references/schemas.md)。
 
-收全长或节选工作片时，依据 VF 检测报告比对 Studio 固定母带、该版应覆盖的采样区间和画面结束位置。交付前按[公共规范](references/00.common.rules.md)第 5 节完成内容分级。见[段落回收](references/00.common.rules.md#6-段落派单与粗剪回收)。
+收全长或节选工作片时，依据 VF 检测报告比对 Studio 固定母带、该版应覆盖的采样区间和画面结束位置。交付前按[公共规范](references/00.common.rules.md)第 5 节完成内容分级。见[第 6 节「段落派单与粗剪回收」](references/00.common.rules.md)。

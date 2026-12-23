@@ -194,14 +194,25 @@ class CrewRoleEntrypoints(unittest.TestCase):
                 self.assertIn("**换题。**", tests)
                 self.assertNotRegex(guidance, quota)
 
+    def test_role_home_links_resolve_as_files_and_name_real_sections(self):
+        # VS Code treats '#...' as part of a SKILL.md filename. References
+        # are regular Markdown and keep their working deep links.
+        for family in ("director", "craft", "crew"):
+            for entry in SKILLS.glob(f"verdantflare-{family}-*/SKILL.md"):
+                text = entry.read_text(encoding="utf-8")
+                for label, target in re.findall(r"\[([^\]]+)\]\((?![a-z]+://)([^)]+)\)", text):
+                    with self.subTest(role=entry.parent.name, target=target, label=label):
+                        dest = entry.parent / target
+                        self.assertTrue(dest.is_file(), target)
+                        section = re.fullmatch(r"第 ([\d.]+) 节「(.+)」", label)
+                        if section:
+                            number, title = map(re.escape, section.groups())
+                            self.assertRegex(dest.read_text(encoding="utf-8"),
+                                             rf"(?m)^#{{1,6}} {number}\.? {title}$")
+
     def test_acting_skill_links_are_files_with_explicit_section_labels(self):
-        # VS Code's skill validator tests the literal path, including any '#...'.
         entry = SKILLS / "verdantflare-crew-acting" / "SKILL.md"
         text = entry.read_text(encoding="utf-8")
-        targets = re.findall(r"\[[^\]]+\]\((?![a-z]+://)([^)]+)\)", text)
-        for target in targets:
-            with self.subTest(target=target):
-                self.assertTrue((entry.parent / target).is_file(), target)
         for target, heading in (
             (f"../{POLICY}", "### 1.1 岗位分工与执行"),
             ("references/01.performance.category.md", "## 1. 按委托选方法"),

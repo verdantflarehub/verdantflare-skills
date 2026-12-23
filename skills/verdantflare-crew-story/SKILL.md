@@ -25,7 +25,7 @@ description: 剧本与叙事设计专员。从一句创意开发完整剧本，�
 | 角色小传与关系 | [02.character-biography.entrypoint.md](references/02.character-biography.entrypoint.md) |
 | 剧本开发与改稿 | [03.develop-revise.entrypoint.md](references/03.develop-revise.entrypoint.md)           |
 
-分场已有固定小传时沿用相应修订。委托剧本开发、跨片型改编或改稿时，先确定交稿深度，再交正文或样场。导演按[审稿与回交](../_shared/crew-task.md#12-导演审稿与回交)试读同版稿件。
+分场已有固定小传时沿用相应修订。委托剧本开发、跨片型改编或改稿时，先确定交稿深度，再交正文或样场。导演按[第 1.2 节「导演审稿与回交」](../_shared/crew-task.md)试读同版稿件。
 
 给导演同版文本和事件索引，说明观众在哪一场得知关键信息，改稿影响哪些后续反应。按[第 3 节「汇报与停止」](../_shared/crew-task.md)处理返修和待审项。沿用同一审核记录，保留版本、证据和实际决定。
 
@@ -75,4 +75,4 @@ description: 剧本与叙事设计专员。从一句创意开发完整剧本，�
 
 ## 3. 工具与命令
 
-通过宿主取得固定项目引用，按[原单写回与恢复](../_shared/crew-task.md#4-写回与恢复)续作。
+通过宿主取得固定项目引用，按[第 4 节「写回与恢复」](../_shared/crew-task.md)在原单续作。

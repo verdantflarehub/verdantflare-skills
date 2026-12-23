@@ -64,7 +64,7 @@ description: 声音与音乐设计专员，负责声音设计与同步。在项�
 
 ## 3. 工具与命令
 
-通过宿主取得固定项目引用，按[原单写回与恢复](../_shared/crew-task.md#4-写回与恢复)续作。处理自然口播 TTS（如 `gemini-3.8-flash-tts`）分段音频尾部 0Hz 直流脉冲时，使用包内确定性清洗脚本 [clean_tts_dc_tail.py](scripts/clean_tts_dc_tail.py)（仅用 Python 标准库）：
+通过宿主取得固定项目引用，按[第 4 节「写回与恢复」](../_shared/crew-task.md)在原单续作。处理自然口播 TTS（如 `gemini-3.8-flash-tts`）分段音频尾部 0Hz 直流脉冲时，使用包内确定性清洗脚本 [clean_tts_dc_tail.py](scripts/clean_tts_dc_tail.py)（仅用 Python 标准库）：
 
 ```text
 python -X utf8 scripts/clean_tts_dc_tail.py /path/to/raw_tts_dir -o /path/to/clean_wav_dir --fade-ms 25 --target-peak-db -2.0
