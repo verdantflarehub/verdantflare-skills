@@ -90,6 +90,8 @@ def transform(name, raw):
     if transform_name(name) == 'copy':
         return raw
     text = raw.decode('utf-8')
+    if name == 'references/workflow.md':
+        text = text.replace('(../../_shared/artifact-reuse.md)', '(common-artifact-reuse.md)')
     # Only complete, known reference filenames are renamed, including the
     # existing percent-encoded space spelling. Script and project names stay.
     for target, source in ALIASES.items():
