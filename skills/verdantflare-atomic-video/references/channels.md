@@ -6,15 +6,15 @@
 
 **表 1-1 渠道专册**
 
-| 渠道（`route`）                | 定位与专册                                                  |
-| :----------------------------- | :---------------------------------------------------------- |
-| `h3-fasth3` / `h3-singularity` | 5090 本地 H3，见[公共契约](00.common.rules.md)              |
-| `fal`                          | 云端 H3 Ref2VA 与 SD2，见[04.ref2v](04.ref2v.entrypoint.md) |
-| `google-flow`                  | Google 默认渠道，见[google-flow.md](google-flow.md)         |
-| `google`                       | Google AI Studio（仅显式），见[google.md](google.md)        |
-| `grok`                         | xAI Grok（T2V/I2V），见[grok.md](grok.md)                   |
-| `jimeng`                       | 即梦官方全能画布 CLI，按实时目录选择 Seedance 2.6 / HappyWan / Kling 4.5                      |
-| `higgsfield`                   | 会员渠道与私有 CLI，见[higgsfield.md](higgsfield.md)        |
+| 渠道（`route`）                | 定位与专册                                                               |
+| :----------------------------- | :----------------------------------------------------------------------- |
+| `h3-fasth3` / `h3-singularity` | 5090 本地 H3，见[公共契约](00.common.rules.md)                           |
+| `fal`                          | 云端 H3 Ref2VA 与 SD2，见[04.ref2v](04.ref2v.entrypoint.md)              |
+| `google-flow`                  | Google 默认渠道，见[google-flow.md](google-flow.md)                      |
+| `google`                       | Google AI Studio（仅显式），见[google.md](google.md)                     |
+| `grok`                         | xAI Grok（T2V/I2V），见[grok.md](grok.md)                                |
+| `jimeng`                       | 即梦官方全能画布 CLI，按实时目录选择 Seedance 2.6 / HappyWan / Kling 4.5 |
+| `higgsfield`                   | 会员渠道与私有 CLI，见[higgsfield.md](higgsfield.md)                     |
 
 各渠道核心规格：5090 本地 H3 默认 `h3-fasth3`（`fasth3-nvfp4` 8-NFE）、冷备 `h3-singularity`（`du-0` 4-NFE），支持 2K IC 与 RIFE 48 FPS；`fal` 含 `minimax-h3-ref2va`（480P、5–15s）与 `bytedance-seedance-2.0-reference-to-video`；`google-flow` 含 `veo-lite`/`veo-fast`/`veo-quality`/`omni-1.2-flash`；`grok` 支持 1–15s、`480p/720p`；`higgsfield` 含 `minimax_h3`（2K、4–15s，T2V/I2V/FL2V/R2V）、`wan3_0`、`seedance_2_5`、`seedance_2_5_draft` 等。历史 SD2 接口另见 [api.md](api.md)。
 
@@ -23,7 +23,8 @@
 1. **渠道发现与匹配**：执行 `python scripts/video_client.py check` 或调用 `video.capabilities`，按 `route + model`（含 `models[]` 别名）`+ mode` 精确匹配能力行，确认 `configured=true`、`enabled` 与创建 `inputSchema`。
 2. **渠道专属规则**：
    - **即梦（`route=jimeng`）** 使用 `video.capabilities` 返回的模型标识，例如 Seedance 2.6 标准版 `seedance_2_6`、Flash 版 `seedance_2_6_flash`。按实际素材核对模式、时长、分辨率和引用限制。精简网关用 `studio.discover_tools` 按名称发现工具，使用 `studio.invoke_tool` 调用。用与创建一致的参数去掉 `idempotency_key` 后调用 `video.preflight`。预检缺失、失败或未允许提交时停止，保留原渠道和错误。
-     即梦渠道的 6 项能力参考如下，实际可用性和参数以实时目录及预检为准。`seedance_2_6`（`720p/1080p/4k`、4–30s，T2V / 首尾帧 / M2V 最多 50 参考）、`seedance_2_6_flash`（`720p/1080p`、4–30s，T2V / 首尾帧 / M2V）、`happy_wan`（`480p/720p/1080p`、4–45s，T2V / 首尾帧 / M2V 最多 70 参考：50 图 + 10 视 + 10 音）、`kling_4_5_preview`（`1080p`、4–45s，仅 T2V / 首尾帧，不支持 M2V）、`kling_4_5_preview_draft`（`480p` 样片模式、4–45s，仅 T2V / 首尾帧），以及 `kling_4_5_preview_promote`（`video.promote_sample`，凭 `source_video_task_id` / `source_call_id` 将 480p 样片升档为 `1080p` 正片）。账号授权与积分刷新均在 Studio 即梦控制台完成，Skill 不接触任何 OAuth 凭据。
+     即梦渠道的 6 项能力参考如下，实际可用性和参数以实时目录及预检为准。`seedance_2_6`（`720p/1080p/4k`、4–30s，T2V / 首尾帧 / M2V 最多 50 参考）、`seedance_2_6_flash`（`720p/1080p`、4–30s，T2V / 首尾帧 / M2V）、`happy_wan`（`480p/720p/1080p`、4–45s，T2V / 首尾帧 / M2V 最多 70 参考：50 图 + 10 视 + 10 音）、`kling_4_5_preview`（`1080p`、4–45s，仅 T2V / 首尾帧，不支持 M2V）、`kling_4_5_preview_draft`（`480p` 样片模式、4–45s，仅 T2V / 首尾帧），以及 `kling_4_5_preview_promote`（`video.promote_sample`，按同项目已完成的样片转为 1080p）。账号授权与积分刷新均在 Studio 即梦控制台完成，Skill 不接触任何 OAuth 凭据。
+     **保留原表演时先查转正。** 核对入选的即梦 480p 样片仍有效。使用 `model=kling_4_5_preview_promote`、`mode=sample_promote`、`resolution=1080p` 和 `workflow_params.source_video_task_id` 传入原样片任务号，保留项目、画幅与时长。此模式不附新图、视频或音频。渠道调用号由服务端解析。预检核对 `resolved_output.operation=video.promote_sample` 及预算，再按授权提交。预检通过不证明已转正、费用为零或逐帧相同。改词、换图或新增烟光属于重拍，单独编号。转正不可用时保留原样片，不能静默改发普通图生视频。
    - **Google Flow（`route=google-flow`）**：凡调用 Veo / Omni 1.2 Flash 默认走此渠道；`veo-quality` 仅 `text_to_video`（`ref_cap=0`，**严禁传参考图或 `reference_to_video`**）；多图锁脸/场景用 `veo-fast`/`veo-lite`（最多 3 图）或 `omni-1.2-flash`（最多 7 图，3–15s，且唯一支持 `video_editing` 1 段 `>=3s` `.mp4` 原片 + 最多 7 图）；`omni-1.2-flash`/`veo-fast`/`veo-quality` 可选 `upscale="1080p"`（0 积分，失败降级 720p 并标 `upscale_status="fallback_original"`，`veo-lite` 不支持）；`--budget-limit` 为正整数积分。详见[google-flow.md](google-flow.md)。
    - **Google AI Studio（`route=google`）**：仅用户显式指定时使用，退役模型返回 `model_retired` 保留原错不自动切收费模型，详见[google.md](google.md)。
    - **Grok（`route=grok`）**：1–15s 整数时长、`480p/720p`，不传 `quality_profile`/种子/音频开关或 H3 标签，最长观测 24 小时，详见[grok.md](grok.md)。
