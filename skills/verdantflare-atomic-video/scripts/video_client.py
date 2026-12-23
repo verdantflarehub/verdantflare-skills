@@ -474,9 +474,14 @@ def generate_mcp(config: MCPConfig, args: argparse.Namespace) -> dict[str, Any]:
         or any(ord(char) < 0x20 or ord(char) == 0x7F for char in idempotency_key)
     ):
         raise ClientError("idempotency_key is invalid")
+    shot_diagnostics = {}
     if getattr(args, "shot", None):
         try:
             compiled = compile_yaml(args.shot)
+            if compiled.get("warnings"):
+                shot_diagnostics["shot_warnings"] = compiled["warnings"]
+                for warning in compiled["warnings"]:
+                    print(f"WARNING [{warning['code']}] {warning['field']}: {warning['message']}", file=sys.stderr)
             for field, key in (("route", "route"), ("model", "model"), ("duration", "duration_seconds"),
                                ("ratio", "aspect_ratio"), ("mode", "mode"), ("resolution", "resolution")):
                 if getattr(args, field, None) not in (None, compiled[key]):
@@ -610,7 +615,7 @@ def generate_mcp(config: MCPConfig, args: argparse.Namespace) -> dict[str, Any]:
         if previous.get("request") != request:
             raise ClientError("idempotency key already belongs to different inputs")
         if previous.get("video_task_id"):
-            return {**previous["response"], "attempt_path": str(path)}
+            return {**previous["response"], "attempt_path": str(path), **shot_diagnostics}
         raise ClientError("Submission is unresolved; retain the original attempt and reconcile it before retrying")
     if "video.preflight" not in inventory["tools"] and route in {"grok", "h3-fasth3", "h3-singularity", "higgsfield", "google-flow", "jimeng"}:
         raise ClientError("Selected route requires the deployed video.preflight adapter")
@@ -635,7 +640,7 @@ def generate_mcp(config: MCPConfig, args: argparse.Namespace) -> dict[str, Any]:
     if preview:
         if "preflight" not in attempt:
             raise ClientError("Host has no video.preflight adapter")
-        return {"request": preflight, "preflight": attempt["preflight"]}
+        return {"request": preflight, "preflight": attempt["preflight"], **shot_diagnostics}
     if getattr(args, "shot", None) and attempt["preflight"].get("can_submit") is not True:
         raise ClientError("Shot.yaml requires positive preflight admission")
     _save_mcp_attempt(path, attempt)
@@ -658,7 +663,7 @@ def generate_mcp(config: MCPConfig, args: argparse.Namespace) -> dict[str, Any]:
         raise ClientError("Video creation returned an invalid task id")
     attempt.update(state="confirmed", updated_at=utc_now(), video_task_id=task_id, response=result)
     _save_mcp_attempt(path, attempt)
-    return {**result, "attempt_path": str(path)}
+    return {**result, "attempt_path": str(path), **shot_diagnostics}
 
 
 def regenerate_2k_mcp(config: MCPConfig, args: argparse.Namespace) -> dict[str, Any]:

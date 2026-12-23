@@ -68,7 +68,7 @@ class ShotYamlTests(unittest.TestCase):
         self.assertIn("一镜到底", r["prompt"])
 
     def test_reject_invalid(self):
-        for key, value in [("model", "unknown"), ("duration", 10), ("mode", "fl2va"),
+        for key, value in [("model", "unknown"), ("duration", 10), ("mode", "unknown"),
                            ("size", [1000, 720]), ("fps", 0), ("generate_audio", False)]:
             with self.subTest(key=key), patch.dict(self.shot["generation"], {key: value}):
                 with self.assertRaises(ValueError):
@@ -137,11 +137,71 @@ class ShotYamlTests(unittest.TestCase):
         self.shot["references"] = {"images": [{"asset": "look.png", "role": "identity"}]}
         self.assertEqual(self.compile()["mode"], "reference_to_video")
 
+    def test_fl2va_role_binding(self):
+        self.shot["generation"]["mode"] = "fl2va"
+        first = self.shot["references"]["images"][0]
+        last = {"asset": "end.png", "role": "last_frame"}
+        single = self.compile()
+        self.assertEqual(single["mode"], "first_last_frame_to_video")
+        self.assertNotIn("尾帧", single["prompt"])
+        self.assertNotIn("warnings", single)
+        self.shot["references"]["images"] = [last, first]
+        both = self.compile()
+        self.assertEqual([a["purpose"] for a in both["assets"]], ["first_frame", "last_frame"])
+        self.assertEqual(yaml.safe_load(self.path.read_text(encoding="utf-8")), self.shot)
+        self.assertNotIn("warnings", both)
+        self.shot["references"]["images"] = [last]
+        with self.assertRaisesRegex(ValueError, "first_frame"):
+            self.compile()
+
+    def test_warning_does_not_modify_request(self):
+        self.shot["generation"]["mode"] = "ref2va"
+        self.shot["references"]["images"][0]["id"] = "F01"
+        self.shot["director"].update(scene="沿用 F01 的服装，保留字幕", sound="无背景音乐，保留对白。")
+        self.shot["references"]["images"].append({"asset": self.art, "role": "last_frame"})
+        preview = self.compile()
+        self.assertEqual([w["field"] for w in preview["warnings"]],
+                         ["references.images[0].role", "references.images[1].role"])
+        for phrase in ("无人声对白", "无字幕", "无 Logo", "不保证锁定"):
+            self.assertNotIn(phrase, preview["prompt"])
+        self.assertIn("保留对白", preview["prompt"])
+        self.assertNotIn("首帧", preview["prompt"])
+        self.assertIn("F01", preview["prompt"])
+        inventory = {"capabilities": {}, "create_tool": "video.create", "tools": ["video.preflight"]}
+        with patch.object(cli, "check_mcp_tools", return_value=inventory), \
+                patch.object(cli, "select_route", return_value=("jimeng", "seedance_2_6", {})), \
+                patch.object(cli, "tool_schema"), patch.object(cli, "validate_tool"), \
+                patch.object(cli, "validate_capability"), patch.object(cli, "_call_inventory_tool") as call, \
+                patch.object(cli.sys, "stderr") as stderr:
+            config = SimpleNamespace(state_dir=self.root)
+            base = ["generate", "--shot", str(self.path), "--project-id", self.project]
+            call.return_value = {"can_submit": True}
+            result = cli.generate_mcp(config, cli.make_parser().parse_args(base + ["--preflight-only"]))
+            self.assertEqual(result["shot_warnings"], preview["warnings"])
+            self.assertIn("ref2va_frame_role", str(stderr.write.call_args_list))
+            args = cli.make_parser().parse_args(base + ["--idempotency-key", "advisory-test"])
+            call.return_value = {"can_submit": False}
+            with self.assertRaises(cli.ClientError):
+                cli.generate_mcp(config, args)
+            self.assertEqual(call.call_count, 2)
+            call.side_effect = [{"can_submit": True}, {"task_id": "video_task_" + "c" * 32}]
+            created = cli.generate_mcp(config, cli.make_parser().parse_args(base + ["--idempotency-key", "advisory-test"]))
+            self.assertEqual(created["shot_warnings"], preview["warnings"])
+            self.assertEqual(call.call_args.args[2], "video.create")
+            actual = dict(call.call_args.args[3])
+            actual.pop("idempotency_key")
+            self.assertEqual(actual, result["request"])
+            self.assertEqual(actual["mode"], "reference_to_video")
+            self.assertEqual([i["purpose"] for i in actual["references"]["images"]],
+                             ["first_frame", "last_frame"])
+            self.assertNotIn("shot_warnings", actual)
+            self.assertNotIn("warnings", actual)
+
     def test_score_and_dialogue(self):
         self.shot["director"]["beats"][0]["sound"] = "重弹 A3。画外说「停」。"
         preview = self.compile()
         self.assertIn("画外说「停」", preview["prompt"])
-        self.assertNotIn("重弹 A3", preview["prompt"])
+        self.assertIn("重弹 A3", preview["prompt"])
         self.assertEqual(preview["edit_notes"][0]["notes"], ["重弹 A3"])
 
     def test_first_last_frame_and_custom_ref_ids(self):
@@ -227,25 +287,25 @@ class ShotYamlTests(unittest.TestCase):
             "镜头 1（0–2秒）",
             "镜头 2（2–4秒，硬切）",
             "镜头 3（4–6秒，硬切）",
-            "保持正常人眼、不发光",
-            "悬停物凌空静止，与手部及前景物体完全分离、保留清晰空气间隙，不被握持或触碰",
-            "移焦，焦点从近晶平滑移至后排",
-            "前半段镜头正面平稳推近少许",
-            "前半段双眼保持原色、不发光",
-            "最亮时仍弱于室内顶光",
-            "无外溢辉光，眼周皮肤不变色",
-            "全局约束：音频严格遵守上述声源边界",
+            "不给眼睛叠任何特效",
+            "三枚棱形晶体在凹槽上方三层悬停",
+            "焦点从近晶移到后排",
+            "前 12 帧沿镜头光轴推近约 6 厘米",
+            "后 36 帧停稳",
+            "双眼保持原色",
+            "仍弱于室内顶光",
+            "峰值三成", "C3、G3", "30 毫秒",
             "声：<",
         ]:
             self.assertIn(expected, p)
-        for forbidden in ["K01", "第 48", "第 96", "峰值三成", "C3", "G3", "30 毫秒", "0.50秒"]:
+        for forbidden in ["K01", "第 48", "第 96", "无外溢辉光", "空气间隙", "无字幕", "前半段"]:
             self.assertNotIn(forbidden, p)
         # Camera movement precedes action on standard beats (B01, B03).
         b1_line = [ln for ln in p.splitlines() if ln.startswith("镜头 1")][0]
         self.assertLess(b1_line.index("以操作台为中心向左绕"), b1_line.index("研究员将右手"))
         self.assertEqual(b1_line.count("右前 30°"), 1)
         b3_line = [ln for ln in p.splitlines() if ln.startswith("镜头 3")][0]
-        self.assertLess(b3_line.index("前半段镜头正面平稳推近少许"), b3_line.index("研究员平视前方"))
+        self.assertLess(b3_line.index("前 12 帧沿镜头光轴推近约 6 厘米"), b3_line.index("研究员平视前方"))
         # Exact frame cues and musical score notation are preserved in edit_notes.
         joined_notes = "\n".join(n for item in r["edit_notes"] for n in item["notes"])
         for kept_note in ["C3、G3", "第 48–59 帧", "30 毫秒", "峰值三成", "前 12 帧"]:

@@ -41,12 +41,29 @@ def _media(shot, mode):
     roles = [(m["kind"], m["purpose"]) for m in media]
     first = ("images", "first_frame")
     last = ("images", "last_frame")
+    warnings = []
     if mode == "ref2va":
-        if not roles or any(p in ("first_frame", "last_frame") for _, p in roles):
-            raise ValueError("ref2va requires non-frame references")
-    elif roles != {"i2va": [first], "fl2va": [first, last], "t2va": []}[mode]:
+        if not roles:
+            raise ValueError("ref2va requires references")
+        for kind in ("images", "videos", "audios"):
+            for index, item in enumerate(refs.get(kind, [])):
+                purpose = item["role"].strip()
+                if purpose in ("first_frame", "last_frame"):
+                    warnings.append({
+                        "code": "ref2va_frame_role",
+                        "field": f"references.{kind}[{index}].role",
+                        "message": f"REF2VA 保留 {purpose} 用途并继续执行，多参考模式不保证锁定首尾帧。",
+                    })
+    elif mode == "fl2va":
+        if first not in roles:
+            raise ValueError("fl2va requires references.images with role first_frame")
+        if roles not in ([first], [first, last], [last, first]):
+            raise ValueError("fl2va accepts one first_frame image and an optional last_frame image")
+        # Jimeng consumes positional refs. Bind the declared roles, never infer them from the scene.
+        media.sort(key=lambda item: item["purpose"] == "last_frame")
+    elif roles != {"i2va": [first], "t2va": []}[mode]:
         raise ValueError(f"references do not match {mode}")
-    return media
+    return media, warnings
 
 
 def compile_yaml(path):
@@ -116,13 +133,14 @@ def compile_yaml(path):
                 raise ValueError(f"beat {i}: invalid camera.{field}")
     if end != duration:
         raise ValueError("beat timeline does not match duration")
-    media = _media(shot, mode)
+    media, warnings = _media(shot, mode)
     prompt, edit_notes = adapter(d, fps, mode, shot.get("references"))
     if len(prompt) > 20000:
         raise ValueError("compiled prompt exceeds 20000 characters")
     return {"route": route, "model": model, "mode": MODES[mode],
             "aspect_ratio": f"{w // divisor}:{h // divisor}", "duration_seconds": duration,
-            "resolution": resolution, "prompt": prompt, "assets": media, "edit_notes": edit_notes}
+            "resolution": resolution, "prompt": prompt, "assets": media, "edit_notes": edit_notes,
+            **({"warnings": warnings} if warnings else {})}
 
 
 def bind_imports(path, assets, project_id, state_dir):
