@@ -209,3 +209,40 @@ def verify_takes(score, folder, fps, total):
     require(stop == total and index == len(shots), "takes", "未覆盖正片")
     return dict(takes=len(parts), cuts=cuts, sections=index, events=len(state["ids"]), onsets=state["onsets"],
                 lights=state["lights"], lasers=state["lasers"])
+
+
+def verify_performance(score):
+    """Opt-in full-ensemble review. Call after verify_takes has matched every timed line."""
+    cast = set(score["cast"])
+    roles = reactions = 0
+    for shot in score["shots"]:
+        for beat in shot["director"]["beats"]:
+            label = f"{shot['shot_id']} {beat['beat_id']}"
+            parts = beat.get("performance")
+            require(isinstance(parts, dict) and parts and set(parts) == cast, label, "逐人表演与名单不符")
+            events = {event["event_id"]: event for event in beat["dance"]["events"]}
+            delivered = False
+            for actor, part in parts.items():
+                where = f"{label} {actor}"
+                require(isinstance(part, dict) and isinstance(part.get("expression"), str)
+                        and part["expression"].strip(), where, "缺表情或画外承接")
+                roles += 1
+                span = part.get("frames", beat["frames"])
+                require(isinstance(span, list) and len(span) == 2 and all(type(f) is int for f in span)
+                        and beat["frames"][0] <= span[0] < span[1] <= beat["frames"][1],
+                        where, "超出表演帧段或无效区间")
+                if "action" not in part and "cue" not in part:
+                    continue
+                require(actor in beat["dance"]["performers"], where, "主反应未列入本拍表演者")
+                cue = part.get("cue")
+                require(isinstance(cue, str) and cue in events, where, "表演触发不在本拍")
+                event = events[cue]
+                require(span[0] <= event["shot_frame"] < span[1],
+                        where, "反应时点超出表演帧段")
+                line = part.get("action")
+                require(isinstance(line, str) and line.strip() and line in event["action"],
+                        where, "表演口令未写入对应动作秒点")
+                delivered = True
+                reactions += 1
+            require(delivered, label, "缺可见表演口令")
+    return dict(role_notes=roles, reactions=reactions)

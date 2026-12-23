@@ -50,6 +50,41 @@ class StageTest(unittest.TestCase):
         self.assertEqual(stage_cues.timed("2.000 沉。2.250 踏到2.500秒。", 24, 48, 72, "J"),
                          [(48, "沉"), (54, "踏到2.500秒")])
 
+    def test_performance_is_opt_in(self):
+        self.verify()
+        with self.assertRaisesRegex(ValueError, "逐人表演"):
+            stage_cues.verify_performance(dict(self.data, cast={"A": {}}))
+
+    def test_performance_delivery(self):
+        self.data["cast"] = {"A": {}, "B": {}}
+        self.beat["dance"]["performers"] = ["A"]
+        self.beat["performance"] = {
+            "A": dict(expression="落脚时抬眼", cue="E", action="踏实", frames=[6, 9]),
+            "B": dict(expression="画外留左腿，备进中道"),
+        }
+        self.verify()
+        self.assertEqual(stage_cues.verify_performance(self.data), dict(role_notes=2, reactions=1))
+        for actor, key, value, reason in (
+            ("A", "cue", "other", "触发"),
+            ("A", "action", "换脚", "口令未写入"),
+            ("A", "frames", [0, 6], "超出表演帧段"),
+            ("A", "frames", [6, 25], "超出表演帧段"),
+            ("B", "expression", " ", "缺表情"),
+            ("B", "frames", [24, 25], "超出表演帧段"),
+            ("B", "cue", "E", "未列入"),
+        ):
+            with self.subTest(key=key, value=value):
+                copy = deepcopy(self.data)
+                copy["shots"][0]["director"]["beats"][0]["performance"][actor][key] = value
+                with self.assertRaisesRegex(ValueError, reason):
+                    stage_cues.verify_performance(copy)
+        del self.beat["performance"]["B"]
+        with self.assertRaisesRegex(ValueError, "名单"):
+            stage_cues.verify_performance(self.data)
+        self.beat["performance"] = {x: dict(expression="望向台口") for x in "AB"}
+        with self.assertRaisesRegex(ValueError, "缺可见"):
+            stage_cues.verify_performance(self.data)
+
     def test_mismatch(self):
         for obj, key, value, reason in (
             (self.event, "clip_frame", 53, "素材帧错位"),

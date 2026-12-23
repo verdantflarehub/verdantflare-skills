@@ -97,7 +97,10 @@ def main():
     source.add_argument("--baseline", type=Path, help="从首镜对应的详细原始拍表 JSON")
     source.add_argument("--original", action="store_true", help="仅限无可比旧段的新编作品")
     source.add_argument("--takes", type=Path, help="对照多镜舞台稿的原始分条文字目录，检查原曲与素材时钟")
+    p.add_argument("--performance", action="store_true", help="与 --takes 同用，核全员表演及反应口令")
     args = p.parse_args()
+    if args.performance and not args.takes:
+        p.error("--performance 需要 --takes 对照独立正文")
     try:
         data = yaml.load(args.file.read_text("utf-8"), Loader=UniqueKeys)
         old = json.loads(args.baseline.read_text("utf-8"))["shots"] if args.baseline else None
@@ -105,6 +108,9 @@ def main():
         if args.takes:
             from stage_cues import verify_takes
             report = verify_takes(data, args.takes, args.fps, args.frames)
+            if args.performance:
+                from stage_cues import verify_performance
+                report.update(verify_performance(data))
             print(json.dumps(report, ensure_ascii=False))
             print("已核对分条文字与设计时点。频谱起音不证明动作踩准重音。")
             return 0

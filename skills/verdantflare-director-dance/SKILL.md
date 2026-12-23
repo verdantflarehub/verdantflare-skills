@@ -35,6 +35,8 @@ description: 舞蹈总导演，与创作者讨论并确定创意，制定全片�
 
 拆参考、学动作或按歌写提示词见[第 2.2 节「静音拆舞与文字编排」](references/01.dance-cut.entrypoint.md)。选动作和查编舞经验见[动作库与编舞判断](references/01.dance-cut.category.md)。
 
+发现群舞表情雷同、目光跳变或近景缺少反应时，按[第 2.5 节「群舞表演复核」](references/01.dance-cut.entrypoint.md)对齐表演口令、落点和实发文字。
+
 审核快舞时，用[连续编舞与运镜示范](../verdantflare-crew-choreography/references/practice/guide.md)检查同一句如何变奏、哪拍必须看全身、何时可以切脸。练习通过文字检查后仍须按原曲审片。
 
 > **共享项目数据库与工作流规范**：本导演必须遵循 [导演共享规范：项目数据库、工作流与隔离 Session 契约](../_shared/director-project-workflow.md)（总导演主责建库与冻结归档，过程/成果/素材/归档四区分离，一岗一隔离 Session，调色前置，.md 人机共读 / .json 机器契约）。
