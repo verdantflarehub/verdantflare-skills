@@ -144,7 +144,8 @@ def verify_takes(score, folder, fps, total):
     shots = score["shots"]
     parts = set()
     spec = score.get("requirements", {})
-    for n, take in enumerate(score["clip_plan"]["takes"]):
+    takes = score["clip_plan"]["takes"]
+    for n, take in enumerate(takes):
         part, name = take["part"], take["file"]
         start, last = take["master_frames"]
         lead, tail = take["take_frames"]
@@ -196,6 +197,15 @@ def verify_takes(score, folder, fps, total):
             index += 1
         require(pos == len(lines), name, "交付正文有额外镜段或光轨")
         require(count == take["shot_count"], name, "分镜计数不符")
+        if "handoff_pose" in take:
+            # Only an explicitly locked match pose is shared across these three locations.
+            pose = take["handoff_pose"]
+            require(isinstance(pose, str) and pose.strip() and n + 1 < len(takes)
+                    and index < len(shots), name, "接姿为空或缺少下一条")
+            require(pose in shots[index-1]["prompt"]["人物与队形"]
+                    and pose in takes[n+1].get("transition", "")
+                    and pose in shots[index]["prompt"]["人物与队形"], name,
+                    "锁定接姿未同时出现在本条末镜、下一条过渡和起镜")
     require(stop == total and index == len(shots), "takes", "未覆盖正片")
     return dict(takes=len(parts), cuts=cuts, sections=index, events=len(state["ids"]), onsets=state["onsets"],
                 lights=state["lights"], lasers=state["lasers"])

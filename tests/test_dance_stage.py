@@ -1,4 +1,5 @@
 """Minimal original recording clock and independent text, with no real assets."""
+from copy import deepcopy
 import hashlib
 from pathlib import Path
 import sys
@@ -82,6 +83,40 @@ class StageTest(unittest.TestCase):
     def test_missing_prelight(self):
         self.event["light_cue"]["changes"].pop(0)
         with self.assertRaisesRegex(ValueError, "光路变化"):
+            self.verify()
+
+    def test_locked_pose_must_survive_next_transition(self):
+        self.data["requirements"]["transition_frames"].append(24)
+        self.data["storyboard"]["song_frames"][1] += 24
+        self.data["music_basis"]["samples"][1] += 48000
+        following = deepcopy(self.data["shots"][0])
+        following.update(shot_id="J02", master_frames=[24, 48], song_frames=[264, 288])
+        following["clip"].update(part=2, shot_number=2)
+        event = following["director"]["beats"][0]["dance"]["events"][0]
+        event.update(event_id="E2", master_frame=30, song_frame=270)
+        event["music_cue"].update(sample=540000, absolute_ms=11250)
+        for change in event["light_cue"]["changes"]:
+            change["master_frame"] += 24
+        self.data["shots"].append(following)
+        other = dict(self.take, part=2, file="02.txt", master_frames=[24, 48],
+                     song_seconds=[11, 12], transition="退步至斜线。右脚承重。")
+        self.data["clip_plan"]["takes"].append(other)
+        self.take["handoff_pose"] = "斜线。右脚承重。"
+        for support in ("右", "左"):
+            other["transition"] = f"退步至斜线。{support}脚承重。"
+            other["prompt"] = other["transition"] + "\n" + self.take["prompt"]
+            raw = other["prompt"].encode()
+            other["prompt_sha256"] = hashlib.sha256(raw).hexdigest()
+            (self.folder/"02.txt").write_bytes(raw)
+            if support == "右":
+                self.assertEqual(stage_cues.verify_takes(self.data, self.folder, 24, 48)["cuts"], 2)
+            else:
+                with self.assertRaisesRegex(ValueError, "锁定接姿"):
+                    stage_cues.verify_takes(self.data, self.folder, 24, 48)
+
+    def test_no_dangling_handoff(self):
+        self.take["handoff_pose"] = "右脚承重"
+        with self.assertRaisesRegex(ValueError, "缺少下一条"):
             self.verify()
 
     def test_stale_file(self):
