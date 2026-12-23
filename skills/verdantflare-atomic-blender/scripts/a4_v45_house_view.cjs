@@ -1,20 +1,20 @@
 const fs=require('fs'),path=require('path'),{pathToFileURL}=require('url'),crypto=require('crypto');
 const root=path.resolve(process.argv[2]),dir=path.resolve(process.argv[3]), dest=path.resolve(process.argv[4]),mode=process.argv[5];
-const video=mode==='walk',w=video?960:1920,h=w*9/16;
+const video=mode==='walk',benchmark=mode==='fps',probe=mode==='route-off',w=video||probe?1280:1920,h=w*9/16;
 (async()=>{
 const {build}=await import(pathToFileURL(root+"/node_modules/vite/dist/node/index.js"));
 const result=await build({root,configFile:false,logLevel:"error",build:{write:false,lib:{entry:root+"/src/three-spark-renderer.ts",formats:["es"],fileName:"viewer"}}});
 const code=[result].flat()[0].output[0].code;
 const {validateSetManifest}=await import(pathToFileURL(root+"/src/set-package.ts"));
 const raw=JSON.parse(fs.readFileSync(path.join(dir,'set.json')));
-if(mode==='off')delete raw.files.find(x=>x.role==='splat').render_options;
+if(mode==='off'||probe||mode==='dc')delete raw.files.find(x=>x.role==='splat').render_options;
 const pkg=validateSetManifest(raw);
 for(const [file,rec] of Object.entries(pkg.files)){
  const b=fs.readFileSync(path.join(dir,file));
  if(crypto.createHash('sha256').update(b).digest('hex')!==rec.sha256)throw Error(file);
 }
 fs.mkdirSync(dest,{recursive:true});
-const browser=await require("playwright").chromium.launch({channel:'chrome',headless:true,args:['--enable-unsafe-swiftshader','--use-angle=swiftshader']});
+const browser=await require("playwright").chromium.launch({channel:'chrome',headless:true,args:['--use-angle=d3d11','--force_high_performance_gpu','--ignore-gpu-blocklist']});
 try{
 const p=await browser.newPage({viewport:{width:w,height:h}});
 p.on("pageerror",e=>console.error(e.message));
@@ -36,14 +36,31 @@ const opts=await p.evaluate(async pkg=>{
  return {...Object.fromEntries(['preBlurAmount','blurAmount','sortRadial','maxStdDev','minAlpha'].map(k=>[k,v.sparkRenderer[k]])),device:gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL)};
 },pkg);
 console.log(mode,opts);
+fs.writeFileSync(path.join(dest,mode+'-device.json'),JSON.stringify(opts));
+if(!/NVIDIA.*RTX 4070.*D3D11/i.test(opts.device)||/swiftshader|software|llvmpipe/i.test(opts.device))throw Error('Expected RTX 4070 D3D11');
+if(benchmark){
+ const route=JSON.parse(fs.readFileSync(path.join(dest,'route.json')));
+ const stats=await p.evaluate(async route=>{
+  const tick=()=>new Promise(r=>requestAnimationFrame(()=>r(performance.now())));
+  for(let j=0;j<45;j++){draw(route[0]);await tick()}
+  const times=[await tick()];
+  for(const c of route){draw(c);times.push(await tick())}
+  const intervals=times.slice(1).map((x,i)=>x-times[i]);
+  const bins=times.slice(60).map((x,i)=>60000/(x-times[i]));
+  return {frames:route.length,fps:route.length*1000/(times.at(-1)-times[0]),min60:Math.min(...bins),worstStart:bins.indexOf(Math.min(...bins)),minFrame:1000/Math.max(...intervals),worstFrame:intervals.indexOf(Math.max(...intervals)),p01:1000/[...intervals].sort((a,b)=>b-a)[Math.floor(intervals.length*.01)],times}
+ },route);
+ fs.writeFileSync(path.join(dest,'route-fps.json'),JSON.stringify({...opts,...stats,width:w,height:h}));
+ console.log(stats.frames,stats.fps,stats.min60,stats.minFrame);
+ return
+}
 if(video) {
  const proof=path.join(dest,'capture.json');
  const id=JSON.stringify({spz:pkg.splat.sha256,options:pkg.splat.render_options,route:crypto.createHash('sha256').update(fs.readFileSync(path.join(dest,'route.json'))).digest('hex')});
  if(fs.existsSync(proof)&&fs.readFileSync(proof,'utf8')!==id)throw Error('Different scene or route; use a new output folder');
  fs.writeFileSync(proof,id);
 }
-let cams=video?JSON.parse(fs.readFileSync(path.join(dest,'route.json'))):pkg.cameras;
-if(process.argv[6])cams=cams.slice(0,+process.argv[6]);
+let cams=probe?JSON.parse(fs.readFileSync(path.join(dest,'cameras.json'))).slice(13,42).map(c=>({...JSON.parse(fs.readFileSync(path.join(dest,'route.json')))[c.index],id:c.room})):video?JSON.parse(fs.readFileSync(path.join(dest,'route.json'))):pkg.cameras;
+if(Number(process.argv[6]))cams=cams.slice(0,+process.argv[6]);
 for(const [j,c] of cams.entries()){
  const target=path.join(dest,video?'walk-'+String(j).padStart(4,'0')+'.jpg':mode+'-'+c.id+'.png');
  if(video&&fs.existsSync(target))continue;
@@ -66,7 +83,7 @@ for(const [j,c] of cams.entries()){
  for(let i=0;i<14;i++){
  draw(c);
  const data=document.querySelector("canvas").toDataURL(video?'image/jpeg':'image/png',.96);
- if(!v.sparkRenderer.sorting && (video || (i>=2&&data===prior)))return data;
+ if(!v.sparkRenderer.sorting && ((video&&i>=1) || (i>=2&&data===prior)))return data;
  prior=data;
  await new Promise(r=>setTimeout(r,video?30:240));
  }
@@ -75,7 +92,7 @@ for(const [j,c] of cams.entries()){
  fs.writeFileSync(target,Buffer.from(img.split(',')[1],'base64'));
  if(!video||j%10===0)console.log(mode,j,new Date().toISOString());
 }
-if(!video){
+if(!video&&process.argv.includes('--timed')){
 const perf=await p.evaluate(async c=>{
  const times=[];
  for(let i=0;i<15;i++){

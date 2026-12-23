@@ -7,7 +7,8 @@ import sys
 from pathlib import Path
 
 root = Path(sys.argv[1])
-d = root / "house"
+third = len(sys.argv) > 2 and sys.argv[2] == "house4"
+d = root / ("house4" if third else "house")
 pkg = d / "draft"
 pkg.mkdir(exist_ok=True, parents=True)
 
@@ -15,6 +16,12 @@ src = root.parent / "v4.4/draft/set.json"
 m = json.loads(src.read_bytes())
 m.update(package_id="a4-neutral-review", title="A4 neutral draft")
 eye = json.loads((root / "neutral/eye.json").read_bytes())
+if third:
+    m["package_id"] = "a4-neutral-third-failed"
+    m["title"] = "A4 pass 3 diagnostic - quality gate failed"
+    for shot in json.loads((d / "cameras.json").read_bytes())[11:13]:
+        x, z, h, a, b, y = shot["pose"]
+        eye[shot["room"]] = {"position_m": [x, h, z], "target_m": [a, y, b]}
 m["cameras"] = [
     {
         "id": k,
@@ -52,7 +59,7 @@ for f in m["files"]:
     n = f["path"]
     p = root / "neutral" / n
     if n == "poster.png":
-        p = d / "house001.png"
+        p = d / ("full001.png" if third else "house001.png")
     if n == "scene.spz":
         p = d / n
         f["render_options"] = {
