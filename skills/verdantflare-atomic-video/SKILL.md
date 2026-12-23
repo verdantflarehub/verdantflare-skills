@@ -46,6 +46,8 @@ python scripts/video_client.py result <task_id> --output <out.mp4>
 python scripts/validate_h3_prompt.py request.json preflight.json
 ```
 
+为即梦 Seedance 2.6 编写或审阅单镜提示词时，先读[提示词建设流程](references/adapters/seedance-2.6/workflow.md)，按戏份选读专题。宿主审阅稿与下方命令行输出分开核对，命令行仍按现有规则独立编译。
+
 收到独立 Shot.yaml 时，先用 `scripts/video_client.py compile-shot --shot <Shot.yaml>` 离线预览。授权投送时用 `generate --shot` 读取同一原稿，按模型自动转译和绑定已导入素材。不要手工拼接导演原稿。即梦 Seedance 2.6 的预检、素材和模型限制见[单镜稿转译](references/shot-yaml.md)。
 
 接到执行导演逐镜索引时，通过 `scripts/video_client.py compile-shot` 读取已签收的第三版索引、逐镜行动、实际有序输入与导入记录，按所选渠道编译并冻结本镜请求。参数与参考用途见[逐镜编译](references/prompting.md#12-导演逐镜索引编译)。
