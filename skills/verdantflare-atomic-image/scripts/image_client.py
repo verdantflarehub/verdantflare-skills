@@ -772,6 +772,54 @@ _GOOGLE_FLOW_MODEL_ALIASES = {
 }
 
 
+def prepare_selection(args, base_url, token, project_id, engine, model):
+    mode = getattr(args, "select", None)
+    mask_id = getattr(args, "mask_artifact_id", None)
+    custom = getattr(args, "mask_file", None)
+    if any(v is not None and not v.strip() for v in (mask_id, custom)):
+        raise ImageClientError("遮罩参数不能为空")
+    if not (mode or mask_id or custom):
+        if any(getattr(args, k, None) is not None for k in ("face_index", "face_model", "mask_output")):
+            raise ImageClientError("请先指定 --select 或 --mask-file")
+        return None
+    if engine != "midjourney" or model != "midjourney-v8.2" or not is_mcp_endpoint(base_url):
+        raise ImageClientError("选区参考编辑仅支持会员渠道 V8.2 Edit Model")
+    source_id = getattr(args, "source_artifact_id", None)
+    local = getattr(args, "image", None)
+    refs = (getattr(args, "ref_images", None) or []) + (getattr(args, "ref_artifact_ids", None) or [])
+    if bool(source_id) == bool(local) or len(refs) != 1 or source_id and source_id in refs:
+        raise ImageClientError("需要唯一底图及一张独立参考图")
+    if not mode and (args.face_index is not None or args.face_model):
+        raise ImageClientError("只有自动选区允许指定人脸序号或模型")
+    caps = call_mcp_tool(base_url, token, "image.capabilities", {})
+    states = [m.get("reference_selection") for e in caps.get("engines", [])
+              if e.get("engine") == "midjourney" for m in e.get("model_catalog", [])
+              if m.get("model_id") == model]
+    if len(states) != 1 or states[0] not in ("enabled", "validation_only"):
+        raise ImageClientError("会员渠道未开放选区参考编辑，未上传图片或提交任务")
+    if mask_id:
+        if mask_id in [source_id, *refs] or args.mask_output:
+            raise ImageClientError("遮罩必须独立，已有遮罩 ID 不支持 --mask-output")
+        return mask_id
+    try:
+        from mj_selection import build
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(local) if local else Path(tmp) / "source.png"
+            if not local:
+                download_artifact(base_url, token, source_id, source)
+            dest = Path(args.mask_output) if args.mask_output else Path(tmp) / "selection.png"
+            build(source, dest, mode, args.face_model or os.getenv("VF_FACE_LANDMARKER_MODEL"),
+                  args.face_index, custom)
+            result = upload_artifact_file(base_url=base_url, token=token, project_id=project_id, file_path=dest)
+    except (ImportError, OSError, ValueError, RuntimeError) as exc:
+        raise ImageClientError(f"无法准备选区: {exc}") from exc
+    aid = result.get("artifact", {}).get("artifact_id") or result.get("artifact_id")
+    if not aid:
+        raise ImageClientError("遮罩导入未返回 Artifact ID")
+    print(f"[+] 选区遮罩 {aid}")
+    return aid
+
+
 def cmd_generate(args: argparse.Namespace) -> int:
     """提交原子生图/编辑任务（统一经由 Studio Image MCP 或兼容 REST 网关）。"""
     base_url, token = load_config()
@@ -837,6 +885,10 @@ def cmd_generate(args: argparse.Namespace) -> int:
     target_quality = getattr(args, "quality", "high") or "high"
     background = getattr(args, "background", "auto") or "auto"
 
+    if getattr(args, "edit_add", False) and (engine != "midjourney" or resolved_model != "midjourney-v8.2"
+                                          or not has_mj_edit_refs or not is_mcp_endpoint(base_url)):
+        raise ImageClientError("Add 需要会员渠道 V8.2 和底图")
+    selection = prepare_selection(args, base_url, token, project_id, engine, resolved_model)
     source_artifact_id = getattr(args, "source_artifact_id", "") or ""
     if getattr(args, "image", None):
         img_path = Path(args.image).resolve()
@@ -970,6 +1022,22 @@ def cmd_generate(args: argparse.Namespace) -> int:
         if getattr(args, "allow_multi_image", False):
             mcp_args["allow_multi_image"] = True
 
+        if getattr(args, "edit_add", False):
+            if len(ref_artifact_ids) != 1:
+                raise ImageClientError("Add 需要一张独立参考图")
+            mcp_args["edit_add"] = True
+            mcp_args.pop("aspect_ratio", None)
+        if selection:
+            if len(ref_artifact_ids) != 1 or selection in [source_artifact_id, *ref_artifact_ids]:
+                raise ImageClientError("选区、底图和身份参考必须是三个独立输入")
+            tool_name = "image.inpaint"
+            mcp_args.pop("aspect_ratio", None)
+            mcp_args["mask_artifact_id"] = selection
+            extra = set(mcp_args) - {"engine", "model", "project_id", "idempotency_key", "prompt",
+                                     "source_artifact_id", "mask_artifact_id", "reference_artifact_ids",
+                                     "budget_limit", "budget_unit", "channel_account_id"}
+            if extra:
+                raise ImageClientError(f"选区编辑不支持参数 {sorted(extra)}")
         print(
             f"[*] 提交 MCP 生图请求 -> {base_url} [{tool_name}] (engine={engine}, model={resolved_model}, ratio={args.aspect_ratio}, res={args.resolution})"
         )
@@ -1468,6 +1536,14 @@ def main() -> int:
     sub_gen.add_argument("--wait", action="store_true", help="等待任务生成完成")
     sub_gen.add_argument("--timeout", type=float, default=600.0, help="轮询超时时间 (秒，默认 600)")
     sub_gen.add_argument("--image", "--reference", dest="image", default="", help="主参考底图本地路径")
+    selection = sub_gen.add_mutually_exclusive_group()
+    selection.add_argument("--edit-add", action="store_true", help="会员整图编辑，参考图作为 Edit 附件")
+    selection.add_argument("--select", choices=["features", "face"], help="会员选区编辑，五官或全脸")
+    selection.add_argument("--mask-file", help="与底图同尺寸的二值灰度 PNG，白色可编辑")
+    selection.add_argument("--mask-artifact-id", help="同项目遮罩 Artifact")
+    sub_gen.add_argument("--face-index", type=int, help="从左至右的人脸序号，从 1 开始")
+    sub_gen.add_argument("--face-model", help="本地 MediaPipe Face Landmarker 模型")
+    sub_gen.add_argument("--mask-output", help="另存本地选区预览 PNG，不覆盖已有文件")
     sub_gen.add_argument("--source-artifact-id", dest="source_artifact_id", default="", help="已导入的主参考图原生 Artifact ID")
     sub_gen.add_argument("--ref-artifact-id", dest="ref_artifact_ids", action="append", default=[], help="已导入的附加参考图原生 Artifact ID（可多次指定，MJ Edit 合计最多 4 张）")
     sub_gen.add_argument("--ref-image", "--ref", dest="ref_images", action="append", default=[], help="附加参考图路径（可多次指定）")

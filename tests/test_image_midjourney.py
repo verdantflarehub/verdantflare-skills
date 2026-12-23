@@ -37,6 +37,59 @@ class MidjourneyClientTests(unittest.TestCase):
         self.assertEqual((args["aspect_ratio"], args["stylize"], args["raw"]), ("16:9", 250, True))
         self.assertNotIn("speed", args)
 
+    def test_select_preflight_and_arguments(self):
+        argv = ["image_client", "generate", "--engine", "midjourney", "--project-id", self.PROJECT_ID,
+                "--prompt", "match", "--source-artifact-id", "src", "--ref-artifact-id", "face"]
+        caps = {"engines": [{"engine": "midjourney", "model_catalog": [
+            {"model_id": "midjourney-v8.2", "reference_selection": "validation_only"}]}]}
+        result = {"task_id": "fixture", "status": "queued"}
+        with (patch.object(image_client, "load_config", return_value=("https://studio.invalid/mcp", "fixture")),
+              patch.object(image_client, "call_mcp_tool", side_effect=[{}, caps, result, result]) as call,
+              patch.object(image_client, "upload_artifact_file") as upload):
+            with patch.object(sys, "argv", argv + ["--mask-artifact-id", "mask"]):
+                with self.assertRaises(image_client.ImageClientError):
+                    image_client.main()
+                self.assertEqual(call.call_count, 1)
+                self.assertEqual(image_client.main(), 0)
+                tool, args = call.call_args.args[2:4]
+                self.assertEqual(tool, "image.inpaint")
+                self.assertEqual(args["mask_artifact_id"], "mask")
+                self.assertEqual(args["reference_artifact_ids"], ["face"])
+                self.assertEqual(args["model"], "midjourney-v8.2")
+                self.assertNotIn("aspect_ratio", args)
+            with patch.object(sys, "argv", argv + ["--edit-add"]):
+                self.assertEqual(image_client.main(), 0)
+                self.assertEqual(call.call_args.args[2], "image.edit")
+                self.assertTrue(call.call_args.args[3]["edit_add"])
+            upload.assert_not_called()
+
+    def test_selection_binary_and_face_guard(self):
+        from mj_selection import build, region
+        from PIL import Image
+        from types import SimpleNamespace
+        with self.assertRaises(ValueError):
+            region((128, 128), [], "features")
+        with self.assertRaises(ValueError):
+            region((128, 128), [[], []], "face")
+        points = [SimpleNamespace(x=.5, y=.5) for _ in range(478)]
+        with self.assertRaises(ValueError):
+            region((128, 128), [points], "face")
+        with tempfile.TemporaryDirectory() as tmp:
+            src, raw, dest = [Path(tmp) / (name + ".png") for name in ("source", "mask", "out")]
+            Image.new("RGB", (10, 10)).save(src)
+            for color in [0, 1, 255]:
+                Image.new("L", (10, 10), color).save(raw)
+                with self.assertRaises(ValueError):
+                    build(src, dest, None, custom=raw)
+            mask = Image.new("L", (10, 10))
+            mask.putpixel((4, 6), 255)
+            mask.save(raw)
+            build(src, dest, None, custom=raw)
+            with Image.open(dest) as saved:
+                self.assertEqual(saved.getbbox(), (4, 6, 5, 7))
+            with self.assertRaises(FileExistsError):
+                build(src, dest, None, custom=raw)
+
     def test_explicit_membership_and_gpu_budget(self):
         args = self.submit("midjourney", "midjourney-v8.2", "1.5")
         self.assertEqual(args["engine"], "midjourney")
