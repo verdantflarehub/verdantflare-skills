@@ -58,38 +58,65 @@ def selected_image(spec, call):
             and re.fullmatch(r"[A-Za-z0-9_-]+\.(?:png|jpg|jpeg|webp)",row.get("filename",""),re.I),
             "需同一原图、可核对的画幅和文件信息")
     return dict(project_id=spec["project_id"],image_task_id=task,sha256=spec["sha256"],
-                size=row["size_bytes"],filename=row["filename"])
+                size=row["size_bytes"],filename=row["filename"]), row.get("station_receipt")
 
 
 def transfer(spec, call, schemas, folder, allow_write):
     # The binding file contains no download location, media or credentials.
-    selected = selected_image(spec,call)
+    selected, receipt = selected_image(spec,call)
     key = "vf-image-"+digest(selected)
     path = folder/"image-handoff.json"
     fresh = not path.exists()
+    uuid7 = r"[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}"
+    legacy = None
+    ident = None
+    if receipt is not None:
+        require(isinstance(receipt, dict) and receipt.get("sha256") == selected["sha256"]
+                and receipt.get("size") == selected["size"]
+                and re.fullmatch("vfa1_" + uuid7, str(receipt.get("artifact_id"))), "原图版本回执不符")
+        ident = receipt["artifact_id"]
     if fresh:
         require(allow_write,"先用 shot-prepare 完成原图交接，审核与投送不得补写")
         for name, fields in vf.HANDOFF.items():
-            require(fields<=set(schemas.get(name,{}).get("properties",{})),name+" 尚未支持 VF 内部交接")
-        archive = call("image.archive_for_video",dict(project_id=spec["project_id"],
-                       task_id=spec["image_task_id"],expected_sha256=spec["sha256"]))
-        require(archive.get("status")=="archived" and all(archive.get(k)==v for k,v in selected.items()),
-                "归档与原图不符，停止导入")
-        ref = archive.get("source_content_ref")
+            if ident and name == "image.archive_for_video":
+                continue
+            require(fields <= set(schemas.get(name, {}).get("properties", {})), name+" 尚未支持 VF 内部交接")
+        if not ident:
+            archive = call("image.archive_for_video", dict(project_id=spec["project_id"],
+                           task_id=spec["image_task_id"], expected_sha256=spec["sha256"]))
+            require(archive.get("status")=="archived" and all(archive.get(k)==v for k,v in selected.items()),
+                    "归档与原图不符，停止导入")
+            ident = archive.get("artifact_id")
     else:
         old = read(path)
         require(old.get("selection")==selected and old.get("revision_id")==spec["revision_id"],
                 "选图或修订变化，另起镜头目录重新审核")
-        ref = old["source_content_ref"]
-    require(isinstance(ref,dict) and set(ref)=={"store_id","artifact_id","version_id"} and
-            all(isinstance(x,str) and re.fullmatch(r"[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}",x)
-                for x in ref.values()), "缺少中央固定版本")
+        if "source_content_ref" in old:
+            legacy = old["source_content_ref"]
+            require("artifact_id" not in old and isinstance(legacy, dict)
+                    and set(legacy)=={"store_id","artifact_id","version_id"}
+                    and all(isinstance(x,str) and re.fullmatch(uuid7, x) for x in legacy.values()),
+                    "旧交接缺少固定版本")
+            saved = "vfa1_" + legacy["version_id"]
+        else:
+            saved = old.get("artifact_id")
+        require(not ident or ident == saved, "选图已改版，需重新审核")
+        ident = saved
+    require(isinstance(ident,str) and re.fullmatch("vfa1_" + uuid7, ident), "缺少中央固定版本")
+
     def matches(row):
+        ref = row.get("source_content_ref")
+        resolved = row.get("artifact_id")
+        if ref is not None:
+            if not isinstance(ref, dict) or ref.get("version_id") != ident[5:]:
+                return False
+            if resolved is None:
+                resolved = "vfa1_" + ref["version_id"]
         return (row.get("status")=="committed" and row.get("source_verification")=="station_artifact"
-                and row.get("source_content_ref")==ref and row.get("purpose")=="reference"
+                and resolved == ident and (legacy is None or legacy == ref) and row.get("purpose")=="reference"
                 and all(row.get(k)==v for k,v in selected.items()))
     if fresh:
-        imported=call("video.import_prepare",dict(selected,source_content_ref=ref,
+        imported=call("video.import_prepare",dict(selected,artifact_id=ident,
                       idempotency_key=key,purpose="reference"))
         require(matches(imported),"Video 尚未核验原图，请保留原键查询")
         imp=imported.get("import_id")
@@ -103,7 +130,7 @@ def transfer(spec, call, schemas, folder, allow_write):
     del resolved["image_task_id"]
     frame_request(resolved,src)
     if fresh:
-        vf.save(path,dict(selection=selected,source_content_ref=ref,revision_id=spec["revision_id"],import_id=imp))
+        vf.save(path,dict(selection=selected,artifact_id=ident,revision_id=spec["revision_id"],import_id=imp))
     return resolved,src
 
 
