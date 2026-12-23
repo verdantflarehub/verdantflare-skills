@@ -89,6 +89,15 @@ class SkillCatalogTests(unittest.TestCase):
                 unreachable = references - local_references(entry, references)
                 self.assertFalse(unreachable, sorted(p.relative_to(refs) for p in unreachable))
 
+    def test_global_media_skills_are_required(self):
+        catalog = (SKILLS / "GLOBAL-SKILLS.md").read_text(encoding="utf-8")
+        required, separator, _ = catalog.partition("\n## 2.")
+        self.assertTrue(separator)
+        paths = set(lint.linked_paths(lint.MD.parse(required)))
+        for name in ("image", "video"):
+            self.assertIn(f"verdantflare-atomic-{name}/SKILL.md", paths)
+            self.assertNotIn(f"verdantflare-{name}/SKILL.md", paths)
+
     def test_standalone_skills(self):
         # A repository link that works here can still break on another machine.
         paths = lint.linked_paths(parse(SKILLS / "GLOBAL-SKILLS.md"))

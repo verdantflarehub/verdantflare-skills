@@ -13,6 +13,7 @@
 | `google-flow`                  | Google 默认渠道，见[google-flow.md](google-flow.md)         |
 | `google`                       | Google AI Studio（仅显式），见[google.md](google.md)        |
 | `grok`                         | xAI Grok（T2V/I2V），见[grok.md](grok.md)                   |
+| `jimeng`                       | 即梦，按实时模型目录选择标准版或 Flash                      |
 | `higgsfield`                   | 会员渠道与私有 CLI，见[higgsfield.md](higgsfield.md)        |
 
 各渠道核心规格：5090 本地 H3 默认 `h3-fasth3`（`fasth3-nvfp4` 8-NFE）、冷备 `h3-singularity`（`du-0` 4-NFE），支持 2K IC 与 RIFE 48 FPS；`fal` 含 `minimax-h3-ref2va`（480P、5–15s）与 `bytedance-seedance-2.0-reference-to-video`；`google-flow` 含 `veo-lite`/`veo-fast`/`veo-quality`/`omni-1.2-flash`；`grok` 支持 1–15s、`480p/720p`；`higgsfield` 含 `minimax_h3`（2K、4–15s，T2V/I2V/FL2V/R2V）、`wan3_0`、`seedance_2_5`、`seedance_2_5_draft` 等。历史 SD2 接口另见 [api.md](api.md)。
@@ -21,6 +22,7 @@
 
 1. **渠道发现与匹配**：执行 `python scripts/video_client.py check` 或调用 `video.capabilities`，按 `route + model`（含 `models[]` 别名）`+ mode` 精确匹配能力行，确认 `configured=true`、`enabled` 与创建 `inputSchema`。
 2. **渠道专属规则**：
+   - **即梦（`route=jimeng`）** 使用 `video.capabilities` 返回的模型标识，例如 Seedance 2.6 标准版 `seedance_2_6`、Flash 版 `seedance_2_6_flash`。按实际素材核对模式、时长、分辨率和引用限制。精简网关用 `studio.discover_tools` 按名称发现工具，使用 `studio.invoke_tool` 调用。用与创建一致的参数去掉 `idempotency_key` 后调用 `video.preflight`。预检缺失、失败或未允许提交时停止，保留原渠道和错误。
    - **Google Flow（`route=google-flow`）**：凡调用 Veo / Omni 1.2 Flash 默认走此渠道；`veo-quality` 仅 `text_to_video`（`ref_cap=0`，**严禁传参考图或 `reference_to_video`**）；多图锁脸/场景用 `veo-fast`/`veo-lite`（最多 3 图）或 `omni-1.2-flash`（最多 7 图，3–15s，且唯一支持 `video_editing` 1 段 `>=3s` `.mp4` 原片 + 最多 7 图）；`omni-1.2-flash`/`veo-fast`/`veo-quality` 可选 `upscale="1080p"`（0 积分，失败降级 720p 并标 `upscale_status="fallback_original"`，`veo-lite` 不支持）；`--budget-limit` 为正整数积分。详见[google-flow.md](google-flow.md)。
    - **Google AI Studio（`route=google`）**：仅用户显式指定时使用，退役模型返回 `model_retired` 保留原错不自动切收费模型，详见[google.md](google.md)。
    - **Grok（`route=grok`）**：1–15s 整数时长、`480p/720p`，不传 `quality_profile`/种子/音频开关或 H3 标签，最长观测 24 小时，详见[grok.md](grok.md)。

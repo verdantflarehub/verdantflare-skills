@@ -21,6 +21,22 @@ class MidjourneyClientTests(unittest.TestCase):
             self.assertEqual(image_client.cmd_generate(args), 0)
         return call.call_args.args[3]
 
+    def test_v9_cli_leaves_speed_to_channel_with_negative_prompt(self):
+        argv = ["image_client", "generate", "--project-id", self.PROJECT_ID,
+                "--engine", "midjourney", "--model", "midjourney-v9",
+                "--prompt", "sunrise", "--negative-prompt", "text, watermark",
+                "--aspect-ratio", "16:9", "--stylize", "250", "--raw"]
+        with (patch.object(sys, "argv", argv),
+              patch.object(image_client, "load_config", return_value=("https://studio.invalid/mcp", "fixture")),
+              patch.object(image_client, "call_mcp_tool", return_value={"task_id": "t1", "status": "queued"}) as call):
+            self.assertEqual(image_client.main(), 0)
+        tool, args = call.call_args.args[2:4]
+        self.assertEqual(tool, "image.create")
+        self.assertEqual((args["engine"], args["model"]), ("midjourney", "midjourney-v9"))
+        self.assertEqual(args["negative_prompt"], "text, watermark")
+        self.assertEqual((args["aspect_ratio"], args["stylize"], args["raw"]), ("16:9", 250, True))
+        self.assertNotIn("speed", args)
+
     def test_explicit_membership_and_gpu_budget(self):
         args = self.submit("midjourney", "midjourney-v8.2", "1.5")
         self.assertEqual(args["engine"], "midjourney")

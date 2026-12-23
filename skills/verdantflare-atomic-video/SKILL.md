@@ -1,6 +1,6 @@
 ---
 name: verdantflare-atomic-video
-description: 用户选择 VF 视频生成时，通过 Studio Video MCP 执行文生视频（T2V）、图生视频（I2V）、首尾帧视频（FL2V）与多参考全能视频（REF2V），支持按场景指定逻辑模型（H3、SD2、Veo、Omni 1.2 Flash、Grok、Wan 3.0 等），内部按已注册能力映射渠道并核实参数、报价与 K09 内容分级。
+description: 用户选择 VF 视频生成时，通过 Studio Video MCP 执行文生视频（T2V）、图生视频（I2V）、首尾帧视频（FL2V）与多参考全能视频（REF2V），支持按场景指定逻辑模型（即梦 Jimeng、Seedance 2.6、H3、SD2、Veo、Omni 1.2 Flash、Grok、Wan 3.0 等），内部按已注册能力映射渠道并核实参数、报价与 K09 内容分级。
 metadata:
   version: "0.5.7"
 ---
@@ -14,6 +14,8 @@ metadata:
 本技能通过 Studio MCP 统一网关（`video.create/status/result/rate_content/capabilities/preflight/import*` 及 `video.regenerate_2k/interpolate/character_swap`）生成、恢复与下载视频；不直连底层 Runtime 或供应商，不持有或发送供应商密钥。AI 短剧阶段成果默认同步至原 Studio 项目（沿用真实 `project_id`）；仅本地或只读讨论的限定优先。Project、Artifact 与 World 生命周期遵循[共同接入规则](https://github.com/verdantflarehub/verdantflare-skills/blob/verdantflare-video-v0.4.1/skills/_shared/project-world.md)，认证与旧令牌排查见[环境说明](https://github.com/verdantflarehub/verdantflare-skills/blob/verdantflare-video-v0.4.0/skills/ENVIRONMENT.md)。
 
 **模型选型与自动路由**：上层专员或调用方通过 `model`（及可选 `route`）选引擎，渠道参数与 GPU 租约由本技能内部管理（失败不静默换渠道）——5090 本地 H3 默认 `h3-fasth3`（`fasth3-nvfp4`），冷备 `h3-singularity`（`du-0`）；云端 H3 Ref2VA 与 Seedance 2.0 走 `fal`；Google 系列（Veo / Omni 1.2 Flash）默认一律走 **Google Flow**（`route=google-flow`），仅显式指定时用 Google AI Studio（`route=google`）；另有 Grok（`route=grok`）与 Higgsfield（`wan3_0` / `seedance_2_5_draft`）。新视频交付与同步前必须完成抽帧与 K09 `video.rate_content`。本地 GPU 排队返回 `queued`（`waiting_gpu_lease`）属正常等待，严禁取消重建或手动关停其他 GPU 实例。
+
+用户指定即梦时，固定 `route=jimeng`，按[渠道参数](references/channels.md)核对模型与模式。Seedance 2.6 标准版使用 `model=seedance_2_6`，不要套用其他渠道的 SD2 默认值。先做 `video.preflight`，仅查询或预检时到此停止。
 
 ## 2. 能力清单与按任务读取
 
