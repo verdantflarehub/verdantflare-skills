@@ -20,7 +20,7 @@ ALLOWED_IMPORTS = {
     'math', 'os', 'pathlib', 're', 'shutil', 'subprocess', 'tempfile', 'time',
     'email.utils', 'hmac', 'random', 'signal', 'socket', 'threading', 'uuid',
     'typing', 'urllib.error', 'urllib.parse', 'urllib.request', 'dataclasses',
-    'channel_contract', 'load_env', 'artifact_reuse', 'shot_yaml', 'grok_shot',
+    'channel_contract', 'load_env', 'artifact_reuse', 'shot_yaml', 'grok_shot', 'sys',
 }
 H3_SOURCE = (
     'expected_profile = {"h3-fasth3": "fasth3-nvfp4", "h3-singularity": "du-0"}.get(route)',

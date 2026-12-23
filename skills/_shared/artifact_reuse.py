@@ -5,6 +5,8 @@ import os
 from pathlib import Path
 import re
 import tempfile
+import time
+import uuid
 
 UUID7 = r"[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"
 
@@ -120,6 +122,29 @@ def download_pair(path, value, fetch):
     return save_receipt(path, info)
 
 
+def import_write_id(folder, project_id, digest, mime):
+    """Persist only the idempotency key. Station remains the sole lookup index."""
+    key = hashlib.sha256(json.dumps([project_id, digest, mime]).encode()).hexdigest()
+    path = Path(folder) / ("station-" + key + ".json")
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if not path.exists():
+        value = uuid.UUID(int=((int(time.time() * 1000) << 80) | (7 << 76) |
+                              (int.from_bytes(os.urandom(2), "big") % 4096 << 64) |
+                              (2 << 62) | (uuid.uuid4().int & ((1 << 62) - 1))))
+        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as stream:
+            tmp = Path(stream.name)
+            try:
+                stream.write(json.dumps({"write_id": str(value)}).encode())
+                stream.close()
+                _publish_new(tmp, path)
+            except FileExistsError:
+                pass
+            finally:
+                stream.close()
+                tmp.unlink(missing_ok=True)
+    return json.loads(path.read_bytes())["write_id"]
+
+
 def resolve(call, project_id, *, path=None, artifact_id=None, write_id=None, mime=None, put=None):
     """No media means no RPC. Supplying write_id and put explicitly enables first import."""
     if path is None and artifact_id is None:
@@ -139,6 +164,8 @@ def resolve(call, project_id, *, path=None, artifact_id=None, write_id=None, mim
     query = {"artifact_id": artifact_id} if artifact_id else actual
     out = call("artifact.lookup", {"project_id": project_id, **query})
     if out == {"status": "miss"} and artifact_id is None:
+        if callable(write_id):
+            write_id = write_id(actual["sha256"])
         check(callable(put) and isinstance(write_id, str) and re.fullmatch(UUID7, write_id)
               and isinstance(mime, str) and mime, "first import requires authorization and write_id")
         out = call("artifact.write", dict(mode="prepare_media", project_id=project_id,

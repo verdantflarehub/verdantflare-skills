@@ -1163,17 +1163,6 @@ def _chunk_import(config: MCPConfig, *, project_id: str, filename: str, digest: 
     return result
 
 
-def _station_write_id(config, project, digest, mime):
-    key = hashlib.sha256(json.dumps([project, digest, mime]).encode()).hexdigest()
-    path = config.state_dir / "mcp-imports" / ("station-" + key + ".json")
-    if not path.exists():
-        value = uuid.UUID(int=((int(time.time() * 1000) << 80) | (7 << 76) |
-                              (int.from_bytes(os.urandom(2), "big") % 4096 << 64) |
-                              (2 << 62) | (uuid.uuid4().int & ((1 << 62) - 1))))
-        _save_mcp_attempt(path, {"write_id": str(value)})
-    return json.loads(path.read_bytes())["write_id"]
-
-
 def _station_put(config, path, stream, size):
     origin = urllib.parse.urlsplit(config.url)
     url = urllib.parse.urlunsplit((origin.scheme, origin.netloc, path, "", ""))
@@ -1222,7 +1211,8 @@ def _station_reference(config, inventory, args, project_id, digest, document):
             raise ClientError("File exceeds the host/client transport limit")
         if not mime or _file_sha256(path) != digest:
             raise ClientError("Invalid file or digest")
-        local = dict(path=path, mime=mime, write_id=_station_write_id(config, project_id, digest, mime),
+        local = dict(path=path, mime=mime,
+                     write_id=lambda sha: artifact_reuse.import_write_id(config.state_dir / "mcp-imports", project_id, sha, mime),
                      put=lambda target, stream, size: _station_put(config, target, stream, size))
     info = artifact_reuse.resolve(call, project_id, artifact_id=ident, **local)
     if not info or (digest and info["sha256"] != digest) or (expected and expected != info):
