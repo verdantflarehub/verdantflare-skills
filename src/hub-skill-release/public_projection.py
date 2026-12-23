@@ -75,7 +75,20 @@ def document(sid, name, raw, *, source_commit=None):
         shot_gate = (source_id(sid) == 'verdantflare-director-shortdrama'
                      and name == 'references/production/execution-gate.md'
                      and resolved == 'skills/verdantflare-crew-shot/references/01.produce-shot.entrypoint.md')
-        if shot_gate or resolved in {
+        # Frame can deliver scouting alone. Pin optional production handoffs to this source.
+        frame_handoff = sid == 'verdantflare-crew-frame' and resolved in {
+            'skills/verdantflare-atomic-image/SKILL.md',
+            'skills/verdantflare-atomic-image/references/02.i2i-edit.entrypoint.md',
+            'skills/verdantflare-crew-character/references/00.common.workflow.md',
+            'skills/verdantflare-crew-set/SKILL.md',
+            'skills/verdantflare-crew-shot/SKILL.md',
+            'skills/verdantflare-crew-storyboard/SKILL.md',
+            'skills/verdantflare-crew-storyboard/references/02.keyframe.entrypoint.md',
+            'skills/verdantflare-crew-style/SKILL.md',
+            'skills/verdantflare-internal-mjstyle/references/03.compare.entrypoint.md',
+            'skills/verdantflare-internal-mjstyle/references/06.shot.entrypoint.md',
+        }
+        if shot_gate or frame_handoff or resolved in {
             'skills/verdantflare-crew-character/SKILL.md',
             'skills/verdantflare-crew-style/references/production-look.md',
             'skills/_shared/visual-repair-consistency.md',

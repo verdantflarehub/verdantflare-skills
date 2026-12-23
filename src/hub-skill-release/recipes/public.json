@@ -542,6 +542,23 @@
         "references/common-crew-transfer.md",
         "references/common-project-world.md"
       ]
+    },
+    {
+      "id": "verdantflare-crew-frame",
+      "requires": [],
+      "files": [
+        "SKILL.md",
+        "references/01.film-frame.entrypoint.md",
+        "references/02.mj-scout.entrypoint.md",
+        "resources/frame.json",
+        "resources/frame.md",
+        "resources/structure.md",
+        "scripts/check_frame.py",
+        "references/common-crew-learning.md",
+        "references/common-crew-task.md",
+        "references/common-crew-transfer.md",
+        "references/common-project-world.md"
+      ]
     }
   ]
 }

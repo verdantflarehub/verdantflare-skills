@@ -9,6 +9,23 @@ import public_projection as p
 
 
 class PublicProjectionTests(unittest.TestCase):
+    def test_frame_scouting_is_self_contained(self):
+        root = Path(__file__).resolve().parents[3]
+        sid = 'verdantflare-crew-frame'
+        recipe = json.loads((root / 'src/hub-skill-release/recipes/public.json').read_text(encoding='utf-8'))
+        item, = (row for row in recipe['skills'] if row['id'] == sid)
+        payload = {}
+        for name in item['files']:
+            raw = (root / p.source_path(sid, name)).read_bytes()
+            if name.endswith('.md'):
+                raw = p.document(sid, name, raw, source_commit='a' * 40)
+            payload[sid + '/' + name] = raw
+        p.verify_links(payload)
+        scout = 'references/02.mj-scout.entrypoint.md'
+        self.assertIn(scout.encode(), payload[sid + '/SKILL.md'])
+        self.assertIn(b'chrome-devtools', payload[sid + '/' + scout])
+        self.assertIn(b'/blob/' + b'a' * 40 + b'/skills/verdantflare-crew-style/', payload[sid + '/' + scout])
+
     def test_public_catalog_keeps_all_local_document_links(self):
         root = Path(__file__).resolve().parents[3]
         recipe = json.loads((root / 'src/hub-skill-release/recipes/public.json').read_text(encoding='utf-8'))
