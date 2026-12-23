@@ -15,6 +15,7 @@ VIDEO = 'verdantflare-video'
 COMMON = ('common-connection.md', 'common-project-world.md')
 VIDEO_FILES = (
     'SKILL.md', 'agents/openai.yaml', 'scripts/video_client.py',
+    'scripts/shot_yaml.py', 'scripts/grok_shot.py', 'scripts/adapters/seedance_26.py',
     'scripts/channel_contract.py', 'scripts/load_env.py', 'scripts/validate_h3_prompt.py',
     'references/workflow.md', 'references/validation.md', 'references/video-mcp.md',
     'references/content-rating-rubric.md', 'references/content-rating-step.md',

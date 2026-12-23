@@ -42,6 +42,8 @@ class Gateway(BaseHTTPRequestHandler):
         if rpc["method"] == "tools/list":
             tools = ["video.create", "video.status", "video.result", "video.import", "video.capabilities", "artifact.read"]
             result = {"tools": [{"name": name, "inputSchema": schemas().get(name, {})} for name in tools]}
+            result["tools"] += [{"name": "artifact.write"}, {"name": "artifact.lookup"}, {"name": "video.import_prepare",
+                                "inputSchema": {"properties": {"artifact_id": {"type": "string"}}}}]
         else:
             name, args = rpc["params"]["name"], rpc["params"]["arguments"]
             self.server.tool_calls.append((name, args))
@@ -51,6 +53,21 @@ class Gateway(BaseHTTPRequestHandler):
             elif name == "artifact.read":
                 data = {"version": {**REF, "mime": "image/png", "size": len(PAYLOAD), "sha256": DIGEST},
                         "content_path": self.server.content_path}
+            elif name == "artifact.lookup":
+                data = dict(status="hit", artifact_id="vfa1_" + REF["version_id"], size=len(PAYLOAD), sha256=DIGEST)
+                if getattr(self.server, "miss", False):
+                    data = {"status": "miss"}
+            elif name == "artifact.write":
+                if args["mode"] == "prepare_media":
+                    data = dict(status="prepared", upload_id=REF["version_id"],
+                                content_path=f"/v2/artifacts/uploads/{REF['version_id']}/content")
+                else:
+                    self.server.miss = False
+                    data = dict(status="hit", artifact_id="vfa1_" + REF["version_id"], size=len(PAYLOAD), sha256=DIGEST)
+            elif name == "video.import_prepare":
+                data = {**args, "status": "committed", "source_verification": "station_artifact",
+                        "artifact": {"artifact_id": ARTIFACT, "project_id": args["project_id"],
+                                     "sha256": DIGEST, "size": len(PAYLOAD)}}
             elif name == "video.import":
                 content = base64.b64decode(args["content_base64"])
                 data = {"artifact": {"artifact_id": ARTIFACT, "project_id": args["project_id"],
@@ -61,6 +78,15 @@ class Gateway(BaseHTTPRequestHandler):
                 data = {"task_id": TASK, "status": "succeeded"}
             result = {"structuredContent": data}
         self.send_json({"jsonrpc": "2.0", "id": rpc["id"], "result": result})
+
+    def do_PUT(self):
+        self.server.calls.append(("PUT", self.path))
+        if (self.headers.get("Authorization") != "Bearer test-session"
+                or self.rfile.read(int(self.headers["Content-Length"])) != PAYLOAD):
+            self.send_error(403)
+            return
+        self.send_response(204)
+        self.end_headers()
 
     def do_GET(self):
         self.server.calls.append(("GET", self.path))
@@ -102,7 +128,14 @@ class VideoClientContractTest(unittest.TestCase):
                                               "--filename", "reference.png", "--sha256", DIGEST])
 
     def test_controlled_reference_to_native_import_to_generation(self):
-        imported = client.import_mcp_artifact(self.config, self.import_args())
+        with mock.patch.object(client, "_download_content_ref") as download, mock.patch.object(
+                client, "_chunk_import") as chunks, mock.patch.object(base64, "b64encode") as encode:
+            imported = client.import_mcp_artifact(self.config, self.import_args())
+            download.assert_not_called()
+            chunks.assert_not_called()
+            encode.assert_not_called()
+        self.assertFalse(any(method == "GET" for method, _ in self.server.calls))
+        self.assertEqual(imported["mapping"]["artifact_id"], "vfa1_" + REF["version_id"])
         self.assertEqual(imported["mapping"]["source_content_ref"], REF)
         self.assertEqual(imported["mapping"]["video_artifact_id"], ARTIFACT)
         self.assertEqual(json.loads(Path(imported["mapping_path"]).read_text())["sha256"], DIGEST)
@@ -114,6 +147,50 @@ class VideoClientContractTest(unittest.TestCase):
         self.assertEqual(creates[0]["route"], "h3-sol")
         self.assertEqual(creates[0]["duration_seconds"], 15)
         self.assertNotIn("test-session", Path(first["attempt_path"]).read_text())
+
+    def test_station_handoff_and_local_hit(self):
+        for flag in ("--artifact-id", "--content-ref-file", "--file"):
+            path = self.root / "local.png"
+            path.write_bytes(PAYLOAD)
+            receipt = dict(artifact_id="vfa1_" + REF["version_id"], size=len(PAYLOAD), sha256=DIGEST)
+            meta = self.root / "ref.json"
+            meta.write_text(json.dumps(receipt))
+            source = {"--artifact-id": receipt["artifact_id"], "--content-ref-file": str(meta), "--file": str(path)}
+            args = client.make_parser().parse_args(["import", "--project-id", "demo", flag, source[flag],
+                                                    "--filename", "still.png", "--sha256", DIGEST])
+            self.assertEqual(client.import_mcp_artifact(self.config, args)["mapping"]["artifact_id"], receipt["artifact_id"])
+        self.assertEqual(json.loads((self.root / "local.png.json").read_bytes()), receipt)
+        self.assertFalse(any(name in ("video.import", "artifact.write") for name, _ in self.server.tool_calls))
+        with mock.patch.object(client, "check_mcp_tools", return_value={"tools": ["video.import"]}):
+            with self.assertRaises(client.ClientError):
+                client.import_mcp_artifact(self.config, args)
+
+    def test_only_first_miss_writes_bytes(self):
+        path = self.root / "local.png"
+        path.write_bytes(PAYLOAD)
+        self.server.miss = True
+        args = client.make_parser().parse_args(["import", "--project-id", "demo", "--file", str(path),
+                                                "--filename", "still.png", "--sha256", DIGEST])
+        first = client.import_mcp_artifact(self.config, args)
+        args.filename = "end.png"
+        args.purpose = "end_frame"
+        second = client.import_mcp_artifact(self.config, args)
+        self.assertEqual(first["mapping"]["artifact_id"], second["mapping"]["artifact_id"])
+        self.assertEqual(sum(method == "PUT" for method, _ in self.server.calls), 1)
+        self.assertEqual([p["mode"] for n,p in self.server.tool_calls if n == "artifact.write"],
+                         ["prepare_media", "commit_media"])
+
+    def test_paired_download_repairs_json_without_byte_transfer(self):
+        result = dict(status="succeeded", content_ref=REF, media=dict(sha256=DIGEST, size=len(PAYLOAD)))
+        path = self.root / "result.mp4"
+        with mock.patch.object(client, "_validate_downloaded_video"):
+            delivery = client.download_mcp_result(self.config, result, str(path))["download"]
+            meta = Path(delivery["sidecar"])
+            self.assertEqual(meta.name, "result.mp4.json")
+            meta.unlink()
+            client.download_mcp_result(self.config, result, str(path))
+        self.assertEqual(json.loads(meta.read_bytes())["artifact_id"], "vfa1_" + REF["version_id"])
+        self.assertEqual(sum(method == "GET" for method, _ in self.server.calls), 1)
 
     def test_unsupported_landscape_rejected_before_submission(self):
         with self.assertRaisesRegex(client.ClientError, "aspect_ratio is not supported"):
@@ -144,7 +221,7 @@ class VideoClientContractTest(unittest.TestCase):
         for denied, payload in [(True, PAYLOAD), (False, b"corrupt")]:
             self.server.deny_download, self.server.payload = denied, payload
             with self.subTest(denied=denied), self.assertRaises(client.ClientError):
-                client.import_mcp_artifact(self.config, self.import_args())
+                client._download_content_ref(self.config, {"content_ref": REF})
         self.assertFalse(any(name == "video.import" for name, _ in self.server.tool_calls))
 
     def test_untrusted_download_paths_never_receive_credentials(self):
@@ -152,7 +229,7 @@ class VideoClientContractTest(unittest.TestCase):
                      self.server.content_path + "&store_id=duplicate"]:
             self.server.content_path = path
             with self.subTest(path=path), self.assertRaises(client.ClientError):
-                client.import_mcp_artifact(self.config, self.import_args())
+                client._download_content_ref(self.config, {"content_ref": REF})
         self.assertFalse(any(method == "GET" for method, _ in self.server.calls))
 
     def test_changed_and_unknown_attempts_do_not_resubmit(self):
