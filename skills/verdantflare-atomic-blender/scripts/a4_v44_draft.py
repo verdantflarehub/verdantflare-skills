@@ -53,6 +53,7 @@ for label, key in zip(
             "rotation_xyzw": Rotation.from_matrix(C @ R).as_quat().tolist(),
             "focal_length_mm": lens,
             "sensor_width_mm": 36,
+            "sensor_height_mm": 20.25,
             "source_frame": key,
         }
     )
@@ -84,6 +85,7 @@ lights = [
         "rotation_xyzw": [0, 0, 0, 1],
         "kelvin": 4000,
         "source_power_w": w,
+        "luminous_intensity_cd": 80.0,  # Draft point light, not a photometric measurement.
     }
     for i, (_, pos, w) in enumerate(read(p / "prep.json")["lights"])
     if pos[1] < 0 and pos[2] > 1.9
@@ -102,6 +104,13 @@ rig = {
 }
 write(dst / "stage-rig.json", rig)
 checked = validate_stage_rig_for_cook(dst, read(dst / "stage-rig.json"))
+for camera in checked["converted_cameras"]:
+    assert all(
+        camera[k] > 0
+        for k in ("sensor_width_mm", "sensor_height_mm", "focal_length_mm")
+    )
+for light in checked["converted_lights"]:
+    assert light["kind"] == "point" and light["luminous_intensity_cd"] > 0
 files = []
 for n, role, mime in [
     ("scene.glb", "model", "model/gltf-binary"),
