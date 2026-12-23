@@ -29,6 +29,7 @@
         "SKILL.md",
         "agents/openai.yaml",
         "references/01.transfer.entrypoint.md",
+        "scripts/artifact_reuse.py",
         "references/common-connection.md",
         "references/common-crew-learning.md",
         "references/common-crew-task.md",

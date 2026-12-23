@@ -60,6 +60,16 @@ class ReuseTests(unittest.TestCase):
                 self.run_import(response)
         self.put.assert_not_called()
 
+    def test_local_hit_and_denial_without_sidecar(self):
+        self.path.write_bytes(DATA)
+        for failure in (PermissionError(), TimeoutError(), {"status": "ambiguous"}):
+            with self.assertRaises((PermissionError, TimeoutError, reuse.ReuseError)):
+                self.run_import(failure)
+        self.run_import(HIT)
+        self.assertEqual(self.call.call_count, 4)
+        self.assertEqual(reuse.read_sidecar(self.path), reuse.receipt(HIT))
+        self.put.assert_not_called()
+
     def test_prepare_race_and_recovery(self):
         self.path.write_bytes(DATA)
         miss = {"status": "miss"}
@@ -104,12 +114,13 @@ class ReuseTests(unittest.TestCase):
             for doc in ("references/common-crew-transfer.md", "references/common-project-world.md"):
                 raw = (ROOT / projection.source_path(sid, doc)).read_bytes()
                 self.assertIn(b"(common-artifact-reuse.md)", projection.document(sid, doc, raw))
-            if any(p.endswith(("/video_client.py", "/image_client.py", "/prepare_voice_profile.py")) for p in files):
+            if sid == "verdantflare-atomic-artifact" or any(p.endswith(("/video_client.py", "/image_client.py", "/prepare_voice_profile.py")) for p in files):
                 self.assertIn("scripts/artifact_reuse.py", files)
 
     def test_desktop_sources(self):
         sys.path.insert(0, str(ROOT / "src/desktop-skill-delivery"))
         import delivery
+        self.assertIn("scripts/artifact_reuse.py", delivery.ALLOW[delivery.A])
         for pkg, files in delivery.ALLOW.items():
             if "references/common-project-world.md" not in files:
                 continue
