@@ -108,11 +108,33 @@ def selected_capability(capabilities):
             "ready": engine["ready"], "service_version": capabilities.get("service_version")}
 
 
-def prepare(data, content_ref, capabilities, voice_id, label):
+def media_receipts():
+    # In a standalone package the shared module is copied beside this script.
+    import importlib.util
+    source = Path(__file__).resolve()
+    module = source.with_name("artifact_reuse.py")
+    if not module.is_file():
+        module = source.parents[2] / "_shared/artifact_reuse.py"
+    spec = importlib.util.spec_from_file_location("artifact_reuse", module)
+    client = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(client)
+    return client
+
+
+def prepare(data, content_ref, capabilities, voice_id, label, *, project_id=None, revision_id=None):
     require(isinstance(voice_id, str) and re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", voice_id), "invalid voice_id")
     require(isinstance(label, str) and 1 <= len(label) <= 128 and label.strip(), "label must contain 1–128 characters")
-    require(isinstance(content_ref, dict) and set(content_ref) == {"store_id", "artifact_id", "version_id"}, "expected a complete Artifact ContentRef")
-    require(all(isinstance(v, str) and UUID7.fullmatch(v) for v in content_ref.values()), "ContentRef requires UUIDv7 values")
+    binding = project_id is not None or revision_id is not None
+    if binding:
+        require(all(isinstance(v, str) and UUID7.fullmatch(v) for v in (project_id, revision_id)),
+                "provide both project_id and revision_id")
+        client = media_receipts()
+        require(client.receipt(content_ref) == content_ref, "expected a single media receipt")
+        require(content_ref["size"] == len(data) and content_ref["sha256"] == hashlib.sha256(data).hexdigest(),
+                "reference differs from receipt")
+    else:
+        require(isinstance(content_ref, dict) and set(content_ref) == {"store_id", "artifact_id", "version_id"}, "expected a complete Artifact ContentRef")
+        require(all(isinstance(v, str) and UUID7.fullmatch(v) for v in content_ref.values()), "ContentRef requires UUIDv7 values")
     capabilities = selected_capability(capabilities)
     model_hash = capabilities.get("configured_model_manifest_sha256", "")
     require(isinstance(model_hash, str) and HASH.fullmatch(model_hash) and model_hash != "0" * 64,
@@ -137,13 +159,19 @@ def prepare(data, content_ref, capabilities, voice_id, label):
               "registration": "pending_project_commit_and_speech_voices_readback",
               "listening_review": "pending",
               "warnings": ["reference_contains_full_scale_samples"] if info["clipped_samples"] else []}
+    if binding:
+        profile["pending_voice_binding"] = {"project_id": project_id, "revision_id": revision_id}
+        profile["reference"] = {"artifact_id": content_ref["artifact_id"], "sha256": info["sha256"]}
+        intake["registration"] = "pending_studio_binding"
     return profile, intake
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--reference", required=True, type=Path)
-    parser.add_argument("--content-ref", required=True, type=Path, help="JSON containing only store_id/artifact_id/version_id")
+    parser.add_argument("--project-id")
+    parser.add_argument("--revision-id")
+    parser.add_argument("--content-ref", type=Path, help="JSON containing only store_id/artifact_id/version_id")
     parser.add_argument("--capabilities", required=True, type=Path, help="Actual unwrapped speech.capabilities result")
     parser.add_argument("--voice-id", required=True)
     parser.add_argument("--label", required=True)
@@ -151,7 +179,15 @@ def main():
     args = parser.parse_args()
     try:
         require(args.reference.stat().st_size <= 2 << 20, "reference exceeds 2 MiB")
-        profile, intake = prepare(args.reference.read_bytes(), read_json(args.content_ref), read_json(args.capabilities), args.voice_id, args.label)
+        if args.content_ref is not None:
+            require(args.project_id is None and args.revision_id is None, "choose one reference format")
+            reference = read_json(args.content_ref)
+        else:
+            require(args.project_id and args.revision_id, "provide project and revision for sidecar binding")
+            reference = media_receipts().read_sidecar(args.reference)
+            require(reference is not None, "missing WAV receipt")
+        profile, intake = prepare(args.reference.read_bytes(), reference, read_json(args.capabilities),
+                                  args.voice_id, args.label, project_id=args.project_id, revision_id=args.revision_id)
         args.out.mkdir(parents=True, exist_ok=False)
         for name, value in (("profile.json", profile), ("intake.json", intake)):
             with (args.out / name).open("x", encoding="utf-8") as stream:
