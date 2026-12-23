@@ -43,9 +43,25 @@ def check(path):
     require(isinstance(review, dict) and review.get("sha256") == original
             and isinstance(review.get("record"), str) and review["record"].strip(),
             "审批依据缺失或不是当前母图")
+    seen = set()
     for edit in edits:
         digest(path.parent, edit)
         require(edit.get("source_sha256") == original, "精修来源必须为已审母图 A")
+        if "handoff" in edit:
+            info = edit["handoff"]
+            require(isinstance(info, dict) and info.get("frame") == data["frame"], "回传帧号不匹配")
+            for key in ("task", "artifact", "capability"):
+                require(isinstance(info.get(key), str) and info[key].strip(), "缺少委托来源")
+            require(info["capability"] in ("02", "03", "04", "05", "06", "07"), "非编辑委托")
+            refs = info.get("references")
+            require(isinstance(refs, dict) and all(
+                key in current and current[key] == sha for key, sha in refs.items()
+            ), "回传参考与当前版本不符")
+            if info["capability"] == "02":
+                require(set(refs) == {"identity"}, "换五官仅接受已核定脸")
+            pair = (info["task"], info["artifact"])
+            require(pair not in seen, "重复登记同一候选")
+            seen.add(pair)
     return f"母图与来源摘要一致，精修候选 {len(edits)} 张。仍需人工核对审批与画面。"
 
 
