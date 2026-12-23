@@ -100,3 +100,21 @@ class FrameTest(unittest.TestCase):
             with self.subTest(field=field), self.assertRaises(ValueError):
                 self.validate()
             info[field] = old
+
+    def test_all_delegations_are_reachable(self):
+        crew = ROOT.parent / "verdantflare-crew-midjourney"
+        router = (crew / "SKILL.md").read_text(encoding="utf-8")
+        refs = ROOT / "references"
+        for n in range(1, 8):
+            code = f"{n:02d}"
+            with self.subTest(code=code):
+                entry, = (crew / "references").glob(code + ".*.entrypoint.md")
+                self.assertIn(f"(references/{entry.name})", router)
+                route = "02.mj-scout" if n == 1 else "01.film-frame"
+                source = (refs / f"{route}.entrypoint.md").read_text(encoding="utf-8")
+                self.assertIn(f"(../../{crew.name}/references/{entry.name})", source)
+                if n == 1:
+                    self.assertNotIn("02.mj-scout.entrypoint.md", entry.read_text(encoding="utf-8"))
+                else:
+                    self.delegate()["capability"] = code
+                    self.assertIn("1 张", self.validate())
