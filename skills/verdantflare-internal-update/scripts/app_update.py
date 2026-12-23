@@ -599,6 +599,43 @@ def checked_prepare(studio, view, card, body, target_version, manifest_digest):
     return core
 
 
+def _submit_v2_command(studio, app, action, core, prev_op_id, force=False):
+    """Fallback to AppCenter v2 atomic submit when v1 returns 409 APPCENTER_BINDING_CHANGED."""
+    v2_status, v2_view = studio.request('GET', '/studio/appcenter/v2/view')
+    if v2_status != 200 or not isinstance(v2_view, dict):
+        return None
+    matches = [item for item in (v2_view.get('items') or []) if isinstance(item, dict) and item.get('appId') == app]
+    if len(matches) != 1:
+        return None
+    v2_card = matches[0]
+    target_version = core['command']['app_version']
+    card_key = v2_card.get('cardKey')
+    revision = v2_card.get('revision')
+    actions = v2_card.get('actions') or []
+    action_enabled = any(isinstance(a, dict) and a.get('kind') == action and a.get('enabled') is True for a in actions)
+    if not card_key or not revision or v2_card.get('candidateVersion') != target_version or not action_enabled:
+        return None
+    v2_key = ('v2-' + core['command']['idempotency_key'])[:128]
+    payload = {
+        'schemaVersion': 2,
+        'requestId': core['command']['request_id'],
+        'idempotencyKey': v2_key,
+        'cardKey': card_key,
+        'action': action,
+        'expectedRevision': revision,
+        'targetVersion': target_version,
+    }
+    if force:
+        payload['options'] = {'force': True}
+    status, operation = studio.request('POST', '/studio/appcenter/v2/commands', payload)
+    op_id = (operation.get('operationId')
+             if status == 202 and isinstance(operation, dict) and operation.get('status') == 'accepted' else None)
+    if not op_id and status in (502, 503) and isinstance(operation, dict) and operation.get('code') == 'APPCENTER_SUBMISSION_UNKNOWN':
+        v2_cmd = dict(core['command'], idempotency_key=v2_key)
+        op_id = _recover_unknown_submission(studio, v2_cmd, prev_op_id)
+    return status, operation, op_id
+
+
 def studio_install(env, app, state_dir, apply, poll_seconds, wait_candidate_seconds=0, new_operation=False,
                    target_version=None, manifest_digest=None):
     if wait_candidate_seconds < 0 or wait_candidate_seconds > MAX_WAIT_CANDIDATE_SECONDS:
@@ -668,6 +705,10 @@ def studio_install(env, app, state_dir, apply, poll_seconds, wait_candidate_seco
             return 1
         status, operation = studio.request('POST', '/studio/appcenter/v1/commands', {'schemaVersion': 1, 'prepared': core})
         op_id = operation.get('operation_id') if status == 202 and isinstance(operation, dict) else None
+        if not op_id and status == 409 and isinstance(operation, dict) and operation.get('code') == 'APPCENTER_BINDING_CHANGED':
+            v2_result = _submit_v2_command(studio, app, 'install', core, prev_op_id, force=False)
+            if v2_result is not None:
+                status, operation, op_id = v2_result
         if not op_id and status in (502, 503) and isinstance(operation, dict) and operation.get('code') == 'APPCENTER_SUBMISSION_UNKNOWN':
             op_id = _recover_unknown_submission(studio, core['command'], prev_op_id)
         if not op_id:
@@ -777,6 +818,10 @@ def studio_upgrade(env, app, state_dir, apply, poll_seconds, force=False, wait_c
             return 1
         status, operation = studio.request('POST', '/studio/appcenter/v1/commands', {'schemaVersion': 1, 'prepared': core})
         op_id = operation.get('operation_id') if status == 202 and isinstance(operation, dict) else None
+        if not op_id and status == 409 and isinstance(operation, dict) and operation.get('code') == 'APPCENTER_BINDING_CHANGED':
+            v2_result = _submit_v2_command(studio, app, 'upgrade', core, prev_op_id, force=force)
+            if v2_result is not None:
+                status, operation, op_id = v2_result
         if not op_id and status in (502, 503) and isinstance(operation, dict) and operation.get('code') == 'APPCENTER_SUBMISSION_UNKNOWN':
             op_id = _recover_unknown_submission(studio, core['command'], prev_op_id)
         if not op_id:

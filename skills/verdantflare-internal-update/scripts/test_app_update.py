@@ -785,6 +785,75 @@ class AppUpdateTests(unittest.TestCase):
                 self.assertIsNone(A._recover_unknown_submission(st, cmd, 'old'))
         self.assertTrue(all(call.args[0] == 'GET' for call in st.request.call_args_list))
 
+    def test_studio_upgrade_falls_back_to_v2_on_v1_binding_changed(self):
+        digest = 'sha256:' + '2' * 64
+        v1_card = {
+            'appId': 'image-mcp',
+            'cardKey': 'installation:inst-1',
+            'bindingRevision': 'sha256:' + 'a' * 64,
+            'installedVersion': '0.3.4',
+            'candidateVersion': '0.3.6',
+            'serviceState': 'ready',
+            'status': 'READY',
+            'installation': {'installationId': 'inst-1', 'revision': 56},
+            'helm': {'manifestDigest': digest},
+            'actions': [{'id': 'upgrade', 'enabled': True}],
+            'lastOperation': {'operationId': 'op-prev', 'status': 'succeeded'},
+        }
+        v1_view = {'scope': {'organizationId': 'org-1', 'stationId': 'sta-1'}, 'items': [v1_card]}
+        v2_view = {'items': [{
+            'appId': 'image-mcp',
+            'cardKey': 'image-mcp',
+            'revision': 'sha256:' + 'b' * 64,
+            'candidateVersion': '0.3.6',
+            'actions': [{'kind': 'upgrade', 'enabled': True}],
+        }]}
+        st = mock.Mock()
+        st.view.return_value = v1_view
+        v2_payloads = []
+
+        def fake_request(method, path, body=None):
+            if method == 'POST' and path == '/studio/appcenter/v1/commands/prepare':
+                return 200, {
+                    'schemaVersion': 1,
+                    'command': {
+                        'app_id': 'image-mcp',
+                        'app_version': '0.3.6',
+                        'request_id': body['requestId'],
+                        'idempotency_key': body['idempotencyKey'],
+                        'action': 'upgrade',
+                        'organization_id': 'org-1',
+                        'station_id': 'sta-1',
+                    },
+                    'expected': {
+                        'appVersion': '0.3.6',
+                        'releaseDigest': digest,
+                        'installationId': 'inst-1',
+                        'installationRevision': 56,
+                    },
+                }
+            if method == 'POST' and path == '/studio/appcenter/v1/commands':
+                return 409, {'code': 'APPCENTER_BINDING_CHANGED', 'requestId': 'req-409'}
+            if method == 'GET' and path == '/studio/appcenter/v2/view':
+                return 200, v2_view
+            if method == 'POST' and path == '/studio/appcenter/v2/commands':
+                v2_payloads.append(body)
+                return 202, {'schemaVersion': 2, 'status': 'accepted', 'operationId': 'op-v2-1'}
+            if method == 'GET' and path == '/api/operations/op-v2-1':
+                return 200, {'operation_id': 'op-v2-1', 'status': 'succeeded', 'phase': 'completed', 'error': None}
+            raise AssertionError(f'unexpected {method} {path}')
+
+        st.request.side_effect = fake_request
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(A, 'Studio', return_value=st):
+            rc = A.studio_upgrade({}, 'image-mcp', tmp, apply=True, poll_seconds=5,
+                                  target_version='0.3.6', manifest_digest=digest)
+        self.assertEqual(rc, 0)
+        self.assertEqual(len(v2_payloads), 1)
+        self.assertEqual(v2_payloads[0]['schemaVersion'], 2)
+        self.assertEqual(v2_payloads[0]['cardKey'], 'image-mcp')
+        self.assertEqual(v2_payloads[0]['action'], 'upgrade')
+        self.assertEqual(v2_payloads[0]['targetVersion'], '0.3.6')
+
 
 if __name__ == '__main__':
     unittest.main()
