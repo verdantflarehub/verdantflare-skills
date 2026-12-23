@@ -186,7 +186,7 @@ class VideoClientContractTest(unittest.TestCase):
             self.assertEqual(client.main(), 1)
 
     def test_grok_text_and_first_frame_use_host_model_without_h3_parameters(self):
-        inventory={'create_tool':'video.create','schemas':schemas(),'tools':['video.create'], 'capabilities':{
+        inventory={'create_tool':'video.create','schemas':schemas(),'tools':['video.preflight', 'video.create'], 'capabilities':{
             'default_route':'grok','default_model':'grok-imagine-video-1.5','routes':[{'route':'grok','model':'grok-imagine-video-1.5',
             'enabled':True,'configured':True,'duration_seconds':{'minimum':1,'maximum':15},
             'aspect_ratios':['16:9','9:16'],'modes':['text_to_video','image_to_video'],'resolutions':['480p','720p']}]}}
@@ -194,9 +194,16 @@ class VideoClientContractTest(unittest.TestCase):
             args=client.make_parser().parse_args(['generate','--project-id','demo','--idempotency-key',mode,
                 '--prompt','Exact motion','--duration','1','--resolution','480p']+
                 (['--image-ref',ARTIFACT+'=first_frame'] if mode=='image' else []))
+            quote = {
+                "can_submit": True,
+                "resolved_output": {"mode": "image_to_video" if mode == "image" else "text_to_video",
+                                    "duration_seconds": 1, "resolution": "480p", "aspect_ratio": "16:9"},
+                "reference_mapping": {"images": [{"artifact_id": ARTIFACT, "purpose": "first_frame"}]},
+            }
             with mock.patch.object(client,'check_mcp_tools',return_value=inventory), mock.patch.object(
-                    client,'call_mcp_tool',return_value={'task_id':TASK,'status':'queued'}) as submit:
+                    client,'call_mcp_tool',side_effect=[quote, {'task_id':TASK,'status':'queued'}]) as submit:
                 client.generate_mcp(self.config,args)
+                self.assertEqual([c.args[1] for c in submit.call_args_list], ['video.preflight', 'video.create'])
                 request=submit.call_args.args[2]
                 self.assertEqual(request['model'],'grok-imagine-video-1.5')
                 self.assertEqual(request['resolution'],'480p')

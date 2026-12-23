@@ -462,13 +462,30 @@ def generate_mcp(config: MCPConfig, args: argparse.Namespace) -> dict[str, Any]:
             "MCP generation returns a project Artifact; --output, --watermark, and --no-generate-audio are not supported"
         )
     project_id = _validate_project_id(args.project_id)
-    idempotency_key = (args.idempotency_key or "").strip()
+    preview = getattr(args, "preflight_only", False)
+    idempotency_key = (args.idempotency_key or ("preview" if preview else "")).strip()
     if (
         not idempotency_key
         or len(idempotency_key) > 128
         or any(ord(char) < 0x20 or ord(char) == 0x7F for char in idempotency_key)
     ):
         raise ClientError("idempotency_key is invalid")
+    if getattr(args, "shot", None):
+        from shot_yaml import bind_imports, compile_yaml
+        try:
+            compiled = compile_yaml(args.shot)
+            for field, key in (("route", "route"), ("model", "model"), ("duration", "duration_seconds"),
+                               ("ratio", "aspect_ratio"), ("mode", "mode"), ("resolution", "resolution")):
+                if getattr(args, field, None) not in (None, compiled[key]):
+                    raise ValueError(f"--{field} conflicts with Shot.yaml")
+                setattr(args, field, compiled[key])
+            if args.image_ref or args.video_ref or args.audio_ref:
+                raise ValueError("Shot.yaml owns all reference bindings")
+            refs = bind_imports(args.shot, compiled["assets"], project_id, config.state_dir)
+            args.image_ref, args.video_ref, args.audio_ref = refs["images"], refs["videos"], refs["audios"]
+            args.prompt = compiled["prompt"]
+        except (ValueError, TypeError, AttributeError, OverflowError) as exc:
+            raise ClientError(str(exc)) from exc
     prompt = args.prompt.strip()
     if not prompt:
         raise ClientError("prompt must not be empty")
@@ -585,7 +602,7 @@ def generate_mcp(config: MCPConfig, args: argparse.Namespace) -> dict[str, Any]:
         "title_snapshot": getattr(args, 'title', None),
     }
     path = _mcp_attempt_path(config, project_id, idempotency_key)
-    if path.exists():
+    if not preview and path.exists():
         previous = json.loads(path.read_text(encoding="utf-8"))
         if previous.get("request") != request:
             raise ClientError("idempotency key already belongs to different inputs")
@@ -612,6 +629,12 @@ def generate_mcp(config: MCPConfig, args: argparse.Namespace) -> dict[str, Any]:
                 grok_shot.check_quote(request, quote, selected, getattr(args, "grok_terms", None))
             except ValueError as exc:
                 raise ClientError(str(exc)) from exc
+    if preview:
+        if "preflight" not in attempt:
+            raise ClientError("Host has no video.preflight adapter")
+        return {"request": preflight, "preflight": attempt["preflight"]}
+    if getattr(args, "shot", None) and attempt["preflight"].get("can_submit") is not True:
+        raise ClientError("Shot.yaml requires positive preflight admission")
     _save_mcp_attempt(path, attempt)
     try:
         result = _call_inventory_tool(config, inventory, inventory["create_tool"], {**request, **naming})
@@ -2351,9 +2374,10 @@ def make_parser() -> argparse.ArgumentParser:
     artifact_parser.add_argument("--sha256", required=True)
     artifact_parser.add_argument("--purpose", default="reference")
     compiler = sub.add_parser("compile-shot", help="compile a reviewed production shot to a Video request")
-    for field in ("scene-index", "shot", "request", "imports"):
-        compiler.add_argument("--" + field, type=Path, required=True)
-    compiler.add_argument("--scene-index-sha256", required=True)
+    compiler.add_argument("--shot", type=Path, required=True)
+    for field in ("scene-index", "request", "imports"):
+        compiler.add_argument("--" + field, type=Path)
+    compiler.add_argument("--scene-index-sha256")
     compiler.add_argument("--preflight", type=Path, help="actual H3 preflight with reference_mapping")
     generate_parser = sub.add_parser("generate")
     generate_parser.add_argument(
@@ -2380,7 +2404,10 @@ def make_parser() -> argparse.ArgumentParser:
     generate_parser.add_argument("--interpolate", action="store_true", help="Local H3: retain native/2K video and deliver RIFE 2x FPS")
     generate_parser.add_argument("--project-id")
     generate_parser.add_argument("--idempotency-key")
-    generate_parser.add_argument("--prompt", required=True)
+    source = generate_parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--prompt")
+    source.add_argument("--shot", type=Path, help="compile standalone Shot.yaml and bind project imports")
+    generate_parser.add_argument("--preflight-only", action="store_true", help="validate without creating a task")
     generate_parser.add_argument("--title", help="Readable task title; separate from immutable generation inputs")
     generate_parser.add_argument("--output")
     generate_parser.add_argument("--duration", type=int)
@@ -2463,6 +2490,19 @@ def main() -> int:
     args = parser.parse_args()
     try:
         if args.command == "compile-shot":
+            indexed = (args.scene_index, args.request, args.imports, args.scene_index_sha256)
+            if args.shot.suffix.lower() in (".yaml", ".yml"):
+                if any(indexed) or args.preflight:
+                    raise ClientError("indexed JSON options cannot be mixed with standalone Shot.yaml")
+                from shot_yaml import compile_yaml
+                try:
+                    value = compile_yaml(args.shot)
+                except (ValueError, TypeError, AttributeError, OverflowError) as exc:
+                    raise ClientError(str(exc)) from exc
+                print(json.dumps(value, ensure_ascii=False, indent=2))
+                return 0
+            if not all(indexed):
+                raise ClientError("JSON requires --scene-index, --scene-index-sha256, --request and --imports")
             from shot_prompt import compile_request
             try:
                 index = args.scene_index.read_bytes()
