@@ -118,3 +118,20 @@ for key, cam in json.loads((base / "eye.json").read_bytes()).items():
 (out / "surface-scores.json").write_text(json.dumps(scores, indent=2))
 
 (out / "wall-yx.json").write_text(json.dumps(spots))
+
+references = {}
+for room in ("closetA", "closetB"):
+    path = out / (room + "-white.jpg")
+    if not path.exists():
+        continue
+    raw = cv2.imread(str(path))
+    assert raw.shape[:2] == (720, 1280)
+    px = raw[315:405, 595:685, ::-1].astype(float)
+    references[room] = {
+        "material": "V4_door",
+        "ROI": [595, 315, 685, 405],
+        "mean_rgb": px.mean((0, 1)).tolist(),
+        "median_R_minus_B": float(np.median(px[:, :, 0] - px[:, :, 2])),
+    }
+if references:
+    (out / "white-check.json").write_text(json.dumps(references, indent=2))

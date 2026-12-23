@@ -89,10 +89,31 @@ job = (
     head
     + f"\nspots={spots!r}\neyes={eyes!r}\n"
     + meter
-    + body.replace("walk.blend", "neutral.blend")
+    + body.replace(
+        'bpy.ops.wm.save_as_mainfile(filepath=str(OUT/"walk.blend"),copy=True,relative_remap=False)',
+        "",
+    )
     + tail
 )
 assert "6500 if sky" not in job and "177/max" in job and "bpy.ops.object.bake" in job
+job += """
+# Render the same white door finish on a removable card only after all deliverables.
+for key in ('closetA','closetB'):
+    v=table[key]
+    x,h,d=v['position_m']
+    tx,th,td=v['target_m']
+    cam.location=(x,-d,h)
+    cam.rotation_euler=(Vector((tx,-td,th))-cam.location).to_track_quat('-Z','Y').to_euler()
+    bpy.context.view_layer.update()
+    bpy.ops.mesh.primitive_plane_add(size=.18)
+    card=bpy.context.object
+    card.matrix_world=cam.matrix_world @ Matrix.Translation((0,0,-.55))
+    card.data.materials.append(bpy.data.materials['V4_door'])
+    scene.render.filepath=str(OUT/(key+'-white.jpg'))
+    bpy.ops.render.render(write_still=True)
+    card.hide_render=True
+"""
+assert "save_as_mainfile" not in job
 compile(job, "neutral", "exec")
 dest.parent.mkdir(exist_ok=True)
 dest.write_text(job, encoding="utf8")

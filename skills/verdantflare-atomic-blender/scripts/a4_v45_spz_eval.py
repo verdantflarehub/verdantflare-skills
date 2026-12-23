@@ -13,9 +13,18 @@ from a4_v45_color_audit import metrics
 from spz_v2 import decode_for_evaluation
 
 d = Path(sys.argv[1])
-t = d / "indoor-test"
+label = sys.argv[2] if len(sys.argv) > 2 else "indoor-test"
+neutral = label != "indoor-test"
+if neutral and not (
+    label.startswith("n") and label[1:].isdigit() and int(label[1:]) > 0
+):
+    raise ValueError("Expected a numbered neutral pilot")
+t = d / label
+source = t if neutral else d / "hd"
+rig = d / ("neutral" if neutral else "hd")
+prefix = label if neutral else "indoor"
 x, _, _, alpha, _ = decode_for_evaluation(t / "scene.spz")
-a, b = trimesh.load_scene(d / "hd/scene.glb", process=False).bounds
+a, b = trimesh.load_scene(rig / "scene.glb", process=False).bounds
 bounds = {
     "points": len(x),
     "min": x.min(0).tolist(),
@@ -39,13 +48,22 @@ for j in range(3):
     imgs = [
         cv2.imread(str(p))[:, :, ::-1].astype(float)
         for p in (
-            d / f"hd/hd{j:02}.png",
+            source / f"hd{j:02}.png",
             t / f"held-{j}.png",
-            d / f"review/indoor-test-{j}-realistic.jpg",
+            *(
+                [t / f"viewer-{j}-original.png", t / f"viewer-{j}-matched.png"]
+                if neutral
+                else [d / f"review/indoor-test-{j}-realistic.jpg"]
+            ),
         )
     ]
     row = {}
-    for name, i, k in [("offline", 0, 1), ("viewer", 0, 2), ("delta", 1, 2)]:
+    for name, i, k in [
+        ("offline", 0, 1),
+        ("viewer", 0, 2),
+        ("delta", 1, 2),
+        *([("matched", 0, 3), ("matched_delta", 1, 3)] if neutral else []),
+    ]:
         u, v = imgs[i], imgs[k]
         score = metrics(u, v)
         with torch.no_grad():
@@ -66,7 +84,7 @@ for j in range(3):
             "uint8"
         )
         assert cv2.imwrite(
-            str(d / f"review/indoor-{j}-{name}.jpg"),
+            str(d / f"review/{prefix}-{j}-{name}.jpg"),
             strip,
             [cv2.IMWRITE_JPEG_QUALITY, 100],
         )
