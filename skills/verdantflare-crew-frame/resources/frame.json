@@ -1,0 +1,13 @@
+{
+  "frame": "S03-A",
+  "inputs": {
+    "wardrobe": {"file": "look.png", "sha256": "<造型摘要>"}
+  },
+  "master": {
+    "file": "A.png",
+    "sha256": "<母图摘要>",
+    "inputs": {"wardrobe": "<造型摘要>"},
+    "approval": null
+  },
+  "edits": []
+}
