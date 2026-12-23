@@ -1,5 +1,7 @@
 # Project / World 接入规则
 
+涉及媒体时遵循[媒体复用与成对下载](artifact-reuse.md)，交接保留选定的 `artifact_id`。
+
 以下接入和自动同步步骤适用于用户选择 VF 的工作。用户明确排除 VF 的步骤按指定方式交付原生产物，用户另行要求导入时再接续项目流程。
 
 四个制作 Skill 都运行在当前 Studio Project 上下文中。Skill 不创建第二套项目数据库，也不从本地目录、文件名或 Prompt 猜项目身份。

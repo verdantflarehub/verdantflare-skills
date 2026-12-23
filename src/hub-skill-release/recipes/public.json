@@ -15,6 +15,7 @@
         "references/common-crew-learning.md",
         "references/common-crew-task.md",
         "references/common-crew-transfer.md",
+        "references/common-artifact-reuse.md",
         "references/common-project-world.md",
         "references/common-workspace.md",
         "scripts/check_video_display.py",
@@ -32,6 +33,7 @@
         "references/common-crew-learning.md",
         "references/common-crew-task.md",
         "references/common-crew-transfer.md",
+        "references/common-artifact-reuse.md",
         "references/common-project-world.md",
         "references/common-workspace.md"
       ]
@@ -50,6 +52,7 @@
         "references/common-crew-learning.md",
         "references/common-crew-task.md",
         "references/common-crew-transfer.md",
+        "references/common-artifact-reuse.md",
         "references/common-project-world.md",
         "references/common-workspace.md"
       ]
@@ -79,6 +82,7 @@
         "references/common-crew-learning.md",
         "references/common-crew-task.md",
         "references/common-crew-transfer.md",
+        "references/common-artifact-reuse.md",
         "references/common-project-world.md",
         "references/common-workspace.md",
         "references/content-rating-rubric.md",
@@ -140,6 +144,7 @@
         "references/common-crew-learning.md",
         "references/common-crew-task.md",
         "references/common-crew-transfer.md",
+        "references/common-artifact-reuse.md",
         "references/common-project-world.md",
         "references/common-workspace.md",
         "references/methods/01.scene/01.slug.md",
@@ -167,6 +172,7 @@
         "references/common-crew-learning.md",
         "references/common-crew-task.md",
         "references/common-crew-transfer.md",
+        "references/common-artifact-reuse.md",
         "references/common-project-world.md",
         "references/common-workspace.md",
         "references/long-take.md",
@@ -194,6 +200,7 @@
         "references/common-crew-learning.md",
         "references/common-crew-task.md",
         "references/common-crew-transfer.md",
+        "references/common-artifact-reuse.md",
         "references/common-project-world.md",
         "references/common-workspace.md",
         "references/edit-ranges.md",
@@ -230,6 +237,7 @@
         "references/common-crew-learning.md",
         "references/common-crew-task.md",
         "references/common-crew-transfer.md",
+        "references/common-artifact-reuse.md",
         "references/common-project-world.md",
         "references/common-workspace.md",
         "references/learning-contracts.generated.json",
@@ -255,6 +263,7 @@
         "references/common-crew-learning.md",
         "references/common-crew-task.md",
         "references/common-crew-transfer.md",
+        "references/common-artifact-reuse.md",
         "references/common-project-world.md",
         "references/common-workspace.md",
         "scripts/audit_images.py",
@@ -307,6 +316,7 @@
         "references/common-crew-learning.md",
         "references/common-crew-task.md",
         "references/common-crew-transfer.md",
+        "references/common-artifact-reuse.md",
         "references/common-project-world.md",
         "references/common-workspace.md",
         "references/content-rating-rubric.md",
@@ -315,6 +325,7 @@
         "references/moss-image.md",
         "references/surface-quality.md",
         "scripts/image_client.py",
+        "scripts/artifact_reuse.py",
         "scripts/load_env.py",
         "scripts/check_protected_pixels.py",
         "references/04.single-turn-multi-image.entrypoint.md"
@@ -340,6 +351,7 @@
         "references/common-crew-learning.md",
         "references/common-crew-task.md",
         "references/common-crew-transfer.md",
+        "references/common-artifact-reuse.md",
         "references/common-project-world.md",
         "references/common-workspace.md",
         "references/content-rating-rubric.md",
@@ -353,6 +365,7 @@
         "scripts/load_env.py",
         "scripts/validate_h3_prompt.py",
         "scripts/video_client.py",
+        "scripts/artifact_reuse.py",
         "references/prompting.md"
       ]
     },
@@ -378,6 +391,7 @@
         "references/common-crew-learning.md",
         "references/common-crew-task.md",
         "references/common-crew-transfer.md",
+        "references/common-artifact-reuse.md",
         "references/common-project-world.md",
         "references/common-workspace.md",
         "references/content-rating-rubric.md",
@@ -437,10 +451,12 @@
         "references/common-crew-learning.md",
         "references/common-crew-task.md",
         "references/common-crew-transfer.md",
+        "references/common-artifact-reuse.md",
         "references/common-project-world.md",
         "references/common-workspace.md",
         "references/content-rating-rubric.md",
         "scripts/morph_voice_reference.py",
+        "scripts/artifact_reuse.py",
         "scripts/prepare_voice_profile.py"
       ]
     },
@@ -467,6 +483,7 @@
         "references/common-crew-learning.md",
         "references/common-crew-task.md",
         "references/common-crew-transfer.md",
+        "references/common-artifact-reuse.md",
         "references/common-project-world.md",
         "references/common-workspace.md",
         "references/content-rating-rubric.md",
@@ -540,6 +557,7 @@
         "references/common-crew-learning.md",
         "references/common-crew-task.md",
         "references/common-crew-transfer.md",
+        "references/common-artifact-reuse.md",
         "references/common-project-world.md"
       ]
     },
@@ -557,6 +575,7 @@
         "references/common-crew-learning.md",
         "references/common-crew-task.md",
         "references/common-crew-transfer.md",
+        "references/common-artifact-reuse.md",
         "references/common-project-world.md"
       ]
     }
