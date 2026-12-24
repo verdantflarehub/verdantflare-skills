@@ -83,6 +83,14 @@ def document(sid, name, raw, *, source_commit=None):
             'skills/verdantflare-atomic-image/SKILL.md',
             'skills/verdantflare-atomic-image/references/02.i2i-edit.entrypoint.md',
             'skills/verdantflare-crew-character/references/00.common.workflow.md',
+            'skills/verdantflare-crew-midjourney/SKILL.md',
+            'skills/verdantflare-crew-midjourney/references/01.scout.entrypoint.md',
+            'skills/verdantflare-crew-midjourney/references/02.features.entrypoint.md',
+            'skills/verdantflare-crew-midjourney/references/03.face.entrypoint.md',
+            'skills/verdantflare-crew-midjourney/references/04.wardrobe.entrypoint.md',
+            'skills/verdantflare-crew-midjourney/references/05.distant.entrypoint.md',
+            'skills/verdantflare-crew-midjourney/references/06.restore.entrypoint.md',
+            'skills/verdantflare-crew-midjourney/references/07.relight.entrypoint.md',
             'skills/verdantflare-crew-set/SKILL.md',
             'skills/verdantflare-crew-shot/SKILL.md',
             'skills/verdantflare-crew-storyboard/SKILL.md',
@@ -91,7 +99,11 @@ def document(sid, name, raw, *, source_commit=None):
             'skills/verdantflare-internal-mjstyle/references/03.compare.entrypoint.md',
             'skills/verdantflare-internal-mjstyle/references/06.shot.entrypoint.md',
         }
-        if shot_gate or frame_handoff or resolved in {
+        character_handoff = sid == 'verdantflare-crew-character' and resolved in {
+            'skills/verdantflare-crew-frame/SKILL.md',
+            'skills/verdantflare-crew-frame/resources/frame.md',
+        }
+        if shot_gate or frame_handoff or character_handoff or resolved in {
             'skills/verdantflare-crew-character/SKILL.md',
             'skills/verdantflare-crew-style/references/production-look.md',
             'skills/_shared/visual-repair-consistency.md',

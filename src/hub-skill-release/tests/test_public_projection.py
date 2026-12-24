@@ -23,8 +23,8 @@ class PublicProjectionTests(unittest.TestCase):
         p.verify_links(payload)
         scout = 'references/02.mj-scout.entrypoint.md'
         self.assertIn(scout.encode(), payload[sid + '/SKILL.md'])
-        self.assertIn(b'chrome-devtools', payload[sid + '/' + scout])
-        self.assertIn(b'/blob/' + b'a' * 40 + b'/skills/verdantflare-crew-style/', payload[sid + '/' + scout])
+        self.assertIn(b'/blob/' + b'a' * 40 + b'/skills/verdantflare-crew-midjourney/references/01.scout.entrypoint.md', payload[sid + '/' + scout])
+        self.assertIn(b'/blob/' + b'a' * 40 + b'/skills/verdantflare-crew-midjourney/references/02.features.entrypoint.md', payload[sid + '/references/01.film-frame.entrypoint.md'])
 
     def test_public_catalog_keeps_all_local_document_links(self):
         root = Path(__file__).resolve().parents[3]

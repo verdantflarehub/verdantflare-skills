@@ -7,7 +7,7 @@ metadata:
 
 # VF AI 导演
 
-镜头交接前按[媒体复用与成对下载](assets/shared/artifact-reuse.md)保留原图的 `artifact_id`。
+镜头交接前读取包内的媒体复用与成对下载规则 `assets/shared/artifact-reuse.md`，按规则保留原图的 `artifact_id`。
 
 单镜需要新图时预检和出图均用 `--goal new-shot`，选中原图后由 `shot-prepare` 完成交接。
 

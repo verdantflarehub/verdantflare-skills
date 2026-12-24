@@ -3,8 +3,8 @@ on:
   push:
     branches: [release]
     paths:
-      - skills/verdantflare-atomic-music/**
-      - .github/workflows/music-skill-release.yml
+      # Independent Hub updates do not change the standalone SKILL.md version.
+      - skills/verdantflare-atomic-music/SKILL.md
 permissions:
   contents: write
 concurrency:
