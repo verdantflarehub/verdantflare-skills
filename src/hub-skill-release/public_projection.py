@@ -10,6 +10,8 @@ import re
 from urllib.parse import unquote
 
 RESOURCES = {
+    'references/common-artifact-reuse.md': 'skills/_shared/artifact-reuse.md',
+    'scripts/artifact_reuse.py': 'skills/_shared/artifact_reuse.py',
     'references/common-cross-shot-identity.md': 'skills/_shared/cross-shot-identity.md',
     'references/common-connection.md': 'src/desktop-skill-delivery/public-docs/common-connection.md',
     'references/common-project-world.md': 'src/desktop-skill-delivery/public-docs/common-project-world.md',
@@ -19,6 +21,7 @@ RESOURCES = {
     'references/common-crew-transfer.md': 'skills/_shared/crew-transfer.md',
 }
 REBASE = {
+    'skills/_shared/artifact-reuse.md': 'references/common-artifact-reuse.md',
     'skills/_shared/cross-shot-identity.md': 'references/common-cross-shot-identity.md',
     'skills/ENVIRONMENT.md': 'references/common-connection.md',
     'skills/_shared/project-world.md': 'references/common-project-world.md',

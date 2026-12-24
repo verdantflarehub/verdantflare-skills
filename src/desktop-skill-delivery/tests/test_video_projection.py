@@ -9,7 +9,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
-SOURCE = ROOT / 'skills/verdantflare-video/scripts/video_client.py'
+SOURCE = ROOT / 'skills/verdantflare-atomic-video/scripts/video_client.py'
 SPEC = importlib.util.spec_from_file_location('video_projection', Path(__file__).resolve().parents[1] / 'video_projection.py')
 p = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(p)
@@ -32,7 +32,9 @@ class ProjectionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / 'video_client.py'
             target.write_bytes(output)
-            for name in ('channel_contract.py', 'load_env.py'):
+            (Path(tmp) / 'artifact_reuse.py').write_bytes((ROOT / 'skills/_shared/artifact_reuse.py').read_bytes())
+            (Path(tmp) / 'adapters').mkdir()
+            for name in ('channel_contract.py', 'load_env.py', 'shot_yaml.py', 'grok_shot.py', 'adapters/seedance_26.py'):
                 (Path(tmp) / name).write_bytes((SOURCE.parent / name).read_bytes())
             help_result = subprocess.run([sys.executable, str(target), '--help'], capture_output=True, text=True)
             self.assertEqual(help_result.returncode, 0, help_result.stderr)
@@ -66,7 +68,9 @@ class ProjectionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / 'video_client.py'
             target.write_bytes(output)
-            for name in ('channel_contract.py', 'load_env.py'):
+            (Path(tmp) / 'artifact_reuse.py').write_bytes((ROOT / 'skills/_shared/artifact_reuse.py').read_bytes())
+            (Path(tmp) / 'adapters').mkdir()
+            for name in ('channel_contract.py', 'load_env.py', 'shot_yaml.py', 'grok_shot.py', 'adapters/seedance_26.py'):
                 (Path(tmp) / name).write_bytes((SOURCE.parent / name).read_bytes())
             # Import projection first: historical test path insertion must not select original.
             runner = '''import sys, pathlib, unittest

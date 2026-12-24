@@ -24,7 +24,7 @@ def library(b):
 
 def check_coverage(package):
     checker = SRC / 'director-local/knowledge_coverage.py'
-    result = subprocess.run([sys.executable, '-I', '-B', str(checker), '-'],
+    result = subprocess.run([sys.executable, '-I', '-B', '-X', 'utf8', str(checker), '-'],
                             input=package, stderr=subprocess.PIPE)
     message = result.stderr.decode('utf-8', errors='replace').strip()
     if result.returncode:
@@ -56,6 +56,8 @@ def assemble(read_source=None):
             add('assets/roles/'+role+'/'+p.relative_to(base/'references').as_posix(),p,library)
     for n in ('crew-task','crew-learning','crew-transfer','cross-shot-identity','director-project-workflow','multi-ref-video-shooting','visual-repair-consistency'):
         add('assets/shared/'+n+'.md',SK/'_shared'/(n+'.md'),library)
+    add('assets/shared/artifact-reuse.md', SK/'_shared/artifact-reuse.md')
+    add('assets/runtime/verdantflare-atomic-video/scripts/artifact_reuse.py', SK/'_shared/artifact_reuse.py')
     add("assets/shared/crew_session.py",SK/"_shared/crew_session.py")
     # The source gate still hashes raw media on disk. Keep its rule checks,
     # never ship the standalone submission CLI or local evidence reader.

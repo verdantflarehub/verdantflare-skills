@@ -10,30 +10,35 @@ import numpy as np
 from cook_runner import validate_stage_rig_for_cook
 from scipy.spatial.transform import Rotation
 
-d, views = map(Path, sys.argv[1:])
-out = d.parent / "v4.5" / "cal"
+d, views = map(Path, sys.argv[1:3])
+out = Path(sys.argv[3]) if len(sys.argv) > 3 else d.parent / "v4.5" / "cal"
 rig = json.loads((d / "draft/stage-rig.json").read_bytes())
 rig["backdrop"]["scene_glb"]["sha256"] = hashlib.sha256(
     (out / "scene.glb").read_bytes()
 ).hexdigest()
-poses = json.loads(views.read_bytes())
-C = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]])
-for name, key in [("bedB", "021_452"), ("bathA", "wet021_1890")]:
-    v = poses[key]
-    T = np.array(v["pose"])
-    rig["cameras"].append(
-        {
-            "camera_id": name,
-            "source_frame": key,
-            "position_m": (C @ T[:3, 3]).tolist(),
-            "rotation_xyzw": Rotation.from_matrix(C @ T[:3, :3] @ np.diag([1, -1, -1]))
-            .as_quat()
-            .tolist(),
-            "focal_length_mm": 36 * v["K"][0][0] / 1280,
-            "sensor_width_mm": 36,
-            "sensor_height_mm": 20.25,
-        }
-    )
+if views.suffix == ".json" and views.name == "stage-rig.json":
+    rig["cameras"] = json.loads(views.read_bytes())["cameras"]
+else:
+    poses = json.loads(views.read_bytes())
+    C = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]])
+    for name, key in [("bedB", "021_452"), ("bathA", "wet021_1890")]:
+        v = poses[key]
+        T = np.array(v["pose"])
+        rig["cameras"].append(
+            {
+                "camera_id": name,
+                "source_frame": key,
+                "position_m": (C @ T[:3, 3]).tolist(),
+                "rotation_xyzw": Rotation.from_matrix(
+                    C @ T[:3, :3] @ np.diag([1, -1, -1])
+                )
+                .as_quat()
+                .tolist(),
+                "focal_length_mm": 36 * v["K"][0][0] / 1280,
+                "sensor_width_mm": 36,
+                "sensor_height_mm": 20.25,
+            }
+        )
 data = json.loads((out / "default.json").read_bytes())
 rig["lights"] = []
 for i, l in enumerate(data["lights"]):
@@ -50,6 +55,7 @@ for i, l in enumerate(data["lights"]):
     )
 plan = validate_stage_rig_for_cook(out, rig)
 assert len(plan["converted_lights"]) == 23 and len(plan["converted_cameras"]) == 6
+plan["scene_glb_path"] = "scene.glb"
 points = [
     [4.7, 1.65, 9.1],
     [4.7, 1.65, 7.9],
@@ -58,7 +64,10 @@ points = [
     [4.84, 1.65, 0.6],
     [4.84, 1.65, -0.6],
 ]
-c = json.loads((out.parent / "collision.json").read_bytes())
+collision = out / "collision.json"
+c = json.loads(
+    (collision if collision.exists() else out.parent / "collision.json").read_bytes()
+)
 for a, b in itertools.pairwise(points):
     for x, y, z in np.linspace(a, b, 301):
         for n, l, h in c["static"] + c["doors_ready"]:

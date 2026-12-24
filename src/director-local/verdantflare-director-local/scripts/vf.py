@@ -39,7 +39,7 @@ GOALS = ("film", "edit", "shot", "new-shot", "image")
 HANDOFF = {
     "image.archive_for_video":{"project_id","task_id","expected_sha256"},
     "video.import_prepare":{"project_id","image_task_id","sha256","size","filename",
-                            "source_content_ref","purpose","idempotency_key"},
+                            "artifact_id","purpose","idempotency_key"},
 }
 
 

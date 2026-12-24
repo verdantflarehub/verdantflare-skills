@@ -23,20 +23,35 @@ ProjectManifest 由 Studio 生成并通过 `.vf/project.json` 投影；本 Skill
 
 取得 Studio 当前工具定义，先核实每条分轨的来源。已有同项目 Music 原生素材号的轨道直接进入混音。取自项目清单或 Speech 的轨道按下面的步骤交接。
 
-已有固定 ContentRef 时直接复用。外部文件仅在发现并获准使用 `artifact.import` 时统一导入一次，核对返回的存储、成果与版本。按混音器实际签名使用固定引用或已授权的音轨适配器。缺少可用入口时保留引用并停止，不猜测素材号。旧 `asset.import` 仅准备音轨。选用文件后由 Project 单独提交固定引用，Music 不发起项目导入。
+沿用[媒体复用与成对下载](../../_shared/artifact-reuse.md)。已有固定版本只传 `artifact_id`。先发现宿主实际工具。已绑定同一版本时沿用现有音轨，来源和听审状态仍须核对。Music 不负责项目提交。
 
-1. 当线上 `asset.import` 同时列出 `source` 与 `content_ref` 时，传当前项目、文件名、预期 SHA-256 和固定 ContentRef。项目文件用 `kind=project_file`、修订号和文件号定位。配音用 `kind=speech_output`、原任务号和 WAV 输出名定位。核对回执中的来源、内容摘要与 Music 素材号。配音来源另查 `source.speech_review_at_import` 中的候选和听审状态。交剪辑时同时附项目审核本中的具体原话和适用声段；旧回执缺字段时沿原 Speech 任务查证。重复引用同一分轨时复用该号。
-2. 当线上导入只支持 S3 时，检查是否已有同一固定源的 Music 导入回执或获准的 S3 副本。若私有原轨只有中央引用，保存源定位、摘要和时间线，待入口可用后从此恢复。仅有 Project 文件号或中央版本号时不能填入混音器的原生素材号字段。
+1. 有 `music.audio.bind` 时，传项目、文件名、预期摘要和 `artifact_id`。项目文件另给 `source.kind=project_file`、`revision_id` 和 `file_id`。配音用 `source.kind=speech_output`、原任务号与输出名。核对返回的中央 ID 和来源，取 `artifacts[0].artifact_id` 作为 Music 内部音轨号。配音另查 `source.speech_review_at_import` 及项目审核本中的原话和适用声段。
+2. 工具缺失、来源不明或授权被拒时，保留时间线与固定引用，恢复原访问路径。禁止下载 WAV 再上传、手工拼装旧引用或改走 S3。
 3. 用原生素材号按时间线顺序提交 `music.mix.render`，核对渲染回执中的输入摘要顺序、输出长度及摘要。用原速在相邻剪点听辨独立声源，沿用每条表演原有的审核状态。
 
-跨岗位交接时，若接收人读不到原 Speech 任务，先查交接单指定的项目修订。修订中已共享该音轨时，用接收人自己的项目权限，核对文件号、完整 ContentRef 及 SHA-256 后按项目文件导入。回执分别保留实际导入来源和原表演的审核状态。找不到该固定版本时，把缺少的项目文件定位交回派单方。
+跨岗位交接时，若接收人读不到原 Speech 任务，先查交接单指定的项目修订。修订中已共享该音轨时，用接收人自己的项目权限，核对文件号、同一 `artifact_id` 和 SHA-256 后按项目文件绑定。回执分别保留实际导入来源和原表演的审核状态。找不到该固定版本时，把缺少的项目文件定位交回派单方。
 
 ## 4. 既有歌曲重新演绎
 
 当用户明确指定一首其有权处理的完整歌曲，并选择已批准的人声模型时，采用重新演绎分支：
 
 1. 优先复用已授权的同项目音轨。外部音频先核对来源和 SHA-256，按第 3 节处理。不得将媒体提交 Git。
-2. 仅在旧服务明确列出音轨准备工具 `asset.import` 且确需使用已批准的 S3 副本时调用，只提供项目 ID、临时可读的 S3 对象 URL、安全文件名和预期 SHA-256。导入完成后只记录 Artifact ID、文件名、大小和 SHA-256，不记录签名 URL。
+2. 用已授权项目文件或 Speech 输出绑定音轨。下例的占位符均从真实回执取得。将结果中的 Music 音轨号用作 `music.stems.separate` 的 `audio_asset_id`，分别记录伴奏和人声输出。两者不得冒用输入原件的中央 ID。
+
+```json
+{
+  "project_id": "<项目 ID>",
+  "filename": "editing.wav",
+  "expected_sha256": "<原件 SHA-256>",
+  "artifact_id": "<原件全局 ID>",
+  "source": {
+    "kind": "speech_output",
+    "task_id": "<Speech 任务号>",
+    "output_name": "editing.wav"
+  }
+}
+```
+
 3. 用户指定该歌曲即明确批准制作范围和源歌曲选择。在审核记录中将审核点 1、2 分别记为“已批准（用户指定既有歌曲）”，保留用户原始决定；不创建伪企划、不调用 `music.generate`、不生成无意义的双候选。
 4. 将导入 Artifact 登记为 `Demo_Selected`，从阶段 2 的 `music.stems.separate` 继续。分轨、已批准模型复用、音色转换、歌词对齐、母带和审核点 3 至 5 继续使用下述标准流程。
 

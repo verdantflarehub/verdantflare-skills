@@ -2,7 +2,7 @@
 """VerdantFlare Image 客户端命令行工具。
 
 支持向 VerdantFlare Studio MCP (`/mcp` JSON-RPC) 或兼容 REST 网关提交原子生图/编辑任务、
-受控导入本地参考图（`image.import` / 分片导入）、异步轮询执行状态（`image.status` / `image.result`）、
+按固定版本复用参考图（`artifact.lookup` / `image.import`）、异步轮询执行状态（`image.status` / `image.result`）、
 通过 Studio 受控路由（`/apps/image/artifacts/{artifact_id}/content`）下载不可变 Artifact 图片并校验 SHA-256 完整性，
 以及提交生成后内容分级评估（`image.rate_content`）。
 """
@@ -10,11 +10,10 @@
 from __future__ import annotations
 
 import argparse
-import base64
+import artifact_reuse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import hashlib
 import json
-import mimetypes
 import os
 import re
 import sys
@@ -28,8 +27,7 @@ from typing import Any
 
 DEFAULT_BASE_URL = ""
 PROJECT_ID_PATTERN = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
-SINGLE_IMPORT_MAX_BYTES = 3 * 1024 * 1024
-CHUNK_IMPORT_SIZE_BYTES = 512 * 1024
+IMAGE_MAX_BYTES = 20 * 1024 * 1024
 
 
 class ImageClientError(Exception):
@@ -531,8 +529,46 @@ def download_artifact(
     download_path: str = "",
     requested_aspect_ratio: str = "",
     requested_resolution: str = "",
+    station_receipt: dict | None = None,
 ) -> str:
     """从服务端受控路由下载产物并校验哈希，返回实际 SHA-256。"""
+    if station_receipt is not None:
+        try:
+            info = artifact_reuse.receipt(station_receipt)
+            if expected_sha256 and info["sha256"] != expected_sha256.lower():
+                raise ImageClientError("回执与所选图片不符")
+
+            def fetch(stream):
+                if artifact_id.startswith("vfa1_"):
+                    path = urllib.parse.urlsplit(download_path)
+                    if (not is_mcp_endpoint(base_url) or artifact_id != info["artifact_id"] or path.scheme
+                            or path.netloc or path.fragment or path.path != f"/v2/artifacts/{artifact_id[5:]}/content"):
+                        raise ImageClientError("无效的受控下载路径")
+                    url = resolve_studio_root(base_url) + download_path
+                    req = urllib.request.Request(url, headers={"Authorization": "Bearer " + token})
+                    with urllib.request.build_opener(_NoRedirect()).open(req, timeout=60) as response:
+                        if response.status != 200:
+                            raise ImageClientError("原件下载失败")
+                        stream.write(response.read(info["size"] + 1))
+                    return
+                url = resolve_download_url(base_url, artifact_id, download_path)
+                status, data = make_request(url, method="GET", token=token, timeout=60.0)
+                if status != 200 or not isinstance(data, bytes):
+                    raise ImageClientError("原件下载失败")
+                stream.write(data)
+
+            path, meta = artifact_reuse.download_pair(output_path, info, fetch)
+            image = inspect_image_bytes(path.read_bytes())
+            for warning in check_resolution_and_aspect_ratio(image["width"], image["height"],
+                                                            requested_aspect_ratio, requested_resolution):
+                print(f"[!] 规格偏差告警: {warning}", file=sys.stderr)
+            print(json.dumps({"path": str(path), "sidecar": str(meta), **info}, ensure_ascii=False))
+            return info["sha256"]
+        except (ValueError, OSError) as exc:
+            raise ImageClientError("图片与配套 JSON 交付不完整，请按原版本恢复") from exc
+    if Path(str(output_path) + ".json").exists():
+        raise ImageClientError("目标已有身份文件，缺少可信原件回执")
+    print("[!] 未取得中央版本，只交付原生文件，未登记", file=sys.stderr)
     if expected_sha256 and output_path.is_file():
         existing_sha = calculate_sha256(output_path.read_bytes())
         if existing_sha.lower() == expected_sha256.lower():
@@ -576,113 +612,73 @@ def download_artifact(
     return actual_sha
 
 
-def upload_artifact_file(
-    base_url: str,
-    token: str,
-    project_id: str,
-    file_path: Path,
-    timeout: float = 60.0,
-) -> dict[str, Any]:
-    """通过 Studio MCP `image.import`（或分片导入）或兼容 REST 接口上传本地素材为受控 Artifact。"""
-    file_bytes = file_path.read_bytes()
-    filename = file_path.name
-    sha256_hex = calculate_sha256(file_bytes)
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise ImageClientError("拒绝转发受控传输凭据")
 
-    if is_mcp_endpoint(base_url):
-        if len(file_bytes) <= SINGLE_IMPORT_MAX_BYTES:
-            b64 = base64.b64encode(file_bytes).decode("ascii")
-            return call_mcp_tool(
-                base_url,
-                token,
-                "image.import",
-                {
-                    "project_id": project_id,
-                    "filename": filename,
-                    "expected_sha256": sha256_hex,
-                    "content_base64": b64,
-                },
-                timeout=timeout,
-            )
-        # 超过 3 MiB 时走分片导入
-        idem_key = f"import-{project_id[:8]}-{sha256_hex[:16]}"
-        prep = call_mcp_tool(
-            base_url,
-            token,
-            "image.import_prepare",
-            {
-                "project_id": project_id,
-                "idempotency_key": idem_key,
-                "filename": filename,
-                "size": len(file_bytes),
-                "sha256": sha256_hex,
-                "purpose": "reference",
-            },
-            timeout=timeout,
-        )
-        session_id = prep.get("upload_id") or prep.get("session_id") or prep.get("import_id")
-        offset = int(prep.get("offset", 0))
-        while offset < len(file_bytes):
-            chunk = file_bytes[offset : offset + CHUNK_IMPORT_SIZE_BYTES]
-            chunk_res = call_mcp_tool(
-                base_url,
-                token,
-                "image.import_chunk",
-                {
-                    "project_id": project_id,
-                    "upload_id": session_id,
-                    "offset": offset,
-                    "content_base64": base64.b64encode(chunk).decode("ascii"),
-                },
-                timeout=timeout,
-            )
-            offset = int(chunk_res.get("offset", offset + len(chunk)))
-        return call_mcp_tool(
-            base_url,
-            token,
-            "image.import_commit",
-            {
-                "project_id": project_id,
-                "upload_id": session_id,
-                "expected_sha256": sha256_hex,
-            },
-            timeout=timeout,
-        )
 
-    boundary = f"----ImageClientUpload{int(time.time() * 1000)}"
-    content_type = f"multipart/form-data; boundary={boundary}"
-    media_type = mimetypes.guess_type(filename)[0] or "image/png"
+def _image_binding(project_id, filename, info, call):
+    result = call("image.import", dict(project_id=project_id, filename=filename,
+                                       expected_sha256=info["sha256"], artifact_id=info["artifact_id"]))
+    asset = result.get("artifact")
+    if (result.get("status") != "completed" or result.get("project_id") != project_id
+            or result.get("source_verification") != "station_artifact" or result.get("artifact_id") != info["artifact_id"]
+            or not isinstance(asset, dict) or not re.fullmatch(r"art-[0-9a-f]{16}", str(asset.get("artifact_id")))
+            or asset.get("sha256") != info["sha256"] or asset.get("size_bytes") != info["size"]):
+        raise ImageClientError("Image 绑定回执不匹配，禁止改走字节上传")
+    return result
 
-    body = bytearray()
-    body.extend(f"--{boundary}\r\n".encode("utf-8"))
-    body.extend(b'Content-Disposition: form-data; name="project_id"\r\n\r\n')
-    body.extend(f"{project_id}\r\n".encode("utf-8"))
 
-    body.extend(f"--{boundary}\r\n".encode("utf-8"))
-    body.extend(f'Content-Disposition: form-data; name="file"; filename="{filename}"\r\n'.encode("utf-8"))
-    body.extend(f"Content-Type: {media_type}\r\n\r\n".encode("utf-8"))
-    body.extend(file_bytes)
-    body.extend(b"\r\n")
-    body.extend(f"--{boundary}--\r\n".encode("utf-8"))
-
-    url = f"{base_url}/api/artifacts/upload"
-    headers = {
-        "Content-Type": content_type,
-        "Accept": "application/json",
-        "User-Agent": "VerdantFlare-ImageClient/1.1",
-    }
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
-
-    req = urllib.request.Request(url, data=bytes(body), headers=headers, method="POST")
+def _native_image(base_url, token, project_id, ident):
+    if not ident or not ident.startswith("vfa1_"):
+        return ident
+    if not is_mcp_endpoint(base_url):
+        raise ImageClientError("请使用支持固定版本的 Studio MCP")
+    def call(name, params):
+        return call_mcp_tool(base_url, token, name, params)
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            resp_body = resp.read().decode("utf-8")
-            return json.loads(resp_body)
-    except urllib.error.HTTPError as e:
-        err = e.read().decode("utf-8", errors="replace")
-        raise ImageClientError(f"素材上传 MCP 失败 (HTTP {e.code}): {err}") from e
-    except Exception as e:
-        raise ImageClientError(f"素材上传 MCP 异常: {e}") from e
+        response = call("artifact.lookup", {"artifact_id": ident, "project_id": project_id})
+        info = artifact_reuse.receipt(response)
+        suffix = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp"}.get(response.get("mime"))
+        if not suffix or info["artifact_id"] != ident or response.get("status") != "hit":
+            raise ImageClientError("无法核验图片原件")
+        binding = _image_binding(project_id, "reference" + suffix, info, call)
+        return binding["artifact"]["artifact_id"]
+    except ValueError as exc:
+        raise ImageClientError("无效的图片版本回执") from exc
+
+
+def upload_artifact_file(base_url: str, token: str, project_id: str, file_path: Path,
+                         timeout: float = 60.0) -> dict[str, Any]:
+    """Bind the original; only an authorized Station reservation may receive bytes."""
+    validate_project_id(project_id)
+    if not is_mcp_endpoint(base_url):
+        raise ImageClientError("兼容 REST 不能核验中央版本，请使用 Studio MCP，未上传")
+    if not 0 < file_path.stat().st_size <= IMAGE_MAX_BYTES:
+        raise ImageClientError("图片大小须在 1 字节至 20 MiB 之间")
+    mime = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+            ".webp": "image/webp"}.get(file_path.suffix.lower())
+    if not mime or inspect_image_bytes(file_path.read_bytes())["mime_type"] != mime:
+        raise ImageClientError("图片格式与文件名不匹配")
+
+    def call(name, params):
+        return call_mcp_tool(base_url, token, name, params, timeout=timeout)
+
+    def put(path, stream, size):
+        request = urllib.request.Request(resolve_studio_root(base_url) + path, data=stream, method="PUT",
+            headers={"Authorization": "Bearer " + token, "Content-Type": "application/octet-stream",
+                     "Content-Length": str(size)})
+        with urllib.request.build_opener(_NoRedirect()).open(request, timeout=timeout) as response:
+            if response.status not in (200, 201, 202, 204):
+                raise ImageClientError("请按原请求恢复图片登记")
+
+    try:
+        state = Path.home() / ".cache" / "verdantflare" / "image-imports"
+        info = artifact_reuse.resolve(call, project_id, path=file_path, mime=mime, put=put,
+            write_id=lambda sha: artifact_reuse.import_write_id(state, project_id, sha, mime))
+        return _image_binding(project_id, file_path.name, info, call)
+    except (ValueError, OSError) as exc:
+        raise ImageClientError("图片引用未确认，恢复原请求后再试") from exc
 
 
 def submit_rate_content(
@@ -888,6 +884,12 @@ def cmd_generate(args: argparse.Namespace) -> int:
     if getattr(args, "edit_add", False) and (engine != "midjourney" or resolved_model != "midjourney-v8.2"
                                           or not has_mj_edit_refs or not is_mcp_endpoint(base_url)):
         raise ImageClientError("Add 需要会员渠道 V8.2 和底图")
+    for field in ("source_artifact_id", "mask_artifact_id"):
+        ident = getattr(args, field, None)
+        if ident:
+            setattr(args, field, _native_image(base_url, token, project_id, ident))
+    args.ref_artifact_ids = [_native_image(base_url, token, project_id, ref)
+                             for ref in getattr(args, "ref_artifact_ids", None) or []]
     selection = prepare_selection(args, base_url, token, project_id, engine, resolved_model)
     source_artifact_id = getattr(args, "source_artifact_id", "") or ""
     if getattr(args, "image", None):
@@ -1155,6 +1157,16 @@ def cmd_generate(args: argparse.Namespace) -> int:
         expected_sha256 = first.get("sha256", "")
         download_path = first.get("download_path", "")
 
+    receipt = task_record.get("station_receipt")
+    if not receipt and task_record.get("outputs") and task_record["outputs"][0].get("artifact_id") == artifact_id:
+        receipt = task_record["outputs"][0].get("station_receipt")
+    if args.output and artifact_id and not receipt and engine == "moss-image" and is_mcp_endpoint(base_url):
+        archived = call_mcp_tool(base_url, token, "image.archive_for_video",
+                                 dict(project_id=project_id, task_id=task_id, expected_sha256=expected_sha256))
+        if (archived.get("status") != "archived" or archived.get("image_artifact_id") != artifact_id
+                or archived.get("image_task_id") != task_id or archived.get("project_id") != project_id):
+            raise ImageClientError("归档版本不匹配")
+        receipt = archived
     if args.output and artifact_id:
         out_path = Path(args.output).resolve()
         try:
@@ -1163,6 +1175,7 @@ def cmd_generate(args: argparse.Namespace) -> int:
                 token=token,
                 artifact_id=artifact_id,
                 output_path=out_path,
+                station_receipt=receipt,
                 expected_sha256=expected_sha256,
                 download_path=download_path,
                 requested_aspect_ratio=args.aspect_ratio,
@@ -1192,7 +1205,7 @@ def cmd_generate(args: argparse.Namespace) -> int:
             output = primary.with_name(f"{primary.stem}.candidate-{index}{primary.suffix}")
             try:
                 download_artifact(base_url=base_url, token=token, artifact_id=candidate_id,
-                    output_path=output, expected_sha256=candidate.get("sha256", ""),
+                    output_path=output, station_receipt=candidate.get("station_receipt"), expected_sha256=candidate.get("sha256", ""),
                     requested_aspect_ratio=args.aspect_ratio, requested_resolution=args.resolution)
             except ImageClientError as exc:
                 print(f"[-] candidate {index}: {exc}", file=sys.stderr)
@@ -1450,7 +1463,7 @@ def cmd_generate_set(args: argparse.Namespace) -> int:
         print(f"    [{idx:02d}] status={status} task_id={item.get('task_id')} artifact_id={art_id}")
         if output_dir and status == "completed" and art_id:
             target = output_dir / f"{idempotency_key}_{idx:02d}.png"
-            download_artifact(base_url=base_url, token=token, artifact_id=art_id, output_path=target, download_path=item.get("download_path") or "")
+            download_artifact(base_url=base_url, token=token, artifact_id=art_id, output_path=target, station_receipt=item.get("station_receipt"), download_path=item.get("download_path") or "")
             for extra_i, extra_id in enumerate(item.get("extra_artifact_ids") or [], start=2):
                 extra_target = output_dir / f"{idempotency_key}_{idx:02d}_{extra_i}.png"
                 download_artifact(base_url=base_url, token=token, artifact_id=extra_id, output_path=extra_target)
@@ -1462,10 +1475,24 @@ def cmd_download(args: argparse.Namespace) -> int:
     base_url, token = load_config()
     out_path = Path(args.output).resolve()
     try:
+        receipt = None
+        if args.artifact_id.startswith("vfa1_"):
+            if not is_mcp_endpoint(base_url):
+                raise ImageClientError("请使用 Studio MCP 核验固定版本")
+            receipt = call_mcp_tool(base_url, token, "artifact.read", {
+                "mode": "download", "artifact_id": args.artifact_id,
+                "project_id": validate_project_id(args.project_id),
+                "revision_id": validate_project_id(args.revision_id)})
+            if (receipt.get("artifact_id") != args.artifact_id or receipt.get("status") != "hit"
+                    or receipt.get("mime") not in ("image/png", "image/webp", "image/jpeg")
+                    or type(receipt.get("size")) is not int or not 0 < receipt["size"] <= 32 * 1024 * 1024):
+                raise ImageClientError("无效的图片版本回执")
         download_artifact(
             base_url=base_url,
             token=token,
             artifact_id=args.artifact_id,
+            station_receipt=receipt,
+            download_path=(receipt or {}).get("content_path", ""),
             output_path=out_path,
             expected_sha256=args.expected_sha256 or "",
         )
@@ -1615,6 +1642,8 @@ def main() -> int:
     # download
     sub_dl = subparsers.add_parser("download", help="下载指定 Artifact 图像")
     sub_dl.add_argument("--artifact-id", required=True, help="Artifact ID")
+    sub_dl.add_argument("--project-id", help="中央版本所属项目")
+    sub_dl.add_argument("--revision-id", help="中央版本的项目修订")
     sub_dl.add_argument("-o", "--output", required=True, help="保存目标路径")
     sub_dl.add_argument("--expected-sha256", default="", help="预期校验的 SHA-256")
     sub_dl.set_defaults(func=cmd_download)

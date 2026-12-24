@@ -69,3 +69,52 @@ class FrameTest(unittest.TestCase):
         self.data["inputs"]["wardrobe"] = self.asset("new.png")
         with self.assertRaisesRegex(ValueError, "母图依据已变化"):
             self.validate()
+
+    def delegate(self):
+        self.approved()
+        ref = self.asset("identity.png")
+        self.data["inputs"]["identity"] = ref
+        self.master["inputs"]["identity"] = ref["sha256"]
+        self.edit["handoff"] = dict(frame=self.data["frame"], task="task-a",
+                                    artifact="asset-a", capability="02",
+                                    references={"identity": ref["sha256"]})
+        self.data["edits"] = [self.edit]
+        return self.edit["handoff"]
+
+    def test_delegate_resume_and_siblings(self):
+        info = self.delegate()
+        self.assertEqual(self.validate(), self.validate())
+        self.data["edits"].append(dict(self.edit))
+        with self.assertRaisesRegex(ValueError, "重复登记"):
+            self.validate()
+        self.data["edits"][1].update(self.asset("C.png"), handoff=dict(info, artifact="asset-b"))
+        self.assertIn("2 张", self.validate())
+
+    def test_delegate_rejects_cross_frame_and_wrong_reference(self):
+        info = self.delegate()
+        for field, value in (("frame", "other"), ("task", ""), ("artifact", None),
+                             ("capability", "01"), ("references", {}),
+                             ("references", {"identity": "wrong"})):
+            old = info[field]
+            info[field] = value
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                self.validate()
+            info[field] = old
+
+    def test_all_delegations_are_reachable(self):
+        crew = ROOT.parent / "verdantflare-crew-midjourney"
+        router = (crew / "SKILL.md").read_text(encoding="utf-8")
+        refs = ROOT / "references"
+        for n in range(1, 8):
+            code = f"{n:02d}"
+            with self.subTest(code=code):
+                entry, = (crew / "references").glob(code + ".*.entrypoint.md")
+                self.assertIn(f"(references/{entry.name})", router)
+                route = "02.mj-scout" if n == 1 else "01.film-frame"
+                source = (refs / f"{route}.entrypoint.md").read_text(encoding="utf-8")
+                self.assertIn(f"(../../{crew.name}/references/{entry.name})", source)
+                if n == 1:
+                    self.assertNotIn("02.mj-scout.entrypoint.md", entry.read_text(encoding="utf-8"))
+                else:
+                    self.delegate()["capability"] = code
+                    self.assertIn("1 张", self.validate())

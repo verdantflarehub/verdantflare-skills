@@ -48,6 +48,47 @@ def generation(data, text="同一句话。"):
 
 
 class ReferenceTests(unittest.TestCase):
+    def test_pending_binding_and_stale_audio(self):
+        data = wav()
+        legacy = ref()
+        receipt = {"artifact_id": "vfa1_" + legacy["version_id"], "sha256": hashlib.sha256(data).hexdigest(),
+                   "size": len(data)}
+        scope = dict(project_id=legacy["store_id"], revision_id=legacy["artifact_id"])
+        old, _ = prepare(data, legacy, capabilities(), "voice-b", "Test")
+        draft, intake = prepare(data, receipt, capabilities(), "voice-b", "Test", **scope)
+        self.assertEqual(draft.pop("pending_voice_binding"), scope)
+        self.assertEqual(intake["registration"], "pending_studio_binding")
+        self.assertFalse(intake["remote_membership_verified"])
+        self.assertEqual(draft["reference"].pop("artifact_id"), "vfa1_" + legacy["version_id"])
+        draft["reference"]["content_ref"] = legacy
+        self.assertEqual(old, draft)
+        for invalid in (dict(receipt, size=1), dict(receipt, sha256="0"*64), dict(receipt, artifact_id="native")):
+            with self.assertRaises(ValueError):
+                prepare(data, invalid, capabilities(), "voice-b", "Test", **scope)
+        with self.assertRaises(ValueError):
+            prepare(wav(sample=2222), receipt, capabilities(), "voice-b", "Test", **scope)
+
+    def test_offline_sidecar_cli(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            data = wav(seconds=3)
+            (root / "reference.wav").write_bytes(data)
+            (root / "caps.json").write_text(json.dumps(current_capabilities()))
+            command = [sys.executable, str(SCRIPTS / "prepare_voice_profile.py"), "--reference", str(root / "reference.wav"),
+                       "--project-id", ref()["store_id"], "--revision-id", ref()["artifact_id"],
+                       "--capabilities", str(root / "caps.json"), "--voice-id", "test", "--label", "Test",
+                       "--out", str(root / "out")]
+            self.assertNotEqual(subprocess.run(command, capture_output=True).returncode, 0)
+            self.assertFalse((root / "out").exists())
+            receipt = {"artifact_id": "vfa1_" + ref()["version_id"], "size": len(data),
+                       "sha256": hashlib.sha256(data).hexdigest()}
+            (root / "reference.wav.json").write_text(json.dumps(receipt))
+            result = subprocess.run(command, capture_output=True, check=True)
+            self.assertEqual(json.loads(result.stdout)["registration"], "pending_studio_binding")
+            profile = json.loads((root / "out/profile.json").read_bytes())
+            self.assertEqual(profile["reference"]["artifact_id"], receipt["artifact_id"])
+            self.assertEqual(profile["listening_review"], "pending")
+
     def test_current_engines_result_uses_selected_model_limits_and_version(self):
         caps = current_capabilities()
         original = copy.deepcopy(caps)

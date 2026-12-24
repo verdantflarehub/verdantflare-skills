@@ -76,7 +76,12 @@ ALLOW = {
              'references/analysis-service.md', 'references/analysis.md',
              'references/mcp-results.md', 'references/world-save.md', 'scripts/check_learning.py'),
 }
-ALLOW = {pkg: (*names, 'skill.json') for pkg, names in ALLOW.items()}
+for pkg, names in ALLOW.items():
+    if 'references/common-project-world.md' in names:
+        ALLOW[pkg] += ('references/common-artifact-reuse.md',)
+    if pkg in (A, 'verdantflare-image', VIDEO, SPEECH):
+        ALLOW[pkg] += ('scripts/artifact_reuse.py',)
+    ALLOW[pkg] += ('skill.json',)
 BLOCKERS = {}
 HOSTS = ('codex', 'claude-code', 'antigravity', 'workbuddy', 'deepseek-desktop')
 

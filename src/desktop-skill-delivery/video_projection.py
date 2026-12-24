@@ -10,7 +10,7 @@ from pathlib import Path
 import re
 
 ROOTS = (
-    'load_mcp_config', 'check_mcp_tools', 'import_mcp_artifact', 'generate_mcp',
+    'load_mcp_config', 'check_mcp_tools', 'import_mcp_artifact', '_chunk_import', 'generate_mcp',
     'regenerate_2k_mcp', 'resume_mcp', 'mcp_status', 'mcp_result',
     'download_mcp_result', 'MCPToolError', 'ClientError', 'redact_message',
     'make_parser', 'STUDIO_VIDEO_CLIENT_CONTRACT', 'character_swap_mcp', 'motion_transfer_mcp',
@@ -20,7 +20,7 @@ ALLOWED_IMPORTS = {
     'math', 'os', 'pathlib', 're', 'shutil', 'subprocess', 'tempfile', 'time',
     'email.utils', 'hmac', 'random', 'signal', 'socket', 'threading', 'uuid',
     'typing', 'urllib.error', 'urllib.parse', 'urllib.request', 'dataclasses',
-    'channel_contract', 'load_env',
+    'channel_contract', 'load_env', 'artifact_reuse', 'shot_yaml', 'grok_shot', 'sys',
 }
 H3_SOURCE = (
     'expected_profile = {"h3-fasth3": "fasth3-nvfp4", "h3-singularity": "du-0"}.get(route)',

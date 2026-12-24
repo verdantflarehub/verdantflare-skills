@@ -75,7 +75,8 @@ for n in m.graph.nodes_geometry:
         )
     boxes[n] = np.array(v)
 
-scene = trimesh.load_scene(out / "cal/scene.glb", process=False)
+target = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else out / "cal"
+scene = trimesh.load_scene(target / "scene.glb", process=False)
 tree = cKDTree(scene.to_geometry().vertices)
 
 
@@ -185,4 +186,6 @@ print(
     sorted(errors.items(), key=lambda r: -r[1])[:3],
 )
 for path, data in [("collision", c), ("walk", report)]:
-    (out / (path + ".json")).write_text(json.dumps(data))
+    ((target if len(sys.argv) > 2 else out) / (path + ".json")).write_text(
+        json.dumps(data)
+    )

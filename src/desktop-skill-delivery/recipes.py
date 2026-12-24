@@ -15,6 +15,7 @@ VIDEO = 'verdantflare-video'
 COMMON = ('common-connection.md', 'common-project-world.md')
 VIDEO_FILES = (
     'SKILL.md', 'agents/openai.yaml', 'scripts/video_client.py',
+    'scripts/shot_yaml.py', 'scripts/grok_shot.py', 'scripts/adapters/seedance_26.py',
     'scripts/channel_contract.py', 'scripts/load_env.py', 'scripts/validate_h3_prompt.py',
     'references/workflow.md', 'references/validation.md', 'references/video-mcp.md',
     'references/content-rating-rubric.md', 'references/content-rating-step.md',
@@ -27,7 +28,15 @@ ENV_URL = 'https://github.com/verdantflarehub/verdantflare-skills/blob/verdantfl
 PROJECT_URL = 'https://github.com/verdantflarehub/verdantflare-skills/blob/verdantflare-video-v0.4.1/skills/_shared/project-world.md'
 
 
+SHARED = {
+    'references/common-artifact-reuse.md': 'skills/_shared/artifact-reuse.md',
+    'scripts/artifact_reuse.py': 'skills/_shared/artifact_reuse.py',
+}
+
+
 def source_key(pkg, name):
+    if name in SHARED:
+        return SHARED[name]
     if name == 'skill.json':
         return f'skills/{pkg}/SKILL.md'
     if pkg == blender_recipes.BLENDER:
@@ -46,6 +55,8 @@ def source_key(pkg, name):
 
 
 def transform_name(pkg, name):
+    if name in SHARED:
+        return 'copy'
     if name == 'skill.json':
         return 'skill-version-descriptor-v1'
     if pkg == blender_recipes.BLENDER:
@@ -76,6 +87,8 @@ def replace_once(text, before, after):
 
 
 def transform(pkg, name, raw, *, release_id=None):
+    if name in SHARED:
+        return raw
     if name == 'skill.json':
         if not isinstance(release_id, str) or not release_id:
             raise ValueError('MISSING_DESCRIPTOR_RELEASE')

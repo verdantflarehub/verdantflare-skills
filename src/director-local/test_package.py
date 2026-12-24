@@ -1576,6 +1576,67 @@ class Package(unittest.TestCase):
             request.write_text(json.dumps(dict(mode="download")))
             self.assertIn("ValueError",self.invoke("call",op,str(request),ok=False))
 
+    def test_fixed_image_handoff_is_read_only_after_prepare(self):
+        runtime = self.root / "assets/runtime"
+        paths = [self.root / "scripts", runtime / "verdantflare-crew-shot/scripts",
+                 runtime / "verdantflare-atomic-video/scripts"]
+        with patch.object(sys, "path", list(map(str, paths)) + sys.path):
+            import remote_shot as remote
+            import vf
+        folder = self.base / "fixed-media"
+        folder.mkdir()
+        ref = {k: f"01900000-0000-7000-8000-{i:012d}" for i, k in enumerate(
+               ("store_id", "artifact_id", "version_id"), 1)}
+        aid = "vfa1_" + ref["version_id"]
+        spec = dict(image_task_id="imgtask-"+"a"*16, project_id=ref["store_id"], revision_id=ref["artifact_id"],
+                    sha256="b"*64, aspect_ratio="16:9", prompt="still", idempotency_key="shot", duration_seconds=5)
+        selection = dict(project_id=spec["project_id"], image_task_id=spec["image_task_id"],
+                         sha256=spec["sha256"], size=42, filename="still.png")
+        w, h = remote.delivery.canvas("16:9")
+        original = dict(artifact_id="art-"+"a"*16, sha256=spec["sha256"], size_bytes=42,
+                        width=w, height=h, media_type="image/png")
+        image = dict(original, outputs=[original], task_id=spec["image_task_id"], project_id=spec["project_id"],
+                     filename="still.png", metadata=dict(engine=vf.ENGINE, model=vf.IMAGE_MODEL,
+                     task_id=spec["image_task_id"]), station_receipt=dict(artifact_id=aid, size=42, sha256=spec["sha256"]))
+        native = dict(project_id=spec["project_id"], operation="video.import", artifact_id="art_"+"d"*32,
+                      media_type="image/png", size=42, sha256=spec["sha256"])
+        status = dict(selection, status="committed", source_verification="station_artifact", purpose="reference",
+                      source_content_ref=ref, import_id="imp_"+"c"*32, artifact=native,
+                      media=dict(type="image", width=w, height=h))
+        calls = []
+        def call(name, args):
+            calls.append(name)
+            if name == "video.import_prepare":
+                self.assertEqual(args["artifact_id"], aid)
+                self.assertNotIn("source_content_ref", args)
+                return dict(status, artifact_id=aid)
+            return {"image.result": image, "video.import_status": status,
+                    "image.archive_for_video":dict(selection, status="archived", artifact_id=aid)}[name]
+
+        schemas = {k: {"properties": dict.fromkeys(fields)} for k, fields in vf.HANDOFF.items()}
+        remote.transfer(spec, call, schemas, folder, True)
+        handoff = folder / "image-handoff.json"
+        current = json.loads(handoff.read_bytes())
+        self.assertEqual(current["artifact_id"], aid)
+        self.assertNotIn("source_content_ref", current)
+        self.assertEqual(calls, ["image.result", "video.import_prepare", "video.import_status"])
+        legacy = self.base / "legacy-media"
+        legacy.mkdir()
+        del current["artifact_id"]
+        vf.save(legacy / handoff.name, dict(current, source_content_ref=ref))
+        for root in (folder, legacy):
+            before = (root / handoff.name).read_bytes()
+            calls.clear()
+            remote.transfer(spec, call, {}, root, False)
+            self.assertEqual(calls, ["image.result", "video.import_status"])
+            self.assertEqual((root / handoff.name).read_bytes(), before)
+            with self.assertRaises(ValueError):
+                remote.transfer(dict(spec, revision_id="changed"), call, {}, root, False)
+        image.pop("station_receipt")
+        calls.clear()
+        remote.transfer(spec, call, schemas, self.base / "first-archive", True)
+        self.assertEqual(calls.count("image.archive_for_video"), 1)
+
     def test_end_to_end_goal_fails_closed_before_creation(self):
         import argparse
         with patch.object(sys,"path",[str(self.root/"scripts"),str(self.root/"assets/runtime/verdantflare-atomic-video/scripts")]+sys.path):
@@ -1594,7 +1655,7 @@ class Package(unittest.TestCase):
             complete.update({n:{"properties":dict.fromkeys(keys,{})} for n,keys in vf.HANDOFF.items()})
             self.assertEqual(vf.readiness("new-shot",complete,engine,route)["state"],"available")
             self.assertEqual(vf.readiness("new-shot",complete,engine,None)["state"],"blocked")
-            del complete["video.import_prepare"]["properties"]["source_content_ref"]
+            del complete["video.import_prepare"]["properties"]["artifact_id"]
             self.assertEqual(vf.readiness("new-shot",complete,engine,route)["state"],"blocked")
             request=self.base/"still.json"
             body=dict(project_id="p",engine=vf.ENGINE,model=vf.IMAGE_MODEL,idempotency_key="k")

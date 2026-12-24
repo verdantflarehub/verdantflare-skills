@@ -34,10 +34,10 @@ metadata:
 
 宿主 Studio MCP 语音工具为 `speech.capabilities`、`speech.voices`、`speech.create`、`speech.status`、`speech.result`、`speech.rate_content`（每次执行重新发现 Schema 与就绪状态）。本技能附带两份本地确定性工具脚本（完整参数与前置条件见 [02.voice-design.entrypoint.md](references/02.voice-design.entrypoint.md)）：
 
-- [prepare_voice_profile.py](scripts/prepare_voice_profile.py)：核验参考 WAV 并生成符合契约的 `profile.json` 与 `intake.json`（仅用 Python 标准库）。
+- [prepare_voice_profile.py](scripts/prepare_voice_profile.py)：核验参考 WAV 和同名 `.wav.json`，生成待 Studio 绑定的 `profile.json` 与 `intake.json`（仅用 Python 标准库）。
 - [morph_voice_reference.py](scripts/morph_voice_reference.py)：在已授权 5090 dev 环境对同文源执行 WORLD 声谱插值融合（需 `numpy/scipy/soundfile/pyworld`）。
 
 ```sh
-python3 scripts/prepare_voice_profile.py --reference reference.wav --content-ref reference.contentref.json --capabilities speech.capabilities.json --voice-id narrator-b --label 旁白B --out voice-candidate-v1
+python3 scripts/prepare_voice_profile.py --reference reference.wav --project-id PROJECT_ID --revision-id REVISION_ID --capabilities speech.capabilities.json --voice-id narrator-b --label 旁白B --out voice-candidate-v1
 python3 scripts/morph_voice_reference.py --base source-a/original.wav --base-generation source-a/generation.json --donor source-b/original.wav --donor-generation source-b/generation.json --weight 0.35 --out morph-candidate-v1
 ```
