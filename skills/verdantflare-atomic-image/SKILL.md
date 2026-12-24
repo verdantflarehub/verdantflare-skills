@@ -23,7 +23,7 @@ description: 用户选择 VF 图像制作时，通过 VerdantFlare Image MCP 执
 
 V9 出图后需要局部精修时，固定单张候选，按[会员选区入口](references/03.inpaint.entrypoint.md#21-midjourney-会员选区)调用 V8.2 选区参考编辑。人物换脸优先按 02 第 3.4、3.5 节走 GPT Image。先核对组合能力，严禁缺遮罩改发整图。
 
-**MJ9 会员渠道**先查 `image.capabilities`，显式使用 `engine=midjourney`、`model=midjourney-v9`。默认省略 `speed`，仅按用户明确要求传入。省略引擎会走 APIMart。按[渠道参数](references/channels.md)核对账号、预算和四张候选，不自动换档、转单或重提。精简网关通过 `studio.discover_tools` 发现 `image.create` 并用 `studio.invoke_tool` 调用。
+**MJ9 会员渠道**先查 `image.capabilities`，显式使用 `engine=midjourney`、`model=midjourney-v9`。所有 MJ 请求均省略 `speed`，速度由 Studio 账号策略管理。省略引擎会走 APIMart。按[渠道参数](references/channels.md)核对账号、预算和四张候选，不自动换档、转单或重提。精简网关通过 `studio.discover_tools` 发现 `image.create` 并用 `studio.invoke_tool` 调用。
 
 ## 2. 能力清单与按任务读取
 

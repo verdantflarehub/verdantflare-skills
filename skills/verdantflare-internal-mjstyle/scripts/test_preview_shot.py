@@ -25,7 +25,8 @@ class ShotPreview(unittest.TestCase):
         self.assertIn("眼窝", prompts["C"])
 
     def test_wrong_source_or_shot(self):
-        for before, after in (("source: A", "source: B"), ("FH-001", "FH-002")):
+        for before, after in (("source: A", "source: B"), ("FH-001", "FH-002"),
+                              ("settings: null", "settings: {speed: fast}")):
             with tempfile.TemporaryDirectory() as temp:
                 for src in EXAMPLE.glob("*.yaml"):
                     text = src.read_text(encoding="utf-8")

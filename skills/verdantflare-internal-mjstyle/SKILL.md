@@ -13,14 +13,15 @@ description: 内部风格库。用 Style、Shot、Render 三份 YAML 设计 Chat
 
 **表 2-1 能力入口**
 
-| 原子能力       | 入口文档                                                                        |
-| -------------- | ------------------------------------------------------------------------------- |
-| 沉淀风格       | [01.distill.entrypoint.md](references/01.distill.entrypoint.md)                 |
-| 青雾流光       | [02.qingwu-liuguang.entrypoint.md](references/02.qingwu-liuguang.entrypoint.md) |
-| 金箔照影与映格 | [03.compare.entrypoint.md](references/03.compare.entrypoint.md)                 |
-| 繁花           | [04.fan-hua.entrypoint.md](references/04.fan-hua.entrypoint.md)                 |
-| 发布映格风格   | [05.publish.entrypoint.md](references/05.publish.entrypoint.md)                 |
-| 剧照与精修对照 | [06.shot.entrypoint.md](references/06.shot.entrypoint.md)                       |
+| 原子能力           | 入口文档                                                                        |
+| ------------------ | ------------------------------------------------------------------------------- |
+| 沉淀风格           | [01.distill.entrypoint.md](references/01.distill.entrypoint.md)                 |
+| 青雾流光           | [02.qingwu-liuguang.entrypoint.md](references/02.qingwu-liuguang.entrypoint.md) |
+| 金箔照影与映格     | [03.compare.entrypoint.md](references/03.compare.entrypoint.md)                 |
+| 繁花               | [04.fan-hua.entrypoint.md](references/04.fan-hua.entrypoint.md)                 |
+| 发布映格风格       | [05.publish.entrypoint.md](references/05.publish.entrypoint.md)                 |
+| 剧照与精修对照     | [06.shot.entrypoint.md](references/06.shot.entrypoint.md)                       |
+| 跨镜光色与同源核验 | [07.transfer.entrypoint.md](references/07.transfer.entrypoint.md)               |
 
 新镜头先读第 06 项，先决定情绪、视线、光源、明暗与虚实，再选摄影参数。繁花镜头同时读第 04 项。ChatGPT 原图须可独立成片，MJ 精修从原图开始，按实际改善选片。
 

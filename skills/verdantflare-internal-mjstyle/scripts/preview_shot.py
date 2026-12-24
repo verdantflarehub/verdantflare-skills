@@ -20,6 +20,8 @@ def preview(folder):
     context = dict(style=style, shot=shot, camera=camera, light=shot["lighting"])
     prompts = {"A": render["A"]["prompt"].format_map(context)}
     mj = render["mj"]
+    if "speed" in (mj["settings"] or {}):
+        raise ValueError("Remove speed from render settings. Studio owns queue selection.")
     for variant in ("B", "C"):
         edit = mj[variant]
         if edit["source"] != "A":

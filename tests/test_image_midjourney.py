@@ -13,6 +13,27 @@ import image_client
 class MidjourneyClientTests(unittest.TestCase):
     PROJECT_ID = "0199c6d3-6d00-7a21-8b4c-123456789abc"
 
+    def test_edit_ignores_obsolete_queue_overrides(self):
+        defaults = argparse.Namespace(project_id=self.PROJECT_ID, engine="midjourney",
+                                      model="midjourney-v8.2", timeout=60, speed="fast")
+        item = dict(prompt="lighting", source_artifact_id="art-1234567890abcdef",
+                    speed="relax", idempotency_key="test")
+        args = image_client._build_batch_item_args(defaults, item, 0)
+        self.assertFalse(hasattr(args, "speed"))
+        args.wait = False
+        args.speed = "turbo"  # Older callers may still construct this namespace.
+        with (patch.object(image_client, "load_config", return_value=("https://studio.invalid/mcp", "fixture")),
+              patch.object(image_client, "call_mcp_tool", return_value={"task_id": "test", "status": "queued"}) as call):
+            self.assertEqual(image_client.cmd_generate(args), 0)
+        tool, payload = call.call_args.args[2:4]
+        self.assertEqual(tool, "image.edit")
+        self.assertNotIn("speed", payload)
+
+    def test_prompt_cannot_override_studio_queue(self):
+        for flag in ("--fast", "--relax", "--turbo", "--speed=fast", "--speed relax"):
+            with self.subTest(flag=flag), self.assertRaisesRegex(image_client.ImageClientError, "Studio"):
+                image_client._normalize_mj_prompt_and_flags("rain " + flag, "midjourney-v8.2", False, False)
+
     def submit(self, engine, model, budget=None):
         args = argparse.Namespace(prompt="square", engine=engine, model=model, aspect_ratio="1:1", resolution=None,
             quality=None, background="auto", project_id=self.PROJECT_ID,
@@ -239,6 +260,7 @@ class MidjourneyClientTests(unittest.TestCase):
         self.assertEqual(len(captured), 1)
         tool_name, mcp_args = captured[0]
         self.assertEqual(tool_name, "image.create")
+        self.assertNotIn("speed", mcp_args)
         self.assertEqual(mcp_args["sref"], "987654321")
         self.assertEqual(mcp_args["sw"], 300)
         self.assertEqual(mcp_args["stylize"], 250)

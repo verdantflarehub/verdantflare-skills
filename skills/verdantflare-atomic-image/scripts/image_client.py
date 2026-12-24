@@ -727,6 +727,7 @@ _INLINE_MJ_STYLE_RAW = re.compile(r"(?:^|\s)--style\s+raw(?=\s|$)", re.IGNORECAS
 _INLINE_MJ_RAW = re.compile(r"(?:^|\s)--raw(?=\s|$)", re.IGNORECASE)
 _INLINE_MJ_HD = re.compile(r"(?:^|\s)--hd(?=\s|$)", re.IGNORECASE)
 _INLINE_MJ_THINKING = re.compile(r"(?:^|\s)--thinking(?=\s|$)", re.IGNORECASE)
+_MJ_QUEUE_FLAG = re.compile(r"(?<!\S)--(?:fast|relax(?:ed)?|turbo|speed)(?=\s|=|$)", re.IGNORECASE)
 
 
 def _normalize_mj_prompt_and_flags(
@@ -738,6 +739,8 @@ def _normalize_mj_prompt_and_flags(
 ) -> tuple[str, bool, bool, bool]:
     """剥离 Midjourney prompt 内联的 --style raw / --raw / --hd / --thinking 并归一化为布尔字段。"""
     cleaned = prompt
+    if _MJ_QUEUE_FLAG.search(cleaned):
+        raise ImageClientError("Midjourney 速度由 Studio 配置，请移除提示词中的速度参数")
     effective_raw = bool(raw_flag)
     effective_hd = bool(hd_flag)
     effective_thinking = bool(thinking_flag)
@@ -981,7 +984,6 @@ def cmd_generate(args: argparse.Namespace) -> int:
             if getattr(args, "upscale", None):
                 mcp_args["upscale"] = args.upscale.lower()
             for attr, key in (
-                ("speed", "speed"),
                 ("stylize", "stylize"),
                 ("chaos", "chaos"),
                 ("weird", "weird"),
@@ -1085,7 +1087,6 @@ def cmd_generate(args: argparse.Namespace) -> int:
             if getattr(args, "upscale", None):
                 payload["upscale"] = args.upscale.lower()
             for attr, key in (
-                ("speed", "speed"),
                 ("stylize", "stylize"),
                 ("chaos", "chaos"),
                 ("weird", "weird"),
@@ -1287,7 +1288,6 @@ def _build_batch_item_args(defaults: argparse.Namespace, item: dict[str, Any], i
         aspect_ratio=item.get("aspect_ratio", getattr(defaults, "aspect_ratio", "16:9")),
         resolution=item.get("resolution", getattr(defaults, "resolution", None)),
         upscale=item.get("upscale", getattr(defaults, "upscale", None)),
-        speed=item.get("speed", getattr(defaults, "speed", None)),
         stylize=item.get("stylize", getattr(defaults, "stylize", None)),
         chaos=item.get("chaos", getattr(defaults, "chaos", None)),
         weird=item.get("weird", getattr(defaults, "weird", None)),
@@ -1535,7 +1535,6 @@ def main() -> int:
     sub_gen.add_argument("--aspect-ratio", choices=["16:9", "9:16", "1:1", "4:3", "3:4", "3:2", "2:3"], default="16:9", help="画幅比例 (默认 16:9)")
     sub_gen.add_argument("--resolution", choices=["1k", "2k", "4k"], default=None, help="分辨率 (默认 2k)")
     sub_gen.add_argument("--upscale", choices=["2k", "4k"], default=None, help="Google Flow / APIMart 生成时可选超分/高清放大导出 (2k | 4k，默认关闭)")
-    sub_gen.add_argument("--speed", choices=["fast", "relax", "turbo"], default=None, help="可选 Midjourney 速度档位覆写 (fast | relax | turbo；默认不传，由服务端决定)")
     sub_gen.add_argument("--stylize", type=int, default=None, help="APIMart Midjourney --stylize [0, 1000]")
     sub_gen.add_argument("--chaos", type=int, default=None, help="APIMart Midjourney --chaos [0, 100]")
     sub_gen.add_argument("--weird", type=int, default=None, help="APIMart Midjourney --weird [0, 3000]")
@@ -1589,7 +1588,6 @@ def main() -> int:
     sub_batch.add_argument("--aspect-ratio", choices=["16:9", "9:16", "1:1", "4:3", "3:4", "3:2", "2:3"], default="16:9")
     sub_batch.add_argument("--resolution", choices=["1k", "2k", "4k"], default=None)
     sub_batch.add_argument("--upscale", choices=["2k", "4k"], default=None)
-    sub_batch.add_argument("--speed", choices=["fast", "relax", "turbo"], default=None)
     sub_batch.add_argument("--stylize", type=int, default=None)
     sub_batch.add_argument("--chaos", type=int, default=None)
     sub_batch.add_argument("--weird", type=int, default=None)

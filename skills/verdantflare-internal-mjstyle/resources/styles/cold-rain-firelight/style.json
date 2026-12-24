@@ -1,0 +1,77 @@
+{
+  "schema_version": 1,
+  "style_id": "cold-rain-firelight",
+  "display_name": "冷雨暖火",
+  "recipe_version": "0.1.1",
+  "status": "仅分析",
+  "summary": "冷雨留暗，低处一点火映亮湿发与水纹。",
+  "tags": [
+    "武侠",
+    "夜雨",
+    "火光"
+  ],
+  "visual_traits": [
+    "冷侧光勾勒湿衣",
+    "暗眼留光",
+    "暖色反射短而破碎"
+  ],
+  "applicability": [
+    "夜雨近景",
+    "庭院群像"
+  ],
+  "preserve": [
+    "身份",
+    "表演",
+    "人数",
+    "镜位",
+    "主光方向"
+  ],
+  "adjust": [
+    "色阶",
+    "反差",
+    "湿布与水面质感"
+  ],
+  "avoid": [
+    "橙色泛光",
+    "换脸",
+    "新增布景"
+  ],
+  "prompt_template": "Color grade this exact live-action wuxia movie still only. Keep the identical face, pose, lens, framing, costumes and every figure in place. Cool silver rain from screen left, soft charcoal shadows, subtle amber edge light from existing fire on screen right. Natural skin, matte ivory cloth, restrained 35mm film grain. No new objects.",
+  "execution": {
+    "engine": "midjourney",
+    "model": "midjourney-v8.2",
+    "aspect_ratio": "16:9",
+    "raw": true
+  },
+  "references": {
+    "image": {
+      "key": "Midjourney/令狐冲-三十剑-SJ13-94ab2f5f.jpeg",
+      "sha256": "d7b4fcb4407a14d18443deef69a9d6f0d78450d92e237c06cd9c6be9aa53d35f"
+    },
+    "original_prompt": {
+      "key": "Midjourney/令狐冲-三十剑-SJ13-94ab2f5f.image.yaml",
+      "sha256": "2c714da99833465bc1ee639fb3ac2c0d2bb3180422c197aba7ca094c70d80fac"
+    },
+    "job_url": "https://www.midjourney.com/jobs/94ab2f5f-76f1-4237-87bd-75ce7c35af11?index=0",
+    "index": 0
+  },
+  "additional_references": [
+    {
+      "image": {
+        "key": "Midjourney/令狐冲-三十剑-SJ14-e11771ff.jpeg",
+        "sha256": "d3a4b6745209eba0e94f577872621c8c1aad17eabf56d6ca2c067d28c66e8144"
+      },
+      "original_prompt": {
+        "key": "Midjourney/令狐冲-三十剑-SJ14-e11771ff.image.yaml",
+        "sha256": "4bef689f6c551a3404a4225e0ec4068c8e98577b4c952540d551723e843a2622"
+      },
+      "job_url": "https://www.midjourney.com/jobs/e11771ff-3625-47c7-bc0b-9f7a35e51fea?index=0",
+      "index": 0
+    }
+  ],
+  "evidence": [],
+  "limitations": [
+    "两张 JPEG 为光色观察依据，未作为身份或构图输入。只验证本地同源对照。"
+  ],
+  "research_ref": "令狐冲.试戏.md#59-首尾帧光影与风格采风"
+}
