@@ -1,13 +1,13 @@
 const fs=require('fs'),path=require('path'),{pathToFileURL}=require('url'),crypto=require('crypto');
 const root=path.resolve(process.argv[2]),dir=path.resolve(process.argv[3]), dest=path.resolve(process.argv[4]),mode=process.argv[5];
-const video=mode==='walk',benchmark=mode==='fps',probe=mode==='route-off',w=video||probe?1280:1920,h=w*9/16;
+const video=mode==='walk',benchmark=mode==='fps'||mode==='fps-off',probe=['route-off','route-on','extra'].includes(mode),w=video||probe?1280:1920,h=w*9/16;
 (async()=>{
 const {build}=await import(pathToFileURL(root+"/node_modules/vite/dist/node/index.js"));
 const result=await build({root,configFile:false,logLevel:"error",build:{write:false,lib:{entry:root+"/src/three-spark-renderer.ts",formats:["es"],fileName:"viewer"}}});
 const code=[result].flat()[0].output[0].code;
 const {validateSetManifest}=await import(pathToFileURL(root+"/src/set-package.ts"));
 const raw=JSON.parse(fs.readFileSync(path.join(dir,'set.json')));
-if(mode==='off'||probe||mode==='dc')delete raw.files.find(x=>x.role==='splat').render_options;
+if(['off','route-off','fps-off','dc'].includes(mode))delete raw.files.find(x=>x.role==='splat').render_options;
 const pkg=validateSetManifest(raw);
 for(const [file,rec] of Object.entries(pkg.files)){
  const b=fs.readFileSync(path.join(dir,file));
@@ -33,7 +33,7 @@ const opts=await p.evaluate(async pkg=>{
  window.draw=(c)=>v.renderFrame({renderMode:'realistic',near:.05,far:200,cameraPos:c.position,cameraTarget:c.target,cameraUp:c.up||[0,1,0],fovYDeg:c.fov_y_deg||65,showHelpers:false,indoorTileGrid:false,preset:{id:'default',ambient_intensity:1,key_light_intensity:1}});
  const gl=v.webglRenderer.getContext();
  window.flush=()=>gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));
- return {...Object.fromEntries(['preBlurAmount','blurAmount','sortRadial','maxStdDev','minAlpha'].map(k=>[k,v.sparkRenderer[k]])),device:gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL)};
+ return {...Object.fromEntries(['maxPixelRadius','clipXY','preBlurAmount','blurAmount','sortRadial','maxStdDev','minAlpha'].map(k=>[k,v.sparkRenderer[k]])),device:gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL)};
 },pkg);
 console.log(mode,opts);
 fs.writeFileSync(path.join(dest,mode+'-device.json'),JSON.stringify(opts));
@@ -60,6 +60,10 @@ if(video) {
  fs.writeFileSync(proof,id);
 }
 let cams=probe?JSON.parse(fs.readFileSync(path.join(dest,'cameras.json'))).slice(13,42).map(c=>({...JSON.parse(fs.readFileSync(path.join(dest,'route.json')))[c.index],id:c.room})):video?JSON.parse(fs.readFileSync(path.join(dest,'route.json'))):pkg.cameras;
+if(mode==='extra'){
+ const route=JSON.parse(fs.readFileSync(path.join(dest,'route.json')));
+ cams=[162,166,262,266,270,274,278,280,378,539].map(i=>({...route[i],id:String(i)}));
+}
 if(Number(process.argv[6]))cams=cams.slice(0,+process.argv[6]);
 for(const [j,c] of cams.entries()){
  const target=path.join(dest,video?'walk-'+String(j).padStart(4,'0')+'.jpg':mode+'-'+c.id+'.png');
