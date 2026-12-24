@@ -1,0 +1,12 @@
+[
+  {
+    "skill_id": "verdantflare-atomic-image",
+    "package_version": "1.1.2",
+    "sha256": "387037eb1476498f2f56e9f67b7bb275f990e2d57ae33cd22b0c327c1504c7a7"
+  },
+  {
+    "skill_id": "verdantflare-atomic-video",
+    "package_version": "1.1.2",
+    "sha256": "d25b6bc09117866c6ff7a0045993ca5afa369b6f178db2ec2b821ba8bacc8ad0"
+  }
+]
