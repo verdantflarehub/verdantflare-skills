@@ -35,7 +35,7 @@ metadata:
 
 ## 3. 工具与命令
 
-从项目工作目录调用随包[检查与执行工具](scripts/vf.py)，不要切换到安装目录。下文 `VF` 代表 `python3 -B <本技能绝对目录>/scripts/vf.py`。方法检索用 `VF find crew-acting 等待`。需要制作时先读[VF 执行约定](references/00.common.workflow.md)，优先使用宿主已连接的 Studio MCP，无需用户配置 .env。独立脚本没有连接时，继续用可用的宿主工具，不能据此判定模型离线。
+从项目工作目录调用随包[检查与执行工具](scripts/vf.py)，不要切换到安装目录。下文 `VF` 代表 `python3 -X utf8 -B <本技能绝对目录>/scripts/vf.py`。方法检索用 `VF find crew-acting 等待`。需要制作时先读[VF 执行约定](references/00.common.workflow.md)，优先使用宿主已连接的 Studio MCP，无需用户配置 .env。独立脚本没有连接时，继续用可用的宿主工具，不能据此判定模型离线。
 
 本轮第一次使用 Studio 前按VF 执行约定核对实际加载的包。脚本自动随调用发送版本标记。宿主直调时先运行 `VF verify`，仅在工具声明支持时把输出的 `vf_director` 原样附在本轮项目查询、打开和创建请求中。标记不进入剧本或拍摄参数，缺少上报能力不影响创作。
 

@@ -132,7 +132,7 @@ def knowledge(args,manifest):
         require(re.fullmatch('[a-z-]+',args.role),"invalid reference")
         f=LIB/"shared"/(args.role+".md")
         if not args.section:
-            return [l for l in f.read_text().splitlines() if l.startswith("#")]
+            return [l for l in f.read_text(encoding="utf-8").splitlines() if l.startswith("#")]
     else:
         require(args.role in manifest["roles"],"unknown role")
         base=LIB/"roles"/args.role
@@ -140,17 +140,17 @@ def knowledge(args,manifest):
             hits=[]
             for f in sorted(base.rglob("*.md"), key=lambda p:p.name!="scene-examples.md"):
                 heading=""
-                for num,line in enumerate(f.read_text().splitlines(),1):
+                for num,line in enumerate(f.read_text(encoding="utf-8").splitlines(),1):
                     if line.startswith("#"):heading=line
                     elif args.term.casefold() in line.casefold():
-                        hits.append(dict(file=str(f.relative_to(base)),line=num,section=heading,text=line))
+                        hits.append(dict(file=f.relative_to(base).as_posix(),line=num,section=heading,text=line))
             return {"matches":len(hits),"items":hits[:args.limit]}
         if cmd=="role":
-            return dict(entry=(base/"role.md").read_text(),references=[
-                str(f.relative_to(base)) for f in sorted(base.rglob("*.md")) if f.name!="role.md"])
+            return dict(entry=(base/"role.md").read_text(encoding="utf-8"),references=[
+                f.relative_to(base).as_posix() for f in sorted(base.rglob("*.md")) if f.name!="role.md"])
         f=base/args.doc
         require(f.resolve().is_relative_to(base) and f.suffix==".md","unknown reference")
-    lines=f.read_text().splitlines()
+    lines=f.read_text(encoding="utf-8").splitlines()
     if not args.section:
         return [l for l in lines if l.startswith("#")]
     section=args.section.strip()

@@ -14,9 +14,9 @@ def packet(folder,unit,digest,save):
         p=folder/(key+".json")
         return dict(path=p.name,sha256=refs.digest(p))
     if spec("basis")["sha256"]!=digest: raise ValueError("director basis changed")
-    request=json.loads((folder/"request.json").read_text())
+    request=json.loads((folder/"request.json").read_text(encoding="utf-8"))
     args=request.get("arguments",request)
-    imports=json.loads((folder/"imports.json").read_text())
+    imports=json.loads((folder/"imports.json").read_text(encoding="utf-8"))
     slots,_=refs.input_slots(args)
     rows={row["artifact_id"]:row for row in imports}
     if len(rows)!=len(imports): raise ValueError("duplicate import")
@@ -24,7 +24,7 @@ def packet(folder,unit,digest,save):
     locks=dict(project_id=args["project_id"],request_sha256=refs.request_digest(request),input_bindings=bindings)
     target=folder/"locks.json"
     if target.exists():
-        if json.loads(target.read_text())!=locks: raise ValueError("request changed, start a new take")
+        if json.loads(target.read_text(encoding="utf-8"))!=locks: raise ValueError("request changed, start a new take")
     else:save(target,locks)
     output=dict(unit=unit,basis_sha256=digest)
     for key in ("request","imports","audit","locks","prompt_preflight","action","camera","semantics"):

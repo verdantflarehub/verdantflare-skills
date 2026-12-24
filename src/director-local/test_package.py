@@ -32,8 +32,8 @@ class Package(unittest.TestCase):
             cls.addClassCleanup(lambda k=key,old=previous:
                 sys.modules.pop(k,None) if old is None else sys.modules.__setitem__(k,old))
     def invoke(self,*args,ok=True):
-        p=subprocess.run([sys.executable,'-B',str(self.root/'scripts/vf.py'),*args],cwd=self.base,env={},
-                         capture_output=True,text=True)
+        p=subprocess.run([sys.executable,"-X","utf8",'-B',str(self.root/'scripts/vf.py'),*args],cwd=self.base,env={},
+                         capture_output=True,text=True,encoding="utf-8")
         self.assertEqual(p.returncode==0,ok,p.stderr)
         return p.stdout if ok else p.stderr
     def routed(self, **data):
@@ -1417,8 +1417,8 @@ class Package(unittest.TestCase):
             src=Path(folder)/"script.md"
             src.write_text("广告")
             def invoke(*extra):
-                return subprocess.run([sys.executable,"-B",str(self.root/"scripts/vf.py"),
-                    "project-start","广告",str(src),*extra],env={},cwd=folder,capture_output=True,text=True)
+                return subprocess.run([sys.executable,"-X","utf8","-B",str(self.root/"scripts/vf.py"),
+                    "project-start","广告",str(src),*extra],env={},cwd=folder,capture_output=True,text=True,encoding="utf-8")
             first=json.loads(invoke("--host").stdout)
             self.assertEqual(first["state"],"use_host_mcp")
             self.assertEqual(first["next_tool"],"project.create")
@@ -1568,7 +1568,7 @@ class Package(unittest.TestCase):
                      ("fingerprints","packet","basis","digest"), ("shoot","packet","basis","digest","journal")]:
             self.assertIn("服务端",self.invoke(*argv,ok=False))
         gate = self.root/"assets/runtime/verdantflare-crew-shot/scripts/production_gate.py"
-        result=subprocess.run([sys.executable,"-B",gate,"submit-video"],env={},capture_output=True,text=True)
+        result=subprocess.run([sys.executable,"-X","utf8","-B",gate,"submit-video"],env={},capture_output=True,text=True,encoding="utf-8")
         self.assertNotEqual(result.returncode,0)
         self.assertIn("Local media disabled",result.stderr)
         request=self.base/"bypass.json"
