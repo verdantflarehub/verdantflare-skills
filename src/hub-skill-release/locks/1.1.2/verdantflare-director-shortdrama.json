@@ -1,0 +1,37 @@
+[
+  {
+    "skill_id": "verdantflare-atomic-blender",
+    "package_version": "1.1.2",
+    "sha256": "dd9a60af6148bef81eca2fdae86f28ed688d2a4d8fefefca1a18afd03aa07120"
+  },
+  {
+    "skill_id": "verdantflare-crew-character",
+    "package_version": "1.1.2",
+    "sha256": "66dd195d0823505f101bb223efedfa70914cef95aa74179fb0b2ebcc4d64a165"
+  },
+  {
+    "skill_id": "verdantflare-atomic-image",
+    "package_version": "1.1.2",
+    "sha256": "387037eb1476498f2f56e9f67b7bb275f990e2d57ae33cd22b0c327c1504c7a7"
+  },
+  {
+    "skill_id": "verdantflare-atomic-video",
+    "package_version": "1.1.2",
+    "sha256": "d25b6bc09117866c6ff7a0045993ca5afa369b6f178db2ec2b821ba8bacc8ad0"
+  },
+  {
+    "skill_id": "verdantflare-atomic-music",
+    "package_version": "1.1.2",
+    "sha256": "d7262f0facb27dabe10b72baae7b7fb216aa81087b965e14792dc7d74398c470"
+  },
+  {
+    "skill_id": "verdantflare-atomic-speech",
+    "package_version": "1.1.2",
+    "sha256": "841c1ccce981ecf54f6510882d2ecd2032e8e61eb717cfe3b55aa10fa9115aa5"
+  },
+  {
+    "skill_id": "verdantflare-atomic-referencelearning",
+    "package_version": "1.1.2",
+    "sha256": "324a89f3eb2f8f787afd83c59ab76abfa34852c440f9d697025faad559a58655"
+  }
+]
