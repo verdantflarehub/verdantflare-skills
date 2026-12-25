@@ -19,7 +19,7 @@ description: 用户选择 VF 图像制作时，通过 VerdantFlare Image MCP 执
 
 局部返修先按[视觉返修联合规则](https://github.com/verdantflarehub/verdantflare-skills/blob/1db3684f6d603231ea5de2aa476756656e99b16e/skills/_shared/visual-repair-consistency.md)冻结允许区/保护项；像素保留检查使用[检查器](scripts/check_protected_pixels.py)，依赖ffmpeg/ffprobe，只证明固定坐标保留，不判断几何或签发批准。
 
-人物五视图、半身照或 16:9 档案卡先读[人物设定技能](https://github.com/verdantflarehub/verdantflare-skills/blob/1db3684f6d603231ea5de2aa476756656e99b16e/skills/verdantflare-crew-character/SKILL.md)；Project/World 接入遵循[共同接入规则](https://github.com/verdantflarehub/verdantflare-skills/blob/1db3684f6d603231ea5de2aa476756656e99b16e/skills/_shared/project-world.md)，认证排查见[环境说明](https://github.com/verdantflarehub/verdantflare-skills/blob/1db3684f6d603231ea5de2aa476756656e99b16e/skills/ENVIRONMENT.md)。
+人物四视图或五视图、半身照或 16:9 档案卡先读当前版本 `verdantflare-crew-character` 的 01（半身照走 02，档案卡走 03），旧版见[人物设定技能](https://github.com/verdantflarehub/verdantflare-skills/blob/1db3684f6d603231ea5de2aa476756656e99b16e/skills/verdantflare-crew-character/SKILL.md)；Project/World 接入遵循[共同接入规则](https://github.com/verdantflarehub/verdantflare-skills/blob/1db3684f6d603231ea5de2aa476756656e99b16e/skills/_shared/project-world.md)，认证排查见[环境说明](https://github.com/verdantflarehub/verdantflare-skills/blob/1db3684f6d603231ea5de2aa476756656e99b16e/skills/ENVIRONMENT.md)。
 
 V9 出图后需要局部精修时，固定单张候选，按[会员选区入口](references/03.inpaint.entrypoint.md#21-midjourney-会员选区)调用 V8.2 选区参考编辑。人物换脸优先按 02 第 3.4、3.5 节走 GPT Image。先核对组合能力，严禁缺遮罩改发整图。
 

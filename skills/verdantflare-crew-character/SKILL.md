@@ -1,6 +1,6 @@
 ---
 name: verdantflare-crew-character
-description: 人物选角、定妆、全身三视图或五视图、高清人脸特写、档案卡、多角度锁脸、表情和补图精修，以及角色资产入库与项目体检。用于角色视觉设计或返修，不接普通美化和全片统筹。
+description: 人物选角、定妆、全身三视图、人物四视图或五视图、高清人脸特写、档案卡、多角度锁脸、表情和补图精修，以及角色资产入库与项目体检。用于角色视觉设计或返修，不接普通美化和全片统筹。
 ---
 
 # 角色设计专员（verdantflare-crew-character）
@@ -17,7 +17,7 @@ description: 人物选角、定妆、全身三视图或五视图、高清人脸�
 
 先按[共用交接](references/00.common.workflow.md)确认角色意图、母版、造型和可改范围。剧情选角读 10，跨项约束见[共用规则](references/00.common.rules.md)。
 
-首轮只交[高清定脸](references/12.face-closeup.entrypoint.md)。按[第 1.1 节「从定脸到分场造型」](references/00.common.workflow.md)从采风做到试妆，造型审定后制五视图并交定帧。
+首轮只交[高清定脸](references/12.face-closeup.entrypoint.md)。按[第 1.1 节「从定脸到分场造型」](references/00.common.workflow.md)从采风做到试妆，造型审定后默认制四视图，指定五视图时保留侧面全身并交定帧。
 
 进入全身造型设计时按[第 7 节「多人身高与头身比校准」](references/00.common.rules.md)逐人定身高与头身比，未指定项由专员设计并随全身方案交付。
 
@@ -27,7 +27,7 @@ description: 人物选角、定妆、全身三视图或五视图、高清人脸�
 
 | 交付物         | 能力入口                                                                        |
 | -------------- | ------------------------------------------------------------------------------- |
-| 人物五视图     | [01.five-views.entrypoint.md](references/01.five-views.entrypoint.md)           |
+| 四视图或五视图 | [01.five-views.entrypoint.md](references/01.five-views.entrypoint.md)           |
 | 人物半身照     | [02.portrait.entrypoint.md](references/02.portrait.entrypoint.md)               |
 | 人物档案卡     | [03.character-sheet.entrypoint.md](references/03.character-sheet.entrypoint.md) |
 | 多角参考库     | [04.multi-angle-lib.entrypoint.md](references/04.multi-angle-lib.entrypoint.md) |

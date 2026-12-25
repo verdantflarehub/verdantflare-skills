@@ -43,8 +43,8 @@ FIELD_LOG_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 
 DANGLING_CHAPTER_RE = re.compile(r"见第\s*\d+\s*章")
 
-# Hard structural violation inside L2 reference_groups (five-views, cropped-head sheets, branch masters)
-REF_GROUP_STRUCTURAL_VIOLATION_RE = re.compile(r"(?:五视图|切头|半身照主母版|换装)")
+# Hard structural violation inside L2 reference_groups (four/five-view sheets, cropped-head sheets, branch masters)
+REF_GROUP_STRUCTURAL_VIOLATION_RE = re.compile(r"(?:(?<!第)[四五]视图|切头|半身照主母版|换装)")
 
 # Soft costume review clue (only checked on image labels, never hard error by itself)
 REF_IMAGE_COSTUME_CLUE_RE = re.compile(r"(?:水手服|针织开衫|浴衣|短礼服|真丝装|学院风|礼服)")
@@ -441,14 +441,14 @@ def audit_snapshot(raw: dict[str, Any]) -> dict[str, Any]:
                     f"{i_key} -> {i_label}",
                 )
 
-            # Hard structural check (five-view / cropped-head / branch master)
+            # Hard structural check (four/five-view / cropped-head / branch master)
             struct_hit = REF_GROUP_STRUCTURAL_VIOLATION_RE.search(f"{g_title} {i_label}")
             if struct_hit:
                 add_issue(
                     errors,
                     "REF_GROUP_NON_BASELINE_CONTENT",
                     loc,
-                    "L2 reference_groups contains five-view/cropped-head/branch master instead of baseline multi-angle.",
+                    "L2 reference_groups contains four- or five-view/cropped-head/branch master instead of baseline multi-angle.",
                     f"{g_title} / {i_label} (matched: {struct_hit.group(0)})",
                 )
             else:

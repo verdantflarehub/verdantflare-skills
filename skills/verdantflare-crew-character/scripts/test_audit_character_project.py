@@ -13,6 +13,22 @@ def pairs(items: list[dict]) -> set[tuple[str, str]]:
 
 
 class TestAuditCharacterProject(unittest.TestCase):
+    def test_reference_groups_exclude_outfit_sheets(self) -> None:
+        for title, label, blocked in [
+            ("角色四视图", "正面", True),
+            ("基础角度", "造型四视图", True),
+            ("基础角度", "人物五视图", True),
+            ("基础角度", "第四视图", False),
+        ]:
+            with self.subTest(title=title, label=label):
+                group = {
+                    "key": "angles", "title": title,
+                    "images": [{"key": "A01", "label": label, "file_id": "a"}],
+                }
+                report = audit_snapshot({"content": {"character": {"reference_groups": [group]}}})
+                codes = {item["code"] for item in report["errors"]}
+                self.assertEqual("REF_GROUP_NON_BASELINE_CONTENT" in codes, blocked)
+
     def test_clean_project_passes(self) -> None:
         snapshot = {
             "project": {"name": "晴子 · 角色设计", "cover_file_id": "f-portrait"},
