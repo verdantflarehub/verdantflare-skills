@@ -100,6 +100,13 @@ class ReuseTests(unittest.TestCase):
         self.call.assert_not_called()
         self.assertEqual(reuse.read_sidecar(self.path)["artifact_id"], ID)
 
+    def test_standalone_media_guides_match_shared_source(self):
+        shared = (ROOT / "skills/_shared/artifact-reuse.md").read_bytes()
+        for kind in ("image", "video"):
+            with self.subTest(kind=kind):
+                refs = ROOT / f"skills/verdantflare-atomic-{kind}/references"
+                self.assertEqual((refs / "common-artifact-reuse.md").read_bytes(), shared)
+
     def test_public_packages(self):
         sys.path.insert(0, str(ROOT / "src/hub-skill-release"))
         import public_projection as projection
