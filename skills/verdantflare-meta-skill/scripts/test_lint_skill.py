@@ -214,13 +214,13 @@ class SkillToolTests(unittest.TestCase):
                               ('mk-director-drama', 'director'), ('verdantflare-meta-skill', 'meta'),
                               ('verdantflare-meta-agent', 'meta'), ('verdantflare-write-markdown', 'write'),
                               ('verdantflare-atomic-video', 'atomic'), ('verdantflare-internal-update', 'internal'),
-                              ('verdantflare-agent-codex', 'agent')):
+                              ('verdantflare-agent-codex', 'agent'), ('verdantflare-exam-nuwa', 'exam')):
             with self.subTest(slug=slug):
                 root = self.tiered_skill(slug)
                 self.assertEqual(profile, tool.resolve_profile(root))
                 self.assertEqual(([], []), tool.lint(root, style='numbered'))
         for slug in ('mk-crew-face-swap', 'crew-faceswap', 'mk-face-crew-swap', 'verdantflare-write-plan-doc',
-                     'agent-codex', 'verdantflare-agent-codex-cli'):
+                     'agent-codex', 'verdantflare-agent-codex-cli', 'verdantflare-exam-social-research'):
             with self.subTest(slug=slug):
                 errors = tool.lint(self.tiered_skill(slug), style='numbered')[0]
                 self.assertTrue(any('must have exactly three segments' in e for e in errors), errors)

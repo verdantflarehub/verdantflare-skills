@@ -55,7 +55,7 @@ GENERIC_DIMENSION_HINTS = {
     'rules': ('规则', '约束', '默认值', '例外', '写法', 'rule', 'constraint'),
     'acceptance': ('验收', '验证', '门禁', '交付', '评分', 'acceptance', 'verify'),
 }
-PROFILES = ('auto', 'atomic', 'internal', 'craft', 'crew', 'director', 'meta', 'write', 'agent')
+PROFILES = ('auto', 'atomic', 'internal', 'craft', 'crew', 'director', 'meta', 'write', 'agent', 'exam')
 NON_ATOMIC_PROFILES = frozenset({'craft', 'crew', 'director'})
 # Tiered and personal-tooling skills must be named <prefix>-<profile>-<object>.
 PROFILE_WORDS = {name: (name,) for name in PROFILES[1:]}
@@ -692,7 +692,7 @@ def main():
     check.add_argument('skill_dir', type=Path)
     check.add_argument('--style', choices=('generic', 'numbered'), default='generic')
     check.add_argument('--profile', choices=PROFILES, default='auto',
-                       help='skill role profile (auto detects *-atomic-*, *-internal-*, *-craft-*, *-crew-*, *-director-*, *-meta-*, *-write-*, *-agent-*)')
+                       help='skill role profile (auto detects the middle segment, including exam archives)')
     check.add_argument('--allow-placeholders', action='store_true')
     args = parser.parse_args()
     try:
