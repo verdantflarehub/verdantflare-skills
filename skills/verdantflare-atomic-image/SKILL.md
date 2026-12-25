@@ -1,6 +1,6 @@
 ---
 name: verdantflare-atomic-image
-description: 用户选择 VF 图像制作时，通过 VerdantFlare Image MCP 执行文生图（T2I）、图生图/多参考编辑（I2I）与遮罩局部重绘（Inpaint），支持按场景指定逻辑模型（默认 GPT Image 2.6，可选 Nano Banana 2 / Nano Banana 3 / Grok / Midjourney V9（MJ9）与 v8.2 & Niji 8 / MOSS-Image），内部自动映射对应渠道并执行像素核验与 K09 内容分级。
+description: 用户选择 VF 图像制作时，通过 VerdantFlare Image MCP 执行文生图（T2I）、图生图/多参考编辑（I2I）与遮罩局部重绘（Inpaint），支持按场景指定逻辑模型（默认 GPT Image 2.6，可选 Nano Banana 3 / Grok / Midjourney V9（MJ9）与 v8.2 & Niji 8 / MOSS-Image），内部自动映射对应渠道并执行像素核验与 K09 内容分级。
 ---
 
 # VerdantFlare Image
@@ -15,7 +15,7 @@ description: 用户选择 VF 图像制作时，通过 VerdantFlare Image MCP 执
 
 本技能通过 Studio Image MCP（`image.create/create_set/edit/inpaint/status/wait/result/rate_content` 及 `image.import*`）生成、编辑、同会话组图、恢复与下载具有不可变 Artifact 与 SHA-256 的图像候选。已绑定 Studio 项目的创作与返修默认完成素材传输、原项目保存及角色关联核验，沿用真实 `project_id`；仅本地、只讨论或暂不上传的明确限定优先。不负责 MV 导演或视频剪辑，不绕过 MCP/受控客户端直连供应商。
 
-**模型选型与自动路由**：上层专员或调用方通过逻辑模型入参 `model` 选引擎，渠道网关由本技能内部自动映射（失败不静默切渠道）——默认 **GPT Image 2.6**（`engine="codex"`，`gpt-image-2.6-sunburst`）；指定 **Nano Banana 2 / 2.1 / Pro** 时默认一律走 **Google Flow**（`engine="google-flow"`，`nano2` / `nano21` / `nano-pro`，支持免费 `2k`/`4k` 超分），指定 **Nano Banana 3**（`gemini-nano-banana-3`）时走 Google AI Studio（`gemini`，支持原生 `/v1beta/interactions` `svg_layering` 5 层 SVG 输出；Google Flow `nano3` 随上游客户端开放后同步生效）；另有 **Grok**（单图轻编辑）与 **MOSS-Image**（文字海报/坐标排版，不保人脸一致）。生成产物在展示与同步前必须完成 K09 `image.rate_content`。
+**模型选型与自动路由**：上层专员或调用方通过逻辑模型入参 `model` 选引擎，渠道网关由本技能内部自动映射（失败不静默切渠道）——默认 **GPT Image 2.6**（`engine="codex"`，`gpt-image-2.6-sunburst`）；Google 新出图只提供 **Nano Banana 3**。指定 Google 或 Nano Banana 3 时用 Google AI Studio（`engine="gemini"`，`model="gemini-nano-banana-3"`）。指定 Google Flow 时用 `engine="google-flow"`、`model="nano3"`。保留渠道授权与费用限制，失败不自动改投。另有 **Grok**（单图轻编辑）与 **MOSS-Image**（文字海报/坐标排版，不保人脸一致）。生成产物在展示与同步前必须完成 K09 `image.rate_content`。
 
 局部返修先按[视觉返修联合规则](https://github.com/verdantflarehub/verdantflare-skills/blob/1db3684f6d603231ea5de2aa476756656e99b16e/skills/_shared/visual-repair-consistency.md)冻结允许区/保护项；像素保留检查使用[检查器](scripts/check_protected_pixels.py)，依赖ffmpeg/ffprobe，只证明固定坐标保留，不判断几何或签发批准。
 

@@ -1,6 +1,6 @@
-# Google 图像调用（Google AI Studio / Nano Banana 系列，仅显式指定时使用）
+# Google 图像调用（Google AI Studio 与 Google Flow）
 
-> **默认路由边界**：凡调用 Google 系列图像模型（Nano Banana 2 / 2.1 / Pro），**默认一律走 Google Flow 渠道（`engine="google-flow"`，`nano2` / `nano21` / `nano-pro`，可选 `upscale="2k" | "4k"`）**；仅当用户**显式指定** Google AI Studio 或 `engine="gemini"` 时才使用本渠道。
+> Google 新出图只提供 **Nano Banana 3**。指定 Google 或 Nano Banana 3 时用 Google AI Studio（`engine="gemini"`，`model="gemini-nano-banana-3"`）。指定 Google Flow 时用 `engine="google-flow"`、`model="nano3"`。保留渠道授权与费用限制，失败不自动改投。
 
 ## 1. 发现与渠道归属
 
@@ -12,17 +12,14 @@ Google 渠道图像模型遵循 **`display_name`（展示名）与 `model_id`（
 
 | 展示名（`display_name`） | 模型编码（`model_id`）                                               |
 | :----------------------- | :------------------------------------------------------------------- |
-| `Nano Banana 2.1`        | `gemini-nano-banana-2.1`（默认模型，Flash 级高保真，`$0.0336`/张）   |
-| `Nano Banana Pro`        | `gemini-3-pro-image`（兼容 `-preview`，旗舰光学摄影感，`$0.134`/张） |
-| `Nano Banana 2`          | `gemini-3.1-flash-image`（兼容 `-preview`，极速锚定，`$0.0672`/张）  |
-| `Nano Banana 2 Lite`     | `gemini-3.1-flash-lite-image`（轻量高性价比批量草图，`$0.0336`/张）  |
-| `Nano Banana`            | `gemini-2.5-flash-image`（经典兼容底座，按既有任务或显式指定使用）   |
+| Nano Banana 3 | Google AI Studio 使用 `gemini-nano-banana-3` |
+| Nano Banana 3 | Google Flow 使用 `nano3` |
 
 ## 2. 请求参数与边界
 
 - **支持操作**：`image.create`（或已注册的 `image.generate`）支持文生图（T2I）及携带 `source_artifact_id` / `reference_artifact_ids` 的多参考生图；`image.edit` 支持图生图（I2I）与多参考融合编辑（R2I），主参考图 `source_artifact_id` 必填，连同 `reference_artifact_ids` 合计 **1–6 张参考图**，单任务参考图总容量 `<= 24MB`。
 - **画幅比例（`aspect_ratio`）**：支持 `1:1`、`2:3`、`3:2`、`3:4`、`4:3`、`9:16`、`16:9`（通过 `generationConfig.imageConfig.aspectRatio` 透传）。
-- **分辨率与编码格式（`resolution` -> `imageSize`）**：`image-mcp-server-v0.2.58` 与 `google-channel-v0.1.29` 已将 `resolution`（`1k` / `2k` / `4k`）映射为 `generationConfig.imageConfig.imageSize`（`1K` / `2K` / `4K`，对不支持 `imageSize` 的旧模型如 `gemini-2.5-flash-image` 自动回退 `1K` 档位；修复记录见 `docs/archive/bugs/bug_20261111_image_chatgpt_google_2k_resolution_mismatch.md`）。请求 `resolution="2k"` 时上游按 `2K` 档位 16 像素对齐网格返回（例如 `9:16` 返回 `1536×2752`、`16:9` 返回 `2752×1536`、`1:1` 返回 `2048×2048`；`1k` 档位下 `9:16` 返回 `768×1376`），且上游原生返回可能为 `image/jpeg` 或 `image/png`（如 `gemini-nano-banana-2.1` 常返回原生 JPEG）。下载后必须按文件头检查真实 MIME 与像素尺寸：若需转存为 PNG 或裁切为精确 `9:16`，须保留原始 JPEG 字节与 SHA-256 并单独登记转码／裁切副本，严禁对 `1K` 回退图像做插值放大后冒充原生 2K。
+- **分辨率与编码格式** 以当前渠道声明为准。下载后核对文件头、像素尺寸与 SHA-256，保留原始文件，转码和裁切副本单独登记。
 - **渠道与预算参数**：`channel_account_id`（可选）指定 Google 渠道账户，省略时使用渠道默认账户；`budget_limit`（可选）为单任务美元预算上限（十进制正数字符串，如 `"0.20"`），宿主网关未自动注入时显式传入。
 - **写实人物参考提示词**（仅适用于 Studio 已登记的 AI 角色或已获授权的形象）：优先调用 `image.edit`（主参考图走 `source_artifact_id`），用英文自然语言描述场景、服装与角色外观特征，人物身份交由参考图传达，不写“严格复制参考图面部身份”一类祈使句；上游返回安全拦截或未出图时如实向用户报告 `reason_code`（如 `image_safety`、`prohibited_content`、`no_image_returned`），不自动换幂等键重提，也不反复改写措辞试探过滤边界。
 - **显式拒绝的边界**：Google 渠道当前声明 `max_Reference_masks: 0`，**不支持遮罩局部重绘**（不调用 `image.inpaint`，不传 `mask_artifact_id` 或 `mask`）；不传 `moss-image` 专用的 `layout`、`steps`、`guidance` 参数；不将自适应原生 1K 尺寸伪造或插值冒充为 2K / 4K。

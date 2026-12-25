@@ -760,15 +760,23 @@ def _normalize_mj_prompt_and_flags(
         raise ImageClientError("Midjourney --thinking 推理模式仅支持 midjourney-v9")
     cleaned = re.sub(r"\s{2,}", " ", cleaned).strip()
     return cleaned, effective_raw, effective_hd, effective_thinking
-_GOOGLE_FLOW_MODELS = {"nano2", "nano21", "nano-pro"}
-_GOOGLE_FLOW_MODEL_ALIASES = {
-    "nano-banana-2": "nano2",
-    "nano-banana-2.1": "nano21",
-    "nano-banana-pro": "nano-pro",
-    "gemini-nano-banana-2.1": "nano21",
-    "gemini-3-pro-image": "nano-pro",
-    "gemini-3.1-flash-image": "nano2",
-}
+
+_GOOGLE_MODELS = {"google-flow": "nano3", "gemini": "gemini-nano-banana-3"}
+
+
+def google_selection(engine, model):
+    """Resolve the requested Google route before any media upload."""
+    key = model.lower()
+    if key.startswith(("nano", "gemini-")):
+        engine = engine or ("google-flow" if key == "nano3" else "gemini")
+        if engine not in _GOOGLE_MODELS:
+            raise ImageClientError("Google model and channel do not match")
+    if engine in _GOOGLE_MODELS:
+        expected = _GOOGLE_MODELS[engine]
+        if key not in ("", "nano-banana-3", "nano banana 3", expected):
+            raise ImageClientError("请选择 Nano Banana 3，当前渠道模型编码为 " + expected)
+        return engine, expected
+    return engine, model
 
 
 def prepare_selection(args, base_url, token, project_id, engine, model):
@@ -829,19 +837,11 @@ def cmd_generate(args: argparse.Namespace) -> int:
 
     raw_engine = getattr(args, "engine", None)
     raw_model = (getattr(args, "model", "") or "").strip()
-    if raw_engine:
-        engine = raw_engine.lower()
-    elif raw_model.lower() in _GOOGLE_FLOW_MODELS or raw_model.lower() in _GOOGLE_FLOW_MODEL_ALIASES:
-        # 凡指定 Google Nano Banana 系列模型且未显式指定 --engine gemini 时，默认走 google-flow
-        engine = "google-flow"
-        if raw_model.lower() in _GOOGLE_FLOW_MODEL_ALIASES:
-            args.model = _GOOGLE_FLOW_MODEL_ALIASES[raw_model.lower()]
-    elif raw_model.lower() in _APIMART_MODELS:
-        engine = "apimart"
-    else:
-        engine = "codex"
+    engine, args.model = google_selection((raw_engine or "").lower(), raw_model)
+    if not engine:
+        engine = "apimart" if raw_model.lower() in _APIMART_MODELS else "codex"
     if engine == "google-flow":
-        if args.aspect_ratio not in ("16:9", "9:16", "1:1") or args.model not in (None, "", "nano2", "nano21", "nano-pro"):
+        if args.aspect_ratio not in ("16:9", "9:16", "1:1"):
             raise ImageClientError("Google Flow model or aspect ratio unsupported")
         if (len(getattr(args, "ref_images", None) or []) + int(bool(getattr(args, "image", None)
                 or getattr(args, "source_artifact_id", None)))) > 3:
@@ -860,7 +860,7 @@ def cmd_generate(args: argparse.Namespace) -> int:
         or (engine == "apimart" and (getattr(args, "ref_images", None) or getattr(args, "ref_artifact_ids", None)))
     )
     mj_default_model = "midjourney-v8.2" if (engine == "apimart" or has_mj_edit_refs) else "midjourney-v9"
-    resolved_model = args.model or ("gpt-image-2.6-sunburst" if engine == "codex" else "nano2" if engine == "google-flow" else mj_default_model if engine in ("apimart", "midjourney") else "gemini-nano-banana-2.1")
+    resolved_model = args.model or ("gpt-image-2.6-sunburst" if engine == "codex" else "nano3" if engine == "google-flow" else mj_default_model if engine in ("apimart", "midjourney") else "gemini-nano-banana-3")
     if engine in ("apimart", "midjourney") and has_mj_edit_refs and resolved_model == "midjourney-v9":
         raise ImageClientError(
             "Midjourney V9 首发暂不支持原生 V9 Edit 模型（官方对 V9 图编辑底层回退 V8.2 Edit Model）；图生图/多图 Edit 请指定 --model midjourney-v8.2（或省略 --model 自动走 midjourney-v8.2）"
@@ -1531,7 +1531,7 @@ def main() -> int:
     sub_gen = subparsers.add_parser("generate", help="提交生图或编辑任务")
     sub_gen.add_argument("--prompt", required=True, help="生图提示词")
     sub_gen.add_argument("--engine", choices=["codex", "gemini", "google-flow", "grok", "apimart", "midjourney", "moss-image"], default=None, help="底层引擎驱动 (未指定时：Google Nano Banana 模型默认走 google-flow，Midjourney 走 apimart，其余默认 codex)")
-    sub_gen.add_argument("--model", default="", help="指定模型覆盖默认值 (google-flow 默认 nano2，可选 nano21 / nano-pro；codex 默认 gpt-image-2.6-sunburst)")
+    sub_gen.add_argument("--model", default="", help="指定模型覆盖默认值 (google-flow 仅 nano3，gemini 仅 gemini-nano-banana-3；codex 默认 gpt-image-2.6-sunburst)")
     sub_gen.add_argument("--aspect-ratio", choices=["16:9", "9:16", "1:1", "4:3", "3:4", "3:2", "2:3"], default="16:9", help="画幅比例 (默认 16:9)")
     sub_gen.add_argument("--resolution", choices=["1k", "2k", "4k"], default=None, help="分辨率 (默认 2k)")
     sub_gen.add_argument("--upscale", choices=["2k", "4k"], default=None, help="Google Flow / APIMart 生成时可选超分/高清放大导出 (2k | 4k，默认关闭)")
