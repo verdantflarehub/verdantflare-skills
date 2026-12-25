@@ -13,15 +13,15 @@ description: MJ 采风只查已有作品。可保留发型换五官、整体换�
 
 表 2-1 交付入口
 
-| 委托 | 入口 |
-| --- | --- |
-| 只查已有参考 | [01 采风](references/01.scout.entrypoint.md) |
-| 保留发型与脸缘换五官 | [02 换五官](references/02.features.entrypoint.md) |
-| 五官与发型一起换 | [03 换脸](references/03.face.entrypoint.md) |
-| 换衣装保留原脸 | [04 换装](references/04.wardrobe.entrypoint.md) |
-| 远景指定人物替换 | [05 远景换人](references/05.distant.entrypoint.md) |
-| 恢复编辑前光影 | [06 光影复原](references/06.restore.entrypoint.md) |
-| 改变光位与氛围 | [07 光影重建](references/07.relight.entrypoint.md) |
+| 委托             | 入口                                                |
+| ---------------- | --------------------------------------------------- |
+| 只查已有参考     | [01 采风](references/01.scout.entrypoint.md)        |
+| 保留发型脸缘     | [02 只换五官](references/02.features.entrypoint.md) |
+| 五官与发型一起换 | [03 换脸](references/03.face.entrypoint.md)         |
+| 换衣装保留原脸   | [04 换装](references/04.wardrobe.entrypoint.md)     |
+| 远景指定人物替换 | [05 远景换人](references/05.distant.entrypoint.md)  |
+| 恢复编辑前光影   | [06 光影复原](references/06.restore.entrypoint.md)  |
+| 改变光位与氛围   | [07 光影重建](references/07.relight.entrypoint.md)  |
 
 只说换脸且发型范围不明确时先核对已审造型。替换发型按 03 委托。使用[公共规范](references/00.common.rules.md)准备参考、核查身份及维护评审。
 

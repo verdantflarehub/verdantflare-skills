@@ -21,14 +21,15 @@ metadata:
 
 按要执行的视频原子能力直达对应入口（调用时通过 `model` 入参指定逻辑模型）：
 
-**表 2-1 视频生成入口**
+**表 2-1 视频能力入口**
 
-| 原子能力   | 入口文档                                      |
-| :--------- | :-------------------------------------------- |
-| 文生视频   | [01.t2v](references/01.t2v.entrypoint.md)     |
-| 图生视频   | [02.i2v](references/02.i2v.entrypoint.md)     |
-| 首尾帧视频 | [03.fl2v](references/03.fl2v.entrypoint.md)   |
-| 多参考视频 | [04.ref2v](references/04.ref2v.entrypoint.md) |
+| 原子能力   | 入口文档                                                  |
+| :--------- | :-------------------------------------------------------- |
+| 文生视频   | [01.t2v](references/01.t2v.entrypoint.md)                 |
+| 图生视频   | [02.i2v](references/02.i2v.entrypoint.md)                 |
+| 首尾帧视频 | [03.fl2v](references/03.fl2v.entrypoint.md)               |
+| 多参考视频 | [04.ref2v](references/04.ref2v.entrypoint.md)             |
+| 单镜稿建议 | [05.shot-advice](references/05.shot-advice.entrypoint.md) |
 
 动作迁移见[参考视频驱动目标角色](references/04.ref2v.entrypoint.md#34-动作迁移)。
 
