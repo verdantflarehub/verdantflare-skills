@@ -36,7 +36,7 @@ from typing import Any, Iterable
 from config import Config, ConfigError, ensure_mc, load_config
 from channel_contract import declared_default, select_route, tool_schema, validate_capability, validate_tool
 import artifact_reuse
-from shot_yaml import bind_imports, compile_yaml
+from shot_yaml import bind_artifacts, compile_yaml
 from load_env import load_env
 from task_store import (
     BusyTaskError,
@@ -458,6 +458,18 @@ def _save_mcp_attempt(path: Path, value: dict[str, Any]) -> None:
         temporary.unlink(missing_ok=True)
 
 
+def verify_reference(config, inventory, project_id, ident, kind):
+    def lookup(name, params):
+        if name not in inventory["tools"]:
+            raise ValueError("Artifact lookup unavailable")
+        hit = _call_inventory_tool(config, inventory, name, params)
+        if not isinstance(hit, dict) or not str(hit.get("mime")).startswith(kind[:-1] + "/"):
+            raise ValueError("Artifact unavailable or wrong media type")
+        return hit
+
+    return artifact_reuse.resolve(lookup, project_id, artifact_id=ident)
+
+
 def generate_mcp(config: MCPConfig, args: argparse.Namespace) -> dict[str, Any]:
     if any((args.image, args.image_url, args.video, args.video_url, args.audio, args.audio_url)):
         raise ClientError("MCP generation accepts Video project Artifacts only; import inputs first and use --*-ref")
@@ -489,8 +501,6 @@ def generate_mcp(config: MCPConfig, args: argparse.Namespace) -> dict[str, Any]:
                 setattr(args, field, compiled[key])
             if args.image_ref or args.video_ref or args.audio_ref:
                 raise ValueError("Shot.yaml owns all reference bindings")
-            refs = bind_imports(args.shot, compiled["assets"], project_id, config.state_dir)
-            args.image_ref, args.video_ref, args.audio_ref = refs["images"], refs["videos"], refs["audios"]
             args.prompt = compiled["prompt"]
         except (ValueError, TypeError, AttributeError, OverflowError) as exc:
             raise ClientError(str(exc)) from exc
@@ -502,7 +512,12 @@ def generate_mcp(config: MCPConfig, args: argparse.Namespace) -> dict[str, Any]:
     try:
         route, model, selected = select_route(capabilities, args.route, args.model)
         schema = tool_schema(inventory, inventory["create_tool"])
-    except ValueError as exc:
+        if getattr(args, "shot", None):
+            refs = bind_artifacts(args.shot, compiled["assets"], project_id,
+                                  lambda project, ident, kind: verify_reference(
+                                      config, inventory, project, ident, kind))
+            args.image_ref, args.video_ref, args.audio_ref = refs["images"], refs["videos"], refs["audios"]
+    except (ValueError, OSError) as exc:
         raise ClientError(str(exc)) from exc
     references = _mcp_references(args)
     request = {

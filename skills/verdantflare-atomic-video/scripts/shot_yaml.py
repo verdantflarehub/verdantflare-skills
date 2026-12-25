@@ -1,8 +1,9 @@
-"""Offline Shot.yaml compiler and binding to verified Video imports."""
+"""Offline Shot.yaml compiler and binding to fixed Artifact versions."""
 import hashlib
-import json
 import math
 import re
+
+import artifact_reuse
 
 from adapters.seedance_26 import render
 
@@ -143,30 +144,30 @@ def compile_yaml(path):
             **({"warnings": warnings} if warnings else {})}
 
 
-def bind_imports(path, assets, project_id, state_dir):
-    """Reuse local import receipts. Never upload paths provided by a YAML file."""
+def bind_artifacts(path, assets, project_id, lookup):
+    """Use explicit versions or paired local originals. A shot never authorizes uploads."""
     result = {"images": [], "videos": [], "audios": []}
-    if not assets:
-        return result
-    known = {}
-    for receipt in sorted((state_dir / "mcp-imports").glob("art_*.json")):
-        entry = json.loads(receipt.read_bytes())
-        if entry.get("project_id") == project_id and entry.get("video_artifact_id") == receipt.stem:
-            known[entry["sha256"]] = receipt.stem
     for asset in assets:
-        value = asset["asset"]
-        if value in known.values():
-            artifact = value
+        value, kind = asset["asset"], asset["kind"]
+        expected = None
+        if value.startswith("vfa1_"):
+            ident = value
         else:
             file = path.parent / value
-            if not file.is_file():
-                raise ValueError(f"missing local asset or import receipt: {value}")
+            if not file.is_file() or file.is_symlink():
+                raise ValueError("missing local original or fixed artifact_id")
+            expected = artifact_reuse.read_sidecar(file)
+            if not expected:
+                raise ValueError("Use Artifact to register this original before submitting a shot")
             digest = hashlib.sha256()
             with file.open("rb") as stream:
                 for block in iter(lambda: stream.read(1048576), b""):
                     digest.update(block)
-            artifact = known.get(digest.hexdigest())
-        if not artifact:
-            raise ValueError(f"run video_client.py import for this project first: {value}")
-        result[asset["kind"]].append(f"{artifact}={asset['purpose']}")
+            if digest.hexdigest() != expected["sha256"] or file.stat().st_size != expected["size"]:
+                raise ValueError("Local original changed. Confirm its new version through Artifact")
+            ident = expected["artifact_id"]
+        info = lookup(project_id, ident, kind)
+        if expected is not None and info != expected:
+            raise ValueError("Local receipt differs from the authorized version")
+        result[kind].append(f"{info['artifact_id']}={asset['purpose']}")
     return result

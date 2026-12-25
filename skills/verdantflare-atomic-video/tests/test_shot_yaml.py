@@ -11,7 +11,7 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import video_client as cli
-from shot_yaml import bind_imports, compile_yaml
+from shot_yaml import bind_artifacts, compile_yaml
 
 
 class ShotYamlTests(unittest.TestCase):
@@ -24,13 +24,14 @@ class ShotYamlTests(unittest.TestCase):
         self.image = self.root / "首帧.jpeg"
         self.image.write_bytes(b"fixture")
         self.project = "01900000-0000-7000-8000-000000000001"
-        self.art = "art_" + "a" * 32
-        receipts = self.root / "mcp-imports"
-        receipts.mkdir()
-        (receipts / (self.art + ".json")).write_text(json.dumps({
-            "video_artifact_id": self.art, "project_id": self.project,
-            "sha256": hashlib.sha256(self.image.read_bytes()).hexdigest()
-        }))
+        self.art = "vfa1_" + self.project[:-1] + "2"
+        self.info = dict(artifact_id=self.art, size=len(self.image.read_bytes()),
+                         sha256=hashlib.sha256(self.image.read_bytes()).hexdigest())
+        self.image.with_suffix(".jpeg.json").write_text(json.dumps(self.info))
+        lookup = patch.object(cli, "verify_reference", side_effect=lambda c, i, *args: self.lookup(*args))
+        self.verifier = lookup
+        self.verify = lookup.start()
+        self.addCleanup(lookup.stop)
         times = [0, 1.25, 2.25, 3.125, 4.25, 5.25, 6.5, 8]
         self.shot = {
             "generation": {"mode": "i2va", "model": "Seedance 2.6", "duration": 8,
@@ -77,15 +78,20 @@ class ShotYamlTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "beat 3"):
             self.compile()
 
+    def lookup(self, project, ident, kind):
+        if project != self.project or ident != self.art or kind != "images":
+            raise ValueError("invalid reference")
+        return self.info
+
     def test_binding(self):
         assets = self.compile()["assets"]
-        self.assertEqual(bind_imports(self.path, assets, self.project, self.root)["images"],
+        self.assertEqual(bind_artifacts(self.path, assets, self.project, self.lookup)["images"],
                          [self.art + "=first_frame"])
         with self.assertRaises(ValueError):
-            bind_imports(self.path, assets, "other", self.root)
+            bind_artifacts(self.path, assets, "other", self.lookup)
         self.image.write_bytes(b"changed")
         with self.assertRaises(ValueError):
-            bind_imports(self.path, assets, self.project, self.root)
+            bind_artifacts(self.path, assets, self.project, self.lookup)
 
     def test_preflight_only(self):
         self.compile()
@@ -136,6 +142,36 @@ class ShotYamlTests(unittest.TestCase):
         self.shot["generation"]["mode"] = "ref2va"
         self.shot["references"] = {"images": [{"asset": "look.png", "role": "identity"}]}
         self.assertEqual(self.compile()["mode"], "reference_to_video")
+
+    def test_single_frame_fl2va_submission(self):
+        self.shot["generation"]["mode"] = "fl2va"
+        self.compile()
+        self.verifier.stop()
+        inventory = {"capabilities": {}, "create_tool": "video.create", "tools": ["video.preflight", "artifact.lookup"]}
+        with (patch.object(cli, "check_mcp_tools", return_value=inventory),
+              patch.object(cli, "select_route", return_value=("jimeng", "seedance_2_6", {})),
+              patch.object(cli, "tool_schema"), patch.object(cli, "validate_tool"),
+              patch.object(cli, "validate_capability"), patch.object(cli, "_call_inventory_tool") as call):
+            call.side_effect = [dict(self.info, status="hit", mime="image/jpeg"), {"can_submit": True}, {"task_id": "video_task_" + "d" * 32}]
+            args = cli.make_parser().parse_args(["generate", "--shot", str(self.path),
+                "--project-id", self.project, "--idempotency-key", "first-only"])
+            cli.generate_mcp(SimpleNamespace(state_dir=self.root), args)
+            self.assertEqual([c.args[2] for c in call.call_args_list], ["artifact.lookup", "video.preflight", "video.create"])
+            self.assertEqual(call.call_args_list[0].args[3], dict(project_id=self.project, artifact_id=self.art))
+            for c in call.call_args_list[1:]:
+                self.assertEqual(c.args[3]["mode"], "first_last_frame_to_video")
+                self.assertEqual(c.args[3]["references"]["images"],
+                                 [dict(artifact_id=self.art, purpose="first_frame")])
+
+            self.shot["references"]["images"].append(dict(asset="missing.jpg", role="last_frame"))
+            self.compile()
+            call.reset_mock()
+            call.side_effect = [dict(self.info, status="hit", mime="image/jpeg")]
+            args = cli.make_parser().parse_args(["generate", "--shot", str(self.path),
+                "--project-id", self.project, "--idempotency-key", "explicit-end"])
+            with self.assertRaisesRegex(cli.ClientError, "missing local original"):
+                cli.generate_mcp(SimpleNamespace(state_dir=self.root), args)
+            self.assertEqual([c.args[2] for c in call.call_args_list], ["artifact.lookup"])
 
     def test_fl2va_role_binding(self):
         self.shot["generation"]["mode"] = "fl2va"
