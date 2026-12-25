@@ -11,12 +11,21 @@ import image_client
 
 
 class MidjourneyClientTests(unittest.TestCase):
+    def setUp(self):
+        records = patch.object(image_client, "record_outputs")
+        records.start()
+        self.addCleanup(records.stop)
+
+        lookup = patch.object(image_client, "verify_images")
+        lookup.start()
+        self.addCleanup(lookup.stop)
+
     PROJECT_ID = "0199c6d3-6d00-7a21-8b4c-123456789abc"
 
     def test_edit_ignores_obsolete_queue_overrides(self):
         defaults = argparse.Namespace(project_id=self.PROJECT_ID, engine="midjourney",
                                       model="midjourney-v8.2", timeout=60, speed="fast")
-        item = dict(prompt="lighting", source_artifact_id="art-1234567890abcdef",
+        item = dict(prompt="lighting", source_artifact_id="vfa1_01900000-0000-7000-8000-000000000002",
                     speed="relax", idempotency_key="test")
         args = image_client._build_batch_item_args(defaults, item, 0)
         self.assertFalse(hasattr(args, "speed"))
@@ -60,22 +69,22 @@ class MidjourneyClientTests(unittest.TestCase):
 
     def test_select_preflight_and_arguments(self):
         argv = ["image_client", "generate", "--engine", "midjourney", "--project-id", self.PROJECT_ID,
-                "--prompt", "match", "--source-artifact-id", "src", "--ref-artifact-id", "face"]
+                "--prompt", "match", "--source-artifact-id", "vfa1_01900000-0000-7000-8000-000000000015", "--ref-artifact-id", "vfa1_01900000-0000-7000-8000-000000000013"]
         caps = {"engines": [{"engine": "midjourney", "model_catalog": [
             {"model_id": "midjourney-v8.2", "reference_selection": "validation_only"}]}]}
         result = {"task_id": "fixture", "status": "queued"}
         with (patch.object(image_client, "load_config", return_value=("https://studio.invalid/mcp", "fixture")),
               patch.object(image_client, "call_mcp_tool", side_effect=[{}, caps, result, result]) as call,
               patch.object(image_client, "upload_artifact_file") as upload):
-            with patch.object(sys, "argv", argv + ["--mask-artifact-id", "mask"]):
+            with patch.object(sys, "argv", argv + ["--mask-artifact-id", "vfa1_01900000-0000-7000-8000-000000000014"]):
                 with self.assertRaises(image_client.ImageClientError):
                     image_client.main()
                 self.assertEqual(call.call_count, 1)
                 self.assertEqual(image_client.main(), 0)
                 tool, args = call.call_args.args[2:4]
                 self.assertEqual(tool, "image.inpaint")
-                self.assertEqual(args["mask_artifact_id"], "mask")
-                self.assertEqual(args["reference_artifact_ids"], ["face"])
+                self.assertEqual(args["mask_artifact_id"], "vfa1_01900000-0000-7000-8000-000000000014")
+                self.assertEqual(args["reference_artifact_ids"], ["vfa1_01900000-0000-7000-8000-000000000013"])
                 self.assertEqual(args["model"], "midjourney-v8.2")
                 self.assertNotIn("aspect_ratio", args)
             with patch.object(sys, "argv", argv + ["--edit-add"]):
@@ -96,7 +105,7 @@ class MidjourneyClientTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             region((128, 128), [points], "face")
         with tempfile.TemporaryDirectory() as tmp:
-            src, raw, dest = [Path(tmp) / (name + ".png") for name in ("source", "mask", "out")]
+            src, raw, dest = [Path(tmp) / (name + ".png") for name in ("source", "vfa1_01900000-0000-7000-8000-000000000014", "out")]
             Image.new("RGB", (10, 10)).save(src)
             for color in [0, 1, 255]:
                 Image.new("L", (10, 10), color).save(raw)
@@ -136,10 +145,10 @@ class MidjourneyClientTests(unittest.TestCase):
             "--model", "midjourney-v8.2",
             "--prompt", "boy from first image riding firecracker in cosmic storm",
             "--aspect-ratio", "16:9",
-            "--source-artifact-id", "art-boy-1",
-            "--ref-artifact-id", "art-spectacle-2",
-            "--ref-artifact-id", "art-prop-3",
-            "--ref-artifact-id", "art-pose-4",
+            "--source-artifact-id", "vfa1_01900000-0000-7000-8000-000000000007",
+            "--ref-artifact-id", "vfa1_01900000-0000-7000-8000-000000000012",
+            "--ref-artifact-id", "vfa1_01900000-0000-7000-8000-000000000011",
+            "--ref-artifact-id", "vfa1_01900000-0000-7000-8000-000000000010",
             "--sref", "1234567890 random",
             "--sw", "250",
             "--weird", "120",
@@ -156,8 +165,8 @@ class MidjourneyClientTests(unittest.TestCase):
         self.assertEqual(tool_name, "image.edit")
         self.assertEqual(mcp_args["engine"], "apimart")
         self.assertEqual(mcp_args["model"], "midjourney-v8.2")
-        self.assertEqual(mcp_args["source_artifact_id"], "art-boy-1")
-        self.assertEqual(mcp_args["reference_artifact_ids"], ["art-spectacle-2", "art-prop-3", "art-pose-4"])
+        self.assertEqual(mcp_args["source_artifact_id"], "vfa1_01900000-0000-7000-8000-000000000007")
+        self.assertEqual(mcp_args["reference_artifact_ids"], ["vfa1_01900000-0000-7000-8000-000000000012", "vfa1_01900000-0000-7000-8000-000000000011", "vfa1_01900000-0000-7000-8000-000000000010"])
         self.assertTrue(mcp_args["raw"])
         self.assertTrue(mcp_args["hd"])
         self.assertEqual(mcp_args["sref"], "1234567890 random")
@@ -171,7 +180,7 @@ class MidjourneyClientTests(unittest.TestCase):
             "image_client", "generate",
             "--project-id", self.PROJECT_ID,
             "--model", "midjourney-v8.2",
-            "--source-artifact-id", "art-clean-base",
+            "--source-artifact-id", "vfa1_01900000-0000-7000-8000-000000000008",
             "--prompt", "cinematic rim light portrait --style raw --hd",
         ]
         with patch.object(sys, "argv", argv), \
@@ -190,8 +199,8 @@ class MidjourneyClientTests(unittest.TestCase):
             "--project-id", self.PROJECT_ID,
             "--model", "midjourney-v8.2",
             "--prompt", "combine character and stage",
-            "--ref-artifact-id", "art-1",
-            "--ref-artifact-id", "art-2",
+            "--ref-artifact-id", "vfa1_01900000-0000-7000-8000-000000000001",
+            "--ref-artifact-id", "vfa1_01900000-0000-7000-8000-000000000003",
         ]
         with patch.object(sys, "argv", argv_promote), \
                 patch.object(image_client, "load_config", return_value=("https://studio.invalid/mcp", "fixture")), \
@@ -199,19 +208,19 @@ class MidjourneyClientTests(unittest.TestCase):
             self.assertEqual(image_client.main(), 0)
         tool_name, mcp_args = call.call_args.args[2:4]
         self.assertEqual(tool_name, "image.edit")
-        self.assertEqual(mcp_args["source_artifact_id"], "art-1")
-        self.assertEqual(mcp_args["reference_artifact_ids"], ["art-2"])
+        self.assertEqual(mcp_args["source_artifact_id"], "vfa1_01900000-0000-7000-8000-000000000001")
+        self.assertEqual(mcp_args["reference_artifact_ids"], ["vfa1_01900000-0000-7000-8000-000000000003"])
 
         argv_over = [
             "image_client", "generate",
             "--project-id", self.PROJECT_ID,
             "--model", "midjourney-v8.2",
             "--prompt", "five refs",
-            "--source-artifact-id", "art-1",
-            "--ref-artifact-id", "art-2",
-            "--ref-artifact-id", "art-3",
-            "--ref-artifact-id", "art-4",
-            "--ref-artifact-id", "art-5",
+            "--source-artifact-id", "vfa1_01900000-0000-7000-8000-000000000001",
+            "--ref-artifact-id", "vfa1_01900000-0000-7000-8000-000000000003",
+            "--ref-artifact-id", "vfa1_01900000-0000-7000-8000-000000000004",
+            "--ref-artifact-id", "vfa1_01900000-0000-7000-8000-000000000005",
+            "--ref-artifact-id", "vfa1_01900000-0000-7000-8000-000000000006",
         ]
         with patch.object(sys, "argv", argv_over), \
                 patch.object(image_client, "load_config", return_value=("https://studio.invalid/mcp", "fixture")):
@@ -224,14 +233,14 @@ class MidjourneyClientTests(unittest.TestCase):
         def fake_call(base_url, token, name, arguments, timeout=60.0):
             if name in ("image.create", "image.edit"):
                 captured.append((name, dict(arguments)))
-                return {"task_id": "tb-1", "status": "completed", "artifact_id": "art-out"}
+                return {"task_id": "tb-1", "status": "completed", "artifact_id": "vfa1_01900000-0000-7000-8000-000000000009"}
             if name == "image.wait":
                 return {
                     "task_id": "tb-1",
                     "status": "completed",
                     "timed_out": False,
-                    "artifact_id": "art-out",
-                    "result": {"task_id": "tb-1", "artifact_id": "art-out"},
+                    "artifact_id": "vfa1_01900000-0000-7000-8000-000000000009",
+                    "result": {"task_id": "tb-1", "outputs": [dict(artifact_id="vfa1_01900000-0000-7000-8000-000000000009", sha256="a"*64, size_bytes=42)], "artifact_id": "vfa1_01900000-0000-7000-8000-000000000009"},
                 }
             raise AssertionError(f"Unexpected tool: {name}")
 
@@ -324,7 +333,7 @@ class MidjourneyClientTests(unittest.TestCase):
             "image_client", "generate",
             "--project-id", self.PROJECT_ID,
             "--engine", "apimart",
-            "--source-artifact-id", "art-clean-base",
+            "--source-artifact-id", "vfa1_01900000-0000-7000-8000-000000000008",
             "--prompt", "add warm sunset rim light",
         ]
         with patch.object(sys, "argv", argv_auto_edit), \
@@ -339,7 +348,7 @@ class MidjourneyClientTests(unittest.TestCase):
             "image_client", "generate",
             "--project-id", self.PROJECT_ID,
             "--model", "midjourney-v9",
-            "--source-artifact-id", "art-clean-base",
+            "--source-artifact-id", "vfa1_01900000-0000-7000-8000-000000000008",
             "--prompt", "v9 has no native edit model",
         ]
         with patch.object(sys, "argv", argv_bad_v9_edit), \
@@ -349,6 +358,11 @@ class MidjourneyClientTests(unittest.TestCase):
 
 
 class EditComparisonTests(unittest.TestCase):
+    def setUp(self):
+        records = patch.object(image_client, "record_outputs")
+        records.start()
+        self.addCleanup(records.stop)
+
     def test_outside_and_inside(self):
         from PIL import Image
         from mj_compare import compare

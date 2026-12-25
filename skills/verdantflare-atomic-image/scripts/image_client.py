@@ -1,16 +1,8 @@
 #!/usr/bin/env python3
-"""VerdantFlare Image 客户端命令行工具。
-
-支持向 VerdantFlare Studio MCP (`/mcp` JSON-RPC) 或兼容 REST 网关提交原子生图/编辑任务、
-按固定版本复用参考图（`artifact.lookup` / `image.import`）、异步轮询执行状态（`image.status` / `image.result`）、
-通过 Studio 受控路由（`/apps/image/artifacts/{artifact_id}/content`）下载不可变 Artifact 图片并校验 SHA-256 完整性，
-以及提交生成后内容分级评估（`image.rate_content`）。
-"""
-
+"""Studio Image MCP CLI. Artifact exclusively handles original media."""
 from __future__ import annotations
 
 import argparse
-import artifact_reuse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import hashlib
 import json
@@ -25,7 +17,11 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-DEFAULT_BASE_URL = ""
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE if (HERE / "artifact_transfer.py").is_file() else
+                       HERE.parents[1] / "verdantflare-atomic-artifact/scripts"))
+from artifact_transfer import Studio, TransferError, media as artifact_reuse
+
 PROJECT_ID_PATTERN = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
 IMAGE_MAX_BYTES = 20 * 1024 * 1024
 
@@ -78,26 +74,16 @@ def parse_env_file(path: Path) -> dict[str, str]:
 
 
 def load_config() -> tuple[str, str]:
-    """读取 Studio / Image MCP 基础地址与 Bearer Token。"""
-    base_url = (os.environ.get("STUDIO_MCP_URL", "") or os.environ.get("IMAGE_MCP_URL", "")).strip()
-    token = (os.environ.get("STUDIO_MCP_BEARER_TOKEN", "") or os.environ.get("IMAGE_MCP_BEARER_TOKEN", "")).strip()
-
-    if not (base_url and token):
+    """Use a single Studio connection. Never mix credentials from different sources."""
+    config = os.environ
+    if not any(config.get(key) for key in ("STUDIO_MCP_URL", "STUDIO_MCP_BEARER_TOKEN")):
         env_file = find_env_file()
-        if env_file:
-            env_vars = parse_env_file(env_file)
-            if not base_url:
-                base_url = (env_vars.get("STUDIO_MCP_URL", "") or env_vars.get("IMAGE_MCP_URL", "")).strip()
-            if not token:
-                token = (env_vars.get("STUDIO_MCP_BEARER_TOKEN", "") or env_vars.get("IMAGE_MCP_BEARER_TOKEN", "")).strip()
-
-    if not base_url:
-        raise ImageClientError(
-            "未检测到 STUDIO_MCP_URL 或 IMAGE_MCP_URL 配置。请在 .env 文件或环境变量中配置 STUDIO_MCP_URL。"
-        )
-
-    base_url = base_url.rstrip("/")
-    return base_url, token
+        config = parse_env_file(env_file) if env_file else {}
+    endpoint = config.get("STUDIO_MCP_URL", "").strip().rstrip("/")
+    token = config.get("STUDIO_MCP_BEARER_TOKEN", "").strip()
+    if not endpoint or not token or not is_mcp_endpoint(endpoint):
+        raise ImageClientError("缺少完整的 Studio MCP 工作区连接")
+    return endpoint, token
 
 
 def is_mcp_endpoint(base_url: str) -> bool:
@@ -106,129 +92,30 @@ def is_mcp_endpoint(base_url: str) -> bool:
     return parsed.path.rstrip("/").endswith("/mcp")
 
 
-def resolve_studio_root(base_url: str) -> str:
-    """从 Studio `/mcp` 地址还原受控根地址（不含 `/mcp`）。"""
-    clean = base_url.rstrip("/")
-    if clean.endswith("/mcp"):
-        return clean[:-4]
-    return clean
+class ImageStudio(Studio):
+    tools = Studio.tools + ("image.create", "image.edit", "image.inpaint", "image.create_set",
+                            "image.status", "image.result", "image.wait", "image.capabilities",
+                            "image.rate_content", "image.list")
 
 
-def resolve_download_url(base_url: str, artifact_id: str, download_path: str = "") -> str:
-    """将原生 Artifact ID 或 download_path 解析为 Studio 受控下载 URL。"""
-    if is_mcp_endpoint(base_url):
-        root = resolve_studio_root(base_url)
-        if download_path:
-            dp = download_path.strip()
-            if dp.startswith("/apps/image/"):
-                return f"{root}{dp}"
-            if dp.startswith("/image/"):
-                return f"{root}/apps{dp}"
-            if dp.startswith("/artifacts/"):
-                return f"{root}/apps/image{dp}"
-        return f"{root}/apps/image/artifacts/{artifact_id}/content"
-    return f"{base_url.rstrip('/')}/artifacts/{artifact_id}/content"
-
-
-def make_request(
-    url: str,
-    method: str = "GET",
-    token: str = "",
-    data: dict[str, Any] | None = None,
-    timeout: float = 30.0,
-) -> tuple[int, dict[str, Any] | bytes]:
-    """发起 HTTP 请求并处理响应。"""
-    headers = {
-        "Accept": "application/json",
-        "User-Agent": "VerdantFlare-ImageClient/1.1",
-    }
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
-
-    body_bytes = None
-    if data is not None:
-        headers["Content-Type"] = "application/json; charset=utf-8"
-        body_bytes = json.dumps(data, ensure_ascii=False).encode("utf-8")
-
-    for attempt in range(4):
-        req = urllib.request.Request(url, data=body_bytes, headers=headers, method=method)
-        try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                status = resp.status
-                content_type = resp.headers.get("Content-Type", "")
-                content = resp.read()
-                if "application/json" in content_type:
-                    try:
-                        return status, json.loads(content.decode("utf-8"))
-                    except Exception:
-                        return status, {"raw": content.decode("utf-8", errors="replace")}
-                return status, content
-        except urllib.error.HTTPError as e:
-            if e.code in (502, 503, 504) and attempt < 3:
-                time.sleep(1.5 * (attempt + 1))
-                continue
-            err_body = e.read()
-            try:
-                parsed = json.loads(err_body.decode("utf-8"))
-            except Exception:
-                parsed = {"error": f"HTTP {e.code}: {e.reason}", "raw": err_body.decode("utf-8", errors="replace")}
-            return e.code, parsed
-        except Exception as e:
-            if attempt < 3:
-                time.sleep(1.5 * (attempt + 1))
-                continue
-            raise ImageClientError(f"请求失败: {e}") from e
-    return 502, {"error": "HTTP 502: Bad Gateway"}
-
-
-def call_mcp_tool(
-    base_url: str,
-    token: str,
-    name: str,
-    arguments: dict[str, Any],
-    timeout: float = 60.0,
-) -> dict[str, Any]:
-    """向 Studio `/mcp` JSON-RPC 网关调用指定工具并解析结果。"""
-    payload = {
-        "jsonrpc": "2.0",
-        "id": int(time.time() * 1000) % 1000000000,
-        "method": "tools/call",
-        "params": {
-            "name": name,
-            "arguments": arguments,
-        },
-    }
-    status_code, res = make_request(base_url, method="POST", token=token, data=payload, timeout=timeout)
-    if status_code != 200 or not isinstance(res, dict):
-        raise ImageClientError(f"MCP 工具 {name} 调用失败 (HTTP {status_code}): {res}")
-
-    if "error" in res and res["error"]:
-        raise ImageClientError(f"MCP 工具 {name} 返回 JSON-RPC 错误: {res['error']}")
-
-    result = res.get("result", {})
-    if not isinstance(result, dict):
-        raise ImageClientError(f"MCP 工具 {name} 返回无效 result: {res}")
-
-    if result.get("isError"):
-        content_list = result.get("content", [])
-        err_text = content_list[0].get("text", "") if content_list and isinstance(content_list[0], dict) else str(result)
-        raise ImageClientError(f"MCP 工具 {name} 执行报错: {err_text}")
-
-    structured = result.get("structuredContent")
-    if isinstance(structured, dict):
-        return structured
-
-    content_list = result.get("content", [])
-    if content_list and isinstance(content_list[0], dict):
-        text = content_list[0].get("text", "")
-        if text:
-            try:
-                parsed = json.loads(text)
-                if isinstance(parsed, dict):
-                    return parsed
-            except Exception:
-                return {"raw_text": text}
-    return result
+def call_mcp_tool(base_url, token, name, arguments, timeout=60.0):
+    """Discover an exact route before submission. Never replay a failed submission."""
+    try:
+        studio = ImageStudio(connection=(base_url, token), timeout=timeout)
+        if name in Studio.tools:
+            return studio.call(name, arguments)
+        schema = studio.schema(name)
+        if schema.get("additionalProperties") is False and arguments.keys() - schema.get("properties", {}).keys():
+            raise ImageClientError(f"{name} 当前目录不支持请求参数，未提交")
+        if name in studio.direct:
+            return studio._tool(name, arguments)
+        return studio._tool("studio.invoke_tool", dict(name=name, arguments=arguments))
+    except TransferError as exc:
+        if name == "image.wait" and str(exc) in ("tool_unavailable", "exact_tool_unavailable"):
+            raise ImageClientError("image.wait not registered") from exc
+        raise ImageClientError(f"{name} 调用失败，请核对原任务 ({exc})") from exc
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        raise ImageClientError(f"{name} 响应未确认，请按原任务恢复") from exc
 
 
 def calculate_sha256(data: bytes) -> str:
@@ -342,57 +229,17 @@ def cmd_stats(args: argparse.Namespace) -> int:
             print(f"[-] 获取 MCP 能力失败: {e}", file=sys.stderr)
             return 1
 
-    stats_url = f"{base_url}/api/tasks/stats"
-    status, res = make_request(stats_url, method="GET", token=token)
-    if status != 200:
-        print(f"[-] 获取指标失败 (HTTP {status}): {res}", file=sys.stderr)
-        return 1
-    print(json.dumps(res, indent=2, ensure_ascii=False))
-    return 0
+    raise ImageClientError("请使用 Studio MCP")
 
 
-def cmd_list(args: argparse.Namespace) -> int:
-    """列出任务列表（兼容 REST 接口）。"""
+def cmd_list(args):
     base_url, token = load_config()
-    if is_mcp_endpoint(base_url):
-        print("[-] 当前 Studio `/mcp` 网关未注册 `image.list`，请使用 `status <task_id>` 查询已知任务。", file=sys.stderr)
-        return 1
-
-    query = {}
-    if args.project_id:
-        query["project_id"] = validate_project_id(args.project_id)
-    if args.engine:
-        query["engine"] = args.engine
-    if args.status:
-        query["status"] = args.status
-    if args.limit:
-        query["limit"] = str(args.limit)
-
-    qs = urllib.parse.urlencode(query)
-    url = f"{base_url}/api/tasks" + (f"?{qs}" if qs else "")
-
-    status, res = make_request(url, method="GET", token=token)
-    if status != 200:
-        print(f"[-] 查询任务列表失败 (HTTP {status}): {res}", file=sys.stderr)
-        return 1
-
-    if args.json:
-        print(json.dumps(res, indent=2, ensure_ascii=False))
-        return 0
-
-    tasks = res.get("tasks", [])
-    total = res.get("total", len(tasks))
-    print(f"[*] 共查询到 {total} 笔任务 (当前展示前 {len(tasks)} 笔):")
-    print(f"{'TASK ID':<22} {'STATUS':<12} {'ENGINE':<8} {'MODEL':<20} {'DURATION':<10} {'PROMPT'}")
-    print("-" * 90)
-    for t in tasks:
-        tid = t.get("task_id", "")
-        st = t.get("status", "")
-        eng = t.get("engine", "")
-        mod = t.get("model") or "-"
-        dur = f"{t.get('duration_seconds', 0.0):.1f}s"
-        p = (t.get("prompt_preview") or "").replace("\n", " ")[:35]
-        print(f"{tid:<22} {st:<12} {eng:<8} {mod:<20} {dur:<10} {p}")
+    params = {k: getattr(args, k) for k in ("project_id", "engine", "status", "limit") if getattr(args, k)}
+    if "project_id" in params:
+        validate_project_id(params["project_id"])
+    result = call_mcp_tool(base_url, token, "image.list", params)
+    print(json.dumps([{key: row.get(key) for key in ("task_id", "project_id", "status", "phase")}
+                      for row in result.get("tasks", [])], ensure_ascii=False))
     return 0
 
 
@@ -411,22 +258,96 @@ def _is_wait_unsupported_error(exc: Exception) -> bool:
     )
 
 
-def _merge_completed_status_and_result(
-    base_url: str,
-    token: str,
-    task_id: str,
-    status_res: dict[str, Any],
-) -> dict[str, Any]:
-    embedded = status_res.get("result")
-    if isinstance(embedded, dict) and embedded.get("artifact_id"):
-        res_data = embedded
-    else:
-        res_data = call_mcp_tool(base_url, token, "image.result", {"task_id": task_id}, timeout=30.0)
-    merged = dict(status_res)
-    merged.update(res_data)
-    if "artifact_id" not in merged and isinstance(merged.get("artifact"), dict):
-        merged["artifact_id"] = merged["artifact"].get("artifact_id")
-    return merged
+def image_outputs(payload, project_id, task_id):
+    """Verify the whole visible output list before publishing any candidate."""
+    if (not isinstance(payload, dict) or payload.get("task_id") != task_id
+            or payload.get("project_id", project_id) != project_id
+            or payload.get("archive_required") or payload.get("can_recover")
+            or payload.get("status") not in (None, "completed") and
+            payload.get("error_code") != "partial_persistence"):
+        raise ImageClientError(f"结果未归档或范围不符，请按原任务 {task_id} 恢复")
+    slots = payload.get("outputs", [payload])
+    if not isinstance(slots, list) or not slots or any(
+            payload.get(k, len(slots)) != len(slots) for k in ("received_count", "available_count")):
+        raise ImageClientError(f"候选回执不完整，请按原任务 {task_id} 恢复")
+    outputs = []
+    seen = set()
+    for position, slot in enumerate(slots):
+        if not isinstance(slot, dict) or slot.get("delivery") == "original_only":
+            raise ImageClientError("候选尚未通过交付核验")
+        index = slot.get("index", slot.get("output_index", position))
+        if type(index) is not int or index < 0 or index in seen:
+            raise ImageClientError("候选序号冲突")
+        seen.add(index)
+        try:
+            info = artifact_reuse.receipt(dict(artifact_id=slot.get("artifact_id"),
+                sha256=slot.get("sha256"), size=slot.get("size_bytes", slot.get("size"))))
+        except ValueError as exc:
+            raise ImageClientError(f"缺少固定回执，请查询原任务 {task_id}") from exc
+        if (slot.get("size", info["size"]) != info["size"]
+                or slot.get("media_type", slot.get("mime", "image/png")) not in
+                ("image/png", "image/jpeg", "image/webp")):
+            raise ImageClientError("图片回执不一致")
+        outputs.append(dict(index=index, **info))
+    for field in ("artifact_id", "sha256", "size", "size_bytes"):
+        if field in payload and payload[field] != outputs[0]["size" if field == "size_bytes" else field]:
+            raise ImageClientError("主图与候选回执不一致")
+    return outputs
+
+
+def record_outputs(project_id, task_id, outputs):
+    folder = Path(".tmp/image-receipts")
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if folder.is_symlink() or not folder.resolve().is_relative_to(Path.cwd()):
+        raise ImageClientError("回执目录不安全")
+    for item in outputs:
+        key = hashlib.sha256(json.dumps([project_id, task_id, item["index"]]).encode()).hexdigest()
+        target = folder / (key + ".json")
+        record = dict(project_id=project_id, task_id=task_id, **item)
+        data = (json.dumps(record, sort_keys=True) + "\n").encode()
+        with tempfile.NamedTemporaryFile(dir=folder, delete=False) as stream:
+            tmp = Path(stream.name)
+            try:
+                stream.write(data)
+                stream.close()
+                try:
+                    if os.name == "nt":
+                        os.rename(tmp, target)
+                    else:
+                        os.link(tmp, target)
+                except FileExistsError:
+                    if target.is_symlink() or target.read_bytes() != data:
+                        raise ImageClientError("固定输出与已有回执冲突")
+            finally:
+                stream.close()
+                tmp.unlink(missing_ok=True)
+        print(json.dumps(dict(record, receipt_path=target.as_posix()), ensure_ascii=False))
+
+
+def _merge_completed_status_and_result(base_url, token, task_id, status_res, project_id):
+    if status_res.get("task_id") != task_id or status_res.get("project_id", project_id) != project_id:
+        raise ImageClientError("任务身份或项目不匹配")
+    result = status_res.get("result")
+    if not isinstance(result, dict) or not result.get("outputs"):
+        result = call_mcp_tool(base_url, token, "image.result", {"task_id": task_id}, timeout=30.0)
+    outputs = image_outputs(result, project_id, task_id)
+    record_outputs(project_id, task_id, outputs)
+    return dict(task_id=task_id, project_id=project_id, status=status_res["status"],
+                artifact_id=outputs[0]["artifact_id"], outputs=outputs,
+                duration_seconds=result.get("duration_seconds"),
+                error_code=status_res.get("error_code") or result.get("error_code"))
+
+
+def collect_files(base_url, token, record, output, revision, ratio="", resolution=""):
+    if not output:
+        return
+    primary = Path(output)
+    for n, receipt in enumerate(record["outputs"]):
+        dest = primary if not n else primary.with_name(
+            f"{primary.stem}.candidate-{receipt['index']}{primary.suffix}")
+        download_artifact(base_url, token, receipt["artifact_id"], dest,
+                          project_id=record["project_id"], revision_id=revision, expected=receipt,
+                          requested_aspect_ratio=ratio, requested_resolution=resolution)
 
 
 def poll_task_completion(
@@ -442,7 +363,9 @@ def poll_task_completion(
     start_time = time.time()
     last_status = ""
     mcp_mode = is_mcp_endpoint(base_url)
-    can_use_wait = mcp_mode and use_long_poll
+    if not mcp_mode:
+        raise ImageClientError("请使用 Studio MCP")
+    can_use_wait = use_long_poll
 
     while True:
         elapsed = time.time() - start_time
@@ -476,13 +399,11 @@ def poll_task_completion(
                 last_status = curr_status
                 print(f"[*] 任务状态: {curr_status} (已耗时 {time.time() - start_time:.1f}s)")
 
-            if curr_status == "completed":
-                return _merge_completed_status_and_result(base_url, token, task_id, status_res)
-            if curr_status == "failed" and status_res.get("error_code") == "partial_persistence":
-                result = status_res.get("result")
-                if not isinstance(result, dict):
-                    result = call_mcp_tool(base_url, token, "image.result", {"task_id": task_id})
-                return {**status_res, **result}
+            if curr_status == "completed" or (
+                    curr_status == "failed" and status_res.get("error_code") == "partial_persistence"):
+                return _merge_completed_status_and_result(base_url, token, task_id, status_res, project_id)
+            if curr_status in ("collection_failed", "submission_unknown", "archive_required"):
+                raise ImageClientError(f"请按原任务 {task_id} 恢复，禁止重复下单")
             if curr_status in ("failed", "canceled"):
                 err = status_res.get("error") or "未知错误"
                 raise ImageClientError(f"任务已终结 ({curr_status}): {err}")
@@ -498,154 +419,59 @@ def poll_task_completion(
             if can_use_wait:
                 # 服务端已阻塞等待一个窗口，未终态时立即续等，无需额外本地 sleep
                 continue
-        else:
-            query = {"project_id": project_id, "limit": "50"}
-            url = f"{base_url}/api/tasks?{urllib.parse.urlencode(query)}"
-            status_code, res = make_request(url, method="GET", token=token)
-            if status_code == 200 and isinstance(res, dict):
-                tasks = res.get("tasks", [])
-                target = next((t for t in tasks if t.get("task_id") == task_id), None)
-                if target:
-                    curr_status = target.get("status", "")
-                    if curr_status != last_status:
-                        last_status = curr_status
-                        print(f"[*] 任务状态: {curr_status} (已耗时 {elapsed:.1f}s)")
-
-                    if curr_status == "completed":
-                        return target
-                    if curr_status in ("failed", "canceled"):
-                        err = target.get("error") or "未知错误"
-                        raise ImageClientError(f"任务已终结 ({curr_status}): {err}")
-
         time.sleep(poll_interval)
 
 
-def download_artifact(
-    base_url: str,
-    token: str,
-    artifact_id: str,
-    output_path: Path,
-    expected_sha256: str = "",
-    download_path: str = "",
-    requested_aspect_ratio: str = "",
-    requested_resolution: str = "",
-    station_receipt: dict | None = None,
-) -> str:
-    """从服务端受控路由下载产物并校验哈希，返回实际 SHA-256。"""
-    if station_receipt is not None:
+def fixed_image(ident):
+    if not isinstance(ident, str) or not ident.startswith("vfa1_") or not PROJECT_ID_PATTERN.fullmatch(ident[5:]):
+        raise ImageClientError("图片必须使用固定版本 artifact_id")
+    return ident
+
+
+def verify_images(base_url, token, project_id, ids):
+    for ident in dict.fromkeys(filter(None, ids)):
+        hit = call_mcp_tool(base_url, token, "artifact.lookup",
+                            dict(project_id=project_id, artifact_id=fixed_image(ident)))
         try:
-            info = artifact_reuse.receipt(station_receipt)
-            if expected_sha256 and info["sha256"] != expected_sha256.lower():
-                raise ImageClientError("回执与所选图片不符")
+            info = artifact_reuse.receipt(hit)
+            if (info["artifact_id"] != ident or hit.get("status") != "hit"
+                    or set(hit) != set(info) | {"status", "mime"}
+                    or hit["mime"] not in ("image/png", "image/jpeg", "image/webp")):
+                raise ValueError()
+        except (TypeError, ValueError) as exc:
+            raise ImageClientError("项目内无法确认固定图片版本") from exc
 
-            def fetch(stream):
-                if artifact_id.startswith("vfa1_"):
-                    path = urllib.parse.urlsplit(download_path)
-                    if (not is_mcp_endpoint(base_url) or artifact_id != info["artifact_id"] or path.scheme
-                            or path.netloc or path.fragment or path.path != f"/v2/artifacts/{artifact_id[5:]}/content"):
-                        raise ImageClientError("无效的受控下载路径")
-                    url = resolve_studio_root(base_url) + download_path
-                    req = urllib.request.Request(url, headers={"Authorization": "Bearer " + token})
-                    with urllib.request.build_opener(_NoRedirect()).open(req, timeout=60) as response:
-                        if response.status != 200:
-                            raise ImageClientError("原件下载失败")
-                        stream.write(response.read(info["size"] + 1))
-                    return
-                url = resolve_download_url(base_url, artifact_id, download_path)
-                status, data = make_request(url, method="GET", token=token, timeout=60.0)
-                if status != 200 or not isinstance(data, bytes):
-                    raise ImageClientError("原件下载失败")
-                stream.write(data)
 
-            path, meta = artifact_reuse.download_pair(output_path, info, fetch)
-            image = inspect_image_bytes(path.read_bytes())
-            for warning in check_resolution_and_aspect_ratio(image["width"], image["height"],
-                                                            requested_aspect_ratio, requested_resolution):
-                print(f"[!] 规格偏差告警: {warning}", file=sys.stderr)
-            print(json.dumps({"path": str(path), "sidecar": str(meta), **info}, ensure_ascii=False))
-            return info["sha256"]
-        except (ValueError, OSError) as exc:
-            raise ImageClientError("图片与配套 JSON 交付不完整，请按原版本恢复") from exc
-    if Path(str(output_path) + ".json").exists():
-        raise ImageClientError("目标已有身份文件，缺少可信原件回执")
-    print("[!] 未取得中央版本，只交付原生文件，未登记", file=sys.stderr)
-    if expected_sha256 and output_path.is_file():
-        existing_sha = calculate_sha256(output_path.read_bytes())
-        if existing_sha.lower() == expected_sha256.lower():
-            print(f"[*] 已核验现有文件: {output_path}")
-            return existing_sha
-    dl_url = resolve_download_url(base_url, artifact_id, download_path=download_path)
-    print(f"[*] 正在下载产物: {dl_url}")
-    status_code, content = make_request(dl_url, method="GET", token=token, timeout=60.0)
-    if status_code != 200 or not isinstance(content, bytes):
-        raise ImageClientError(f"产物下载失败 (HTTP {status_code}): {content}")
+def download_artifact(base_url, token, artifact_id, output_path, *, project_id, revision_id,
+                      expected=None, expected_sha256="", requested_aspect_ratio="", requested_resolution=""):
+    fixed_image(artifact_id)
+    validate_project_id(project_id)
+    if not revision_id:
+        raise ImageClientError("缺少获权项目修订，请保留固定回执，取得修订后用 download 取件")
+    validate_project_id(revision_id)
 
-    actual_sha = calculate_sha256(content)
-    if expected_sha256 and actual_sha.lower() != expected_sha256.lower():
-        raise ImageClientError(
-            f"SHA-256 哈希校验不匹配! 期望: {expected_sha256}, 实际: {actual_sha}"
-        )
+    def read(name, args):
+        data = call_mcp_tool(base_url, token, name, args)
+        if (data.get("mime") not in ("image/png", "image/jpeg", "image/webp")
+                or type(data.get("size")) is not int or not 0 < data["size"] <= 32 << 20
+                or expected_sha256 and expected_sha256.lower() != data.get("sha256")):
+            raise ImageClientError("图片版本回执不匹配")
+        return data
 
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(dir=output_path.parent, delete=False) as pending:
-        pending_path = Path(pending.name)
+    def get(target, stream, size):
+        Studio(connection=(base_url, token)).get(target, stream, size)
+
     try:
-        pending_path.write_bytes(content)
-        os.replace(pending_path, output_path)
-    finally:
-        pending_path.unlink(missing_ok=True)
-    img_info = inspect_image_bytes(content)
-    dim_str = (
-        f", 尺寸: {img_info['width']}x{img_info['height']}, MIME: {img_info['mime_type']}"
-        if img_info.get("width") and img_info.get("height")
-        else ""
-    )
-    print(f"[+] 图像已保存至: {output_path} (大小: {len(content):,} bytes{dim_str}, SHA-256: {actual_sha})")
-    spec_warnings = check_resolution_and_aspect_ratio(
-        img_info.get("width"),
-        img_info.get("height"),
-        requested_aspect_ratio=requested_aspect_ratio,
-        requested_resolution=requested_resolution,
-    )
-    for w_msg in spec_warnings:
-        print(f"[!] 规格偏差告警: {w_msg}", file=sys.stderr)
-    return actual_sha
-
-
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        raise ImageClientError("拒绝转发受控传输凭据")
-
-
-def _image_binding(project_id, filename, info, call):
-    result = call("image.import", dict(project_id=project_id, filename=filename,
-                                       expected_sha256=info["sha256"], artifact_id=info["artifact_id"]))
-    asset = result.get("artifact")
-    if (result.get("status") != "completed" or result.get("project_id") != project_id
-            or result.get("source_verification") != "station_artifact" or result.get("artifact_id") != info["artifact_id"]
-            or not isinstance(asset, dict) or not re.fullmatch(r"art-[0-9a-f]{16}", str(asset.get("artifact_id")))
-            or asset.get("sha256") != info["sha256"] or asset.get("size_bytes") != info["size"]):
-        raise ImageClientError("Image 绑定回执不匹配，禁止改走字节上传")
-    return result
-
-
-def _native_image(base_url, token, project_id, ident):
-    if not ident or not ident.startswith("vfa1_"):
-        return ident
-    if not is_mcp_endpoint(base_url):
-        raise ImageClientError("请使用支持固定版本的 Studio MCP")
-    def call(name, params):
-        return call_mcp_tool(base_url, token, name, params)
-    try:
-        response = call("artifact.lookup", {"artifact_id": ident, "project_id": project_id})
-        info = artifact_reuse.receipt(response)
-        suffix = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp"}.get(response.get("mime"))
-        if not suffix or info["artifact_id"] != ident or response.get("status") != "hit":
-            raise ImageClientError("无法核验图片原件")
-        binding = _image_binding(project_id, "reference" + suffix, info, call)
-        return binding["artifact"]["artifact_id"]
-    except ValueError as exc:
-        raise ImageClientError("无效的图片版本回执") from exc
+        result = artifact_reuse.download(read, get, output_path, artifact_id, project_id=project_id,
+                                         revision_id=revision_id, expected=expected)
+        image = inspect_image_bytes(result["path"].read_bytes())
+        for warning in check_resolution_and_aspect_ratio(image["width"], image["height"],
+                                                        requested_aspect_ratio, requested_resolution):
+            print(f"[!] 规格偏差告警: {warning}", file=sys.stderr)
+        print(json.dumps(result, default=str, ensure_ascii=False))
+        return result["sha256"]
+    except (OSError, ValueError, TransferError) as exc:
+        raise ImageClientError("图片与 JSON 未完成核验，请按原版本恢复") from exc
 
 
 def upload_artifact_file(base_url: str, token: str, project_id: str, file_path: Path,
@@ -665,19 +491,14 @@ def upload_artifact_file(base_url: str, token: str, project_id: str, file_path: 
         return call_mcp_tool(base_url, token, name, params, timeout=timeout)
 
     def put(path, stream, size):
-        request = urllib.request.Request(resolve_studio_root(base_url) + path, data=stream, method="PUT",
-            headers={"Authorization": "Bearer " + token, "Content-Type": "application/octet-stream",
-                     "Content-Length": str(size)})
-        with urllib.request.build_opener(_NoRedirect()).open(request, timeout=timeout) as response:
-            if response.status not in (200, 201, 202, 204):
-                raise ImageClientError("请按原请求恢复图片登记")
+        Studio(connection=(base_url, token), timeout=timeout).put(path, stream, size)
 
     try:
         state = Path.home() / ".cache" / "verdantflare" / "image-imports"
         info = artifact_reuse.resolve(call, project_id, path=file_path, mime=mime, put=put, confirmed_sha256=confirmed_sha256,
             write_id=lambda sha: artifact_reuse.import_write_id(state, project_id, sha, mime))
-        return _image_binding(project_id, file_path.name, info, call)
-    except (ValueError, OSError) as exc:
+        return info
+    except (ValueError, OSError, TransferError) as exc:
         raise ImageClientError("图片引用未确认，恢复原请求后再试") from exc
 
 
@@ -813,14 +634,15 @@ def prepare_selection(args, base_url, token, project_id, engine, model):
         with tempfile.TemporaryDirectory() as tmp:
             source = Path(local) if local else Path(tmp) / "source.png"
             if not local:
-                download_artifact(base_url, token, source_id, source)
+                download_artifact(base_url, token, source_id, source, project_id=project_id,
+                                  revision_id=getattr(args, "revision_id", None))
             dest = Path(args.mask_output) if args.mask_output else Path(tmp) / "selection.png"
             build(source, dest, mode, args.face_model or os.getenv("VF_FACE_LANDMARKER_MODEL"),
                   args.face_index, custom)
             result = upload_artifact_file(base_url=base_url, token=token, project_id=project_id, file_path=dest)
     except (ImportError, OSError, ValueError, RuntimeError) as exc:
         raise ImageClientError(f"无法准备选区: {exc}") from exc
-    aid = result.get("artifact", {}).get("artifact_id") or result.get("artifact_id")
+    aid = fixed_image(result.get("artifact_id"))
     if not aid:
         raise ImageClientError("遮罩导入未返回 Artifact ID")
     print(f"[+] 选区遮罩 {aid}")
@@ -828,8 +650,15 @@ def prepare_selection(args, base_url, token, project_id, engine, model):
 
 
 def cmd_generate(args: argparse.Namespace) -> int:
-    """提交原子生图/编辑任务（统一经由 Studio Image MCP 或兼容 REST 网关）。"""
+    """提交 Studio Image MCP 任务。"""
     base_url, token = load_config()
+    if not is_mcp_endpoint(base_url):
+        raise ImageClientError("请使用 Studio MCP，禁止旧接口传输图片")
+    if getattr(args, "cref", "") or any(not re.fullmatch(r"[0-9]+|random", code, re.I)
+                                        for code in (getattr(args, "sref", "") or "").split()):
+        raise ImageClientError("不接受 URL 参考，只支持数字风格码或 random")
+    if getattr(args, "source_artifact_id", "") and getattr(args, "image", ""):
+        raise ImageClientError("底图只能指定文件或固定 ID 之一")
     prompt = args.prompt.strip()
     if not prompt:
         print("[-] 错误: --prompt 不能为空", file=sys.stderr)
@@ -890,9 +719,11 @@ def cmd_generate(args: argparse.Namespace) -> int:
     for field in ("source_artifact_id", "mask_artifact_id"):
         ident = getattr(args, field, None)
         if ident:
-            setattr(args, field, _native_image(base_url, token, project_id, ident))
-    args.ref_artifact_ids = [_native_image(base_url, token, project_id, ref)
+            setattr(args, field, fixed_image(ident))
+    args.ref_artifact_ids = [fixed_image(ref)
                              for ref in getattr(args, "ref_artifact_ids", None) or []]
+    verify_images(base_url, token, project_id, [getattr(args, "source_artifact_id", None),
+                  getattr(args, "mask_artifact_id", None), *args.ref_artifact_ids])
     selection = prepare_selection(args, base_url, token, project_id, engine, resolved_model)
     source_artifact_id = getattr(args, "source_artifact_id", "") or ""
     if getattr(args, "image", None):
@@ -900,7 +731,7 @@ def cmd_generate(args: argparse.Namespace) -> int:
         if not img_path.is_file():
             print(f"[-] 错误: 参考底图不存在: {img_path}", file=sys.stderr)
             return 1
-        print(f"[*] 正在将本地参考图导入至 Image MCP 服务: {img_path.name}...")
+        print(f"[*] 正在将本地参考图交给 Artifact 核验: {img_path.name}...")
         try:
             upload_res = upload_artifact_file(
                 base_url=base_url,
@@ -912,13 +743,12 @@ def cmd_generate(args: argparse.Namespace) -> int:
             print(f"[-] 上传参考底图失败: {e}", file=sys.stderr)
             return 1
 
-        artifact_data = upload_res.get("artifact", {})
-        source_artifact_id = artifact_data.get("artifact_id", "") or upload_res.get("artifact_id", "")
+        source_artifact_id = fixed_image(upload_res.get("artifact_id"))
         if not source_artifact_id:
             print(f"[-] 上传响应中未包含有效的 artifact_id: {upload_res}", file=sys.stderr)
             return 1
         print(
-            f"[+] 本地主参考图已通过 MCP 登记为受控 Artifact: {source_artifact_id} (SHA-256: {artifact_data.get('sha256', '')[:16]}...)"
+            f"[+] 本地主参考图已通过 MCP 登记为受控 Artifact: {source_artifact_id} (SHA-256: {upload_res.get('sha256', '')[:16]}...)"
         )
 
     ref_artifact_ids: list[str] = []
@@ -932,7 +762,7 @@ def cmd_generate(args: argparse.Namespace) -> int:
             if not r_path.is_file():
                 print(f"[-] 错误: 附加参考底图不存在: {r_path}", file=sys.stderr)
                 return 1
-            print(f"[*] 正在将附加参考图导入至 Image MCP 服务: {r_path.name}...")
+            print(f"[*] 正在将附加参考图交给 Artifact 核验: {r_path.name}...")
             try:
                 upload_res = upload_artifact_file(
                     base_url=base_url,
@@ -943,7 +773,7 @@ def cmd_generate(args: argparse.Namespace) -> int:
             except ImageClientError as e:
                 print(f"[-] 上传附加参考图失败: {e}", file=sys.stderr)
                 return 1
-            rid = upload_res.get("artifact", {}).get("artifact_id", "") or upload_res.get("artifact_id", "")
+            rid = fixed_image(upload_res.get("artifact_id"))
             if rid and rid != source_artifact_id and rid not in ref_artifact_ids:
                 ref_artifact_ids.append(rid)
                 print(f"[+] 附加参考图已登记为受控 Artifact: {rid}")
@@ -955,172 +785,99 @@ def cmd_generate(args: argparse.Namespace) -> int:
         if total_mj_refs > 4:
             raise ImageClientError("Midjourney Edit 最多支持 4 张参考图（主图 + 附加参考图合计不超过 4 张）")
 
-    mcp_mode = is_mcp_endpoint(base_url)
-    if engine == "midjourney" and not mcp_mode:
-        raise ImageClientError("Midjourney membership requires the Studio MCP endpoint")
-
-    if mcp_mode:
-        tool_name = "image.edit" if source_artifact_id else "image.create"
-        mcp_args: dict[str, Any] = {
-            "project_id": project_id,
-            "idempotency_key": idempotency_key,
-            "prompt": prompt,
-            "engine": engine,
-            "model": resolved_model,
-            "aspect_ratio": args.aspect_ratio,
-            "resolution": args.resolution,
-            "quality": target_quality,
-            "background": background,
-        }
-        if source_artifact_id:
-            mcp_args["source_artifact_id"] = source_artifact_id
-        if ref_artifact_ids:
-            mcp_args["reference_artifact_ids"] = ref_artifact_ids
-        if engine in ("codex", "gemini", "grok", "apimart"):
-            mcp_args["budget_limit"] = getattr(args, "budget_limit", None) or "1.00"
-        if engine in ("apimart", "midjourney"):
-            for key in ("quality", "resolution", "background"):
-                mcp_args.pop(key, None)
-            if getattr(args, "upscale", None):
-                mcp_args["upscale"] = args.upscale.lower()
-            for attr, key in (
-                ("stylize", "stylize"),
-                ("chaos", "chaos"),
-                ("weird", "weird"),
-                ("seed", "seed"),
-                ("sref", "sref"),
-                ("sw", "sw"),
-                ("cref", "cref"),
-                ("cw", "cw"),
-                ("personalize", "personalize"),
-                ("negative_prompt", "negative_prompt"),
-                ("upscale_index", "upscale_index"),
-            ):
-                val = getattr(args, attr, None)
-                if val is not None and val != "":
-                    mcp_args[key] = val
-            if effective_raw:
-                mcp_args["raw"] = True
-            if effective_hd:
-                mcp_args["hd"] = True
-            if effective_thinking:
-                mcp_args["thinking"] = True
-        if engine == "midjourney" and getattr(args, "budget_limit", None) is not None:
+    tool_name = "image.edit" if source_artifact_id else "image.create"
+    mcp_args: dict[str, Any] = {
+        "project_id": project_id,
+        "idempotency_key": idempotency_key,
+        "prompt": prompt,
+        "engine": engine,
+        "model": resolved_model,
+        "aspect_ratio": args.aspect_ratio,
+        "resolution": args.resolution,
+        "quality": target_quality,
+        "background": background,
+    }
+    if source_artifact_id:
+        mcp_args["source_artifact_id"] = source_artifact_id
+    if ref_artifact_ids:
+        mcp_args["reference_artifact_ids"] = ref_artifact_ids
+    if engine in ("codex", "gemini", "grok", "apimart") and getattr(args, "budget_limit", None) is not None:
+        mcp_args["budget_limit"] = args.budget_limit
+    if engine in ("apimart", "midjourney"):
+        for key in ("quality", "resolution", "background"):
+            mcp_args.pop(key, None)
+        if getattr(args, "upscale", None):
+            mcp_args["upscale"] = args.upscale.lower()
+        for attr, key in (
+            ("stylize", "stylize"),
+            ("chaos", "chaos"),
+            ("weird", "weird"),
+            ("seed", "seed"),
+            ("sref", "sref"),
+            ("sw", "sw"),
+            ("cw", "cw"),
+            ("personalize", "personalize"),
+            ("negative_prompt", "negative_prompt"),
+            ("upscale_index", "upscale_index"),
+        ):
+            val = getattr(args, attr, None)
+            if val is not None and val != "":
+                mcp_args[key] = val
+        if effective_raw:
+            mcp_args["raw"] = True
+        if effective_hd:
+            mcp_args["hd"] = True
+        if effective_thinking:
+            mcp_args["thinking"] = True
+    if engine == "midjourney" and getattr(args, "budget_limit", None) is not None:
+        mcp_args["budget_limit"] = args.budget_limit
+        mcp_args["budget_unit"] = "gpu_minutes"
+    if engine == "google-flow":
+        for key in ("quality", "resolution"):
+            mcp_args.pop(key)
+        if args.budget_limit:
             mcp_args["budget_limit"] = args.budget_limit
-            mcp_args["budget_unit"] = "gpu_minutes"
-        if engine == "google-flow":
-            for key in ("quality", "resolution"):
-                mcp_args.pop(key)
-            if args.budget_limit:
-                mcp_args["budget_limit"] = args.budget_limit
-            if getattr(args, "upscale", None):
-                mcp_args["upscale"] = args.upscale.lower()
-        if getattr(args, "channel_account_id", ""):
-            mcp_args["channel_account_id"] = args.channel_account_id
-        if getattr(args, "session_id", ""):
-            mcp_args["session_id"] = args.session_id.strip()
-        if getattr(args, "continue_from_task_id", ""):
-            mcp_args["continue_from_task_id"] = args.continue_from_task_id.strip()
-        if getattr(args, "session_mode", None):
-            mcp_args["session_mode"] = args.session_mode
-        if getattr(args, "allow_multi_image", False):
-            mcp_args["allow_multi_image"] = True
+        if getattr(args, "upscale", None):
+            mcp_args["upscale"] = args.upscale.lower()
+    if getattr(args, "channel_account_id", ""):
+        mcp_args["channel_account_id"] = args.channel_account_id
+    if getattr(args, "session_id", ""):
+        mcp_args["session_id"] = args.session_id.strip()
+    if getattr(args, "continue_from_task_id", ""):
+        mcp_args["continue_from_task_id"] = args.continue_from_task_id.strip()
+    if getattr(args, "session_mode", None):
+        mcp_args["session_mode"] = args.session_mode
+    if getattr(args, "allow_multi_image", False):
+        mcp_args["allow_multi_image"] = True
 
-        if getattr(args, "edit_add", False):
-            if len(ref_artifact_ids) != 1:
-                raise ImageClientError("Add 需要一张独立参考图")
-            mcp_args["edit_add"] = True
-            mcp_args.pop("aspect_ratio", None)
-        if selection:
-            if len(ref_artifact_ids) != 1 or selection in [source_artifact_id, *ref_artifact_ids]:
-                raise ImageClientError("选区、底图和身份参考必须是三个独立输入")
-            tool_name = "image.inpaint"
-            mcp_args.pop("aspect_ratio", None)
-            mcp_args["mask_artifact_id"] = selection
-            extra = set(mcp_args) - {"engine", "model", "project_id", "idempotency_key", "prompt",
-                                     "source_artifact_id", "mask_artifact_id", "reference_artifact_ids",
-                                     "budget_limit", "budget_unit", "channel_account_id"}
-            if extra:
-                raise ImageClientError(f"选区编辑不支持参数 {sorted(extra)}")
-        print(
-            f"[*] 提交 MCP 生图请求 -> {base_url} [{tool_name}] (engine={engine}, model={resolved_model}, ratio={args.aspect_ratio}, res={args.resolution})"
-        )
-        try:
-            res = call_mcp_tool(base_url, token, tool_name, mcp_args, timeout=60.0)
-        except ImageClientError as e:
-            print(f"[-] 提交失败: {e}", file=sys.stderr)
-            return 1
-    else:
-        ratio_size_map = {
-            "16:9": "2048x1152",
-            "9:16": "1152x2048",
-            "1:1": "1024x1024",
-            "4:3": "1792x1344",
-            "3:4": "1344x1792",
-            "3:2": "1536x1024",
-            "2:3": "1024x1536",
-        }
-        target_size = ratio_size_map.get(args.aspect_ratio, "2048x1152")
-        payload: dict[str, Any] = {
-            "project_id": project_id,
-            "idempotency_key": idempotency_key,
-            "prompt": prompt,
-            "engine": engine,
-            "model": resolved_model,
-            "size": target_size,
-            "aspect_ratio": args.aspect_ratio,
-            "resolution": args.resolution,
-            "quality": target_quality,
-            "background": background,
-        }
-        if engine == "google-flow":
-            for key in ("quality", "resolution", "size"):
-                payload.pop(key)
-            if args.budget_limit:
-                payload["budget_limit"] = args.budget_limit
-            if getattr(args, "upscale", None):
-                payload["upscale"] = args.upscale.lower()
-        if engine == "apimart":
-            for key in ("quality", "resolution", "background", "size"):
-                payload.pop(key, None)
-            payload["budget_limit"] = getattr(args, "budget_limit", None) or "1.00"
-            if getattr(args, "upscale", None):
-                payload["upscale"] = args.upscale.lower()
-            for attr, key in (
-                ("stylize", "stylize"),
-                ("chaos", "chaos"),
-                ("weird", "weird"),
-                ("seed", "seed"),
-                ("sref", "sref"),
-                ("sw", "sw"),
-                ("cref", "cref"),
-                ("cw", "cw"),
-                ("personalize", "personalize"),
-                ("negative_prompt", "negative_prompt"),
-                ("upscale_index", "upscale_index"),
-            ):
-                val = getattr(args, attr, None)
-                if val is not None and val != "":
-                    payload[key] = val
-            if effective_raw:
-                payload["raw"] = True
-            if effective_hd:
-                payload["hd"] = True
-            if effective_thinking:
-                payload["thinking"] = True
-        if source_artifact_id:
-            payload["source_artifact_id"] = source_artifact_id
-        if ref_artifact_ids:
-            payload["reference_artifact_ids"] = ref_artifact_ids
-
-        post_url = f"{base_url}/api/tasks"
-        print(f"[*] 提交生图请求 -> {post_url} (engine={engine}, ratio={args.aspect_ratio}, res={args.resolution})")
-        status_code, res = make_request(post_url, method="POST", token=token, data=payload)
-        if status_code not in (200, 201) or not isinstance(res, dict):
-            print(f"[-] 提交失败 (HTTP {status_code}): {res}", file=sys.stderr)
-            return 1
+    if getattr(args, "edit_add", False):
+        if len(ref_artifact_ids) != 1:
+            raise ImageClientError("Add 需要一张独立参考图")
+        mcp_args["edit_add"] = True
+        mcp_args.pop("aspect_ratio", None)
+    if selection:
+        if len(ref_artifact_ids) != 1 or selection in [source_artifact_id, *ref_artifact_ids]:
+            raise ImageClientError("选区、底图和身份参考必须是三个独立输入")
+        tool_name = "image.inpaint"
+        mcp_args.pop("aspect_ratio", None)
+        mcp_args["mask_artifact_id"] = selection
+        extra = set(mcp_args) - {"engine", "model", "project_id", "idempotency_key", "prompt",
+                                 "source_artifact_id", "mask_artifact_id", "reference_artifact_ids",
+                                 "budget_limit", "budget_unit", "channel_account_id"}
+        if extra:
+            raise ImageClientError(f"选区编辑不支持参数 {sorted(extra)}")
+    print(
+        f"[*] 提交 MCP 生图请求 -> {base_url} [{tool_name}] (engine={engine}, model={resolved_model}, ratio={args.aspect_ratio}, res={args.resolution})"
+    )
+    try:
+        res = call_mcp_tool(base_url, token, tool_name, mcp_args, timeout=60.0)
+    except ImageClientError as e:
+        print(f"[-] 提交失败: {e}", file=sys.stderr)
+        return 1
 
     task_id = res.get("task_id")
+    if not isinstance(task_id, str) or not task_id or res.get("project_id", project_id) != project_id:
+        raise ImageClientError("提交回执未确认，请按原幂等键核对，不要重新生成")
     initial_status = res.get("status")
     print(f"[+] 任务已成功提交! Task ID: {task_id}, 初始状态: {initial_status}")
 
@@ -1148,71 +905,11 @@ def cmd_generate(args: argparse.Namespace) -> int:
         print(f"[!] 任务 {task_id} 部分保存失败，正在收取可用图片。", file=sys.stderr)
     else:
         print(f"[+] 任务生成完成! 实际耗时: {task_record.get('duration_seconds') or 0:.2f}s")
-    artifact_info = task_record.get("artifact") if isinstance(task_record.get("artifact"), dict) else {}
-    artifact_id = task_record.get("artifact_id") or artifact_info.get("artifact_id")
-    expected_sha256 = task_record.get("sha256") or artifact_info.get("sha256") or ""
-    download_path = task_record.get("download_path") or ""
-    if not artifact_id and task_record.get("outputs"):
-        first = task_record["outputs"][0]
-        artifact_id = first["artifact_id"]
-        expected_sha256 = first.get("sha256", "")
-        download_path = first.get("download_path", "")
-
-    receipt = task_record.get("station_receipt")
-    if not receipt and task_record.get("outputs") and task_record["outputs"][0].get("artifact_id") == artifact_id:
-        receipt = task_record["outputs"][0].get("station_receipt")
-    if args.output and artifact_id and not receipt and engine == "moss-image" and is_mcp_endpoint(base_url):
-        archived = call_mcp_tool(base_url, token, "image.archive_for_video",
-                                 dict(project_id=project_id, task_id=task_id, expected_sha256=expected_sha256))
-        if (archived.get("status") != "archived" or archived.get("image_artifact_id") != artifact_id
-                or archived.get("image_task_id") != task_id or archived.get("project_id") != project_id):
-            raise ImageClientError("归档版本不匹配")
-        receipt = archived
-    if args.output and artifact_id:
-        out_path = Path(args.output).resolve()
-        try:
-            download_artifact(
-                base_url=base_url,
-                token=token,
-                artifact_id=artifact_id,
-                output_path=out_path,
-                station_receipt=receipt,
-                expected_sha256=expected_sha256,
-                download_path=download_path,
-                requested_aspect_ratio=args.aspect_ratio,
-                requested_resolution=args.resolution,
-            )
-        except ImageClientError as e:
-            print(f"[-] {e}", file=sys.stderr)
-            return 1
-    elif artifact_id:
-        print(f"[*] 产物 Artifact ID: {artifact_id}")
-        print(f"[*] 下载地址: {resolve_download_url(base_url, artifact_id, download_path=download_path)}")
-
-    metadata = task_record.get("metadata") or {}
-    ordered_outputs = task_record.get("outputs")
-    if ordered_outputs is None:
-        ordered_outputs = sorted(metadata.get("candidates", []), key=lambda item: item["candidate_index"])
-        ordered_outputs += [{"artifact_id": aid} for aid in metadata.get("extra_artifact_ids", [])]
-    received_ids = {artifact_id} if artifact_id else set()
-    for candidate in ordered_outputs:
-        candidate_id = candidate.get("artifact_id")
-        if not candidate_id or candidate_id in received_ids:
-            continue
-        index = len(received_ids)
-        received_ids.add(candidate_id)
-        if args.output:
-            primary = Path(args.output).resolve()
-            output = primary.with_name(f"{primary.stem}.candidate-{index}{primary.suffix}")
-            try:
-                download_artifact(base_url=base_url, token=token, artifact_id=candidate_id,
-                    output_path=output, station_receipt=candidate.get("station_receipt"), expected_sha256=candidate.get("sha256", ""),
-                    requested_aspect_ratio=args.aspect_ratio, requested_resolution=args.resolution)
-            except ImageClientError as exc:
-                print(f"[-] candidate {index}: {exc}", file=sys.stderr)
-                return 1
-        else:
-            print(f"[*] 候选 {index}: {candidate_id}")
+    artifact_id = task_record["artifact_id"]
+    received_ids = [item["artifact_id"] for item in task_record["outputs"]]
+    args.receipts = task_record["outputs"]
+    collect_files(base_url, token, task_record, args.output, getattr(args, "revision_id", None),
+                  args.aspect_ratio, args.resolution)
 
     if getattr(args, "allow_multi_image", False):
         print(f"[+] 收到 {len(received_ids)} 张")
@@ -1221,7 +918,7 @@ def cmd_generate(args: argparse.Namespace) -> int:
         if len(received_ids) > 1:
             print("[!] 请逐张查看图片，再使用 rate --version-id <artifact_id> 分别提交分级。", file=sys.stderr)
             return 1
-        target_vid = artifact_id or task_id
+        target_vid = task_id
         reason_str = getattr(args, "rate_reason", "") or "未触发 18+ 类别（S1-S4、V1），符合全年龄标准"
         try:
             rate_res = submit_rate_content(
@@ -1244,34 +941,14 @@ def cmd_status(args: argparse.Namespace) -> int:
     """查询单笔任务状态。"""
     base_url, token = load_config()
     task_id = args.task_id
-    if is_mcp_endpoint(base_url):
-        try:
-            status_res = call_mcp_tool(base_url, token, "image.status", {"task_id": task_id})
-            if status_res.get("status") == "completed":
-                try:
-                    res_data = call_mcp_tool(base_url, token, "image.result", {"task_id": task_id})
-                    status_res["result"] = res_data
-                except ImageClientError:
-                    pass
-            print(json.dumps(status_res, indent=2, ensure_ascii=False))
-            return 0
-        except ImageClientError as e:
-            print(f"[-] 查询失败: {e}", file=sys.stderr)
-            return 1
-
-    url = f"{base_url}/api/tasks?limit=100"
-    status_code, res = make_request(url, method="GET", token=token)
-    if status_code != 200 or not isinstance(res, dict):
-        print(f"[-] 查询失败 (HTTP {status_code}): {res}", file=sys.stderr)
-        return 1
-
-    tasks = res.get("tasks", [])
-    target = next((t for t in tasks if t.get("task_id") == task_id), None)
-    if not target:
-        print(f"[-] 未找到任务: {task_id}", file=sys.stderr)
-        return 1
-
-    print(json.dumps(target, indent=2, ensure_ascii=False))
+    state = call_mcp_tool(base_url, token, "image.status", {"task_id": task_id})
+    if state.get("task_id") != task_id:
+        raise ImageClientError("任务号不匹配")
+    if state.get("status") == "completed":
+        project = validate_project_id(getattr(args, "project_id", None) or state.get("project_id"))
+        state = _merge_completed_status_and_result(base_url, token, task_id, state, project)
+    print(json.dumps({key: state.get(key) for key in ("task_id", "status", "phase", "outputs")},
+                     ensure_ascii=False))
     return 0
 
 
@@ -1320,6 +997,10 @@ def _build_batch_item_args(defaults: argparse.Namespace, item: dict[str, Any], i
         ),
         ref_images=list(item.get("ref_images", getattr(defaults, "ref_images", []) or [])),
         output=out_path,
+        revision_id=item.get("revision_id", getattr(defaults, "revision_id", None)),
+        mask_artifact_id=item.get("mask_artifact_id"),
+        mask_file=item.get("mask_file"),
+        mask_output=None, face_index=None, face_model=None,
         rate_rating=item.get("rate_rating", getattr(defaults, "rate_rating", None)),
         rate_reason=item.get("rate_reason", getattr(defaults, "rate_reason", "")),
     )
@@ -1361,7 +1042,8 @@ def cmd_generate_batch(args: argparse.Namespace) -> int:
         return idx, {
             "index": idx,
             "ok": rc == 0,
-            "output": item_args.output,
+            "output": item_args.output if rc == 0 else None,
+            "receipts": getattr(item_args, "receipts", []),
             "idempotency_key": item_args.idempotency_key,
             "wall_seconds": round(time.time() - t0, 2),
         }
@@ -1410,14 +1092,15 @@ def cmd_generate_set(args: argparse.Namespace) -> int:
         print("[-] 错误: generate-set 需要 1 至 12 条非空 prompt（通过 --prompt 或 --manifest 提供）", file=sys.stderr)
         return 1
 
-    ref_artifact_ids: list[str] = []
+    ref_artifact_ids = [fixed_image(v) for v in getattr(args, "ref_artifact_ids", None) or []]
+    verify_images(base_url, token, project_id, ref_artifact_ids)
     for ref_img_str in (getattr(args, "ref_images", None) or []):
         r_path = Path(ref_img_str).resolve()
         if not r_path.is_file():
             print(f"[-] 错误: 参考图不存在: {r_path}", file=sys.stderr)
             return 1
         upload_res = upload_artifact_file(base_url=base_url, token=token, project_id=project_id, file_path=r_path)
-        rid = upload_res.get("artifact", {}).get("artifact_id", "") or upload_res.get("artifact_id", "")
+        rid = fixed_image(upload_res.get("artifact_id"))
         if rid:
             ref_artifact_ids.append(rid)
 
@@ -1433,7 +1116,7 @@ def cmd_generate_set(args: argparse.Namespace) -> int:
         "resolution": getattr(args, "resolution", None) or "2k",
         "quality": getattr(args, "quality", None) or "high",
         "background": getattr(args, "background", "auto") or "auto",
-        "budget_limit": getattr(args, "budget_limit", None) or "1.00",
+        **({"budget_limit": args.budget_limit} if getattr(args, "budget_limit", None) is not None else {}),
         "per_image_timeout_seconds": float(getattr(args, "per_image_timeout", 240.0) or 240.0),
     }
     if getattr(args, "session_id", ""):
@@ -1456,50 +1139,40 @@ def cmd_generate_set(args: argparse.Namespace) -> int:
     output_dir = Path(args.output_dir).resolve() if getattr(args, "output_dir", "") else None
     if output_dir:
         output_dir.mkdir(parents=True, exist_ok=True)
-    for item in res.get("items") or []:
-        idx = item.get("index")
-        art_id = item.get("artifact_id")
-        status = item.get("status")
-        print(f"    [{idx:02d}] status={status} task_id={item.get('task_id')} artifact_id={art_id}")
-        if output_dir and status == "completed" and art_id:
-            target = output_dir / f"{idempotency_key}_{idx:02d}.png"
-            download_artifact(base_url=base_url, token=token, artifact_id=art_id, output_path=target, station_receipt=item.get("station_receipt"), download_path=item.get("download_path") or "")
-            for extra_i, extra_id in enumerate(item.get("extra_artifact_ids") or [], start=2):
-                extra_target = output_dir / f"{idempotency_key}_{idx:02d}_{extra_i}.png"
-                download_artifact(base_url=base_url, token=token, artifact_id=extra_id, output_path=extra_target)
-    return 0 if not res.get("failed") else 1
+    items = res.get("items") or []
+    incomplete = len(items) != len(prompts) or bool(res.get("failed"))
+    if not isinstance(items, list):
+        raise ImageClientError("组图回执格式异常，请按原幂等键恢复")
+    seen_tasks = set()
+    for n, item in enumerate(items, 1):
+        if not isinstance(item, dict) or item.get("index") != n:
+            incomplete = True
+            continue
+        task = item.get("task_id")
+        if not isinstance(task, str) or task in seen_tasks:
+            incomplete = True
+            continue
+        seen_tasks.add(task)
+        print(f"[{n}] task_id={task} status={item.get('status')}")
+        if not task or item.get("status") != "completed":
+            incomplete = True
+            continue
+        try:
+            result = _merge_completed_status_and_result(base_url, token, task, item, project_id)
+            target = output_dir / f"turn-{n:02d}.png" if output_dir else None
+            collect_files(base_url, token, result, target, getattr(args, "revision_id", None))
+        except (ImageClientError, OSError) as exc:
+            print(f"请单独恢复任务 {task}: {exc}", file=sys.stderr)
+            incomplete = True
+    return int(incomplete)
 
 
 def cmd_download(args: argparse.Namespace) -> int:
-    """单独下载指定产物。"""
     base_url, token = load_config()
-    out_path = Path(args.output).resolve()
-    try:
-        receipt = None
-        if args.artifact_id.startswith("vfa1_"):
-            if not is_mcp_endpoint(base_url):
-                raise ImageClientError("请使用 Studio MCP 核验固定版本")
-            receipt = call_mcp_tool(base_url, token, "artifact.read", {
-                "mode": "download", "artifact_id": args.artifact_id,
-                "project_id": validate_project_id(args.project_id),
-                "revision_id": validate_project_id(args.revision_id)})
-            if (receipt.get("artifact_id") != args.artifact_id or receipt.get("status") != "hit"
-                    or receipt.get("mime") not in ("image/png", "image/webp", "image/jpeg")
-                    or type(receipt.get("size")) is not int or not 0 < receipt["size"] <= 32 * 1024 * 1024):
-                raise ImageClientError("无效的图片版本回执")
-        download_artifact(
-            base_url=base_url,
-            token=token,
-            artifact_id=args.artifact_id,
-            station_receipt=receipt,
-            download_path=(receipt or {}).get("content_path", ""),
-            output_path=out_path,
-            expected_sha256=args.expected_sha256 or "",
-        )
-        return 0
-    except ImageClientError as e:
-        print(f"[-] {e}", file=sys.stderr)
-        return 1
+    download_artifact(base_url, token, args.artifact_id, Path(args.output),
+                      project_id=args.project_id, revision_id=args.revision_id,
+                      expected_sha256=args.expected_sha256)
+    return 0
 
 
 def main() -> int:
@@ -1525,6 +1198,7 @@ def main() -> int:
     # status
     sub_status = subparsers.add_parser("status", help="查询单笔任务状态")
     sub_status.add_argument("task_id", help="任务 ID")
+    sub_status.add_argument("--project-id")
     sub_status.set_defaults(func=cmd_status)
 
     # generate
@@ -1539,9 +1213,8 @@ def main() -> int:
     sub_gen.add_argument("--chaos", type=int, default=None, help="APIMart Midjourney --chaos [0, 100]")
     sub_gen.add_argument("--weird", type=int, default=None, help="APIMart Midjourney --weird [0, 3000]")
     sub_gen.add_argument("--seed", type=int, default=None, help="随机种子 (APIMart Midjourney / 本地引擎)")
-    sub_gen.add_argument("--sref", default="", help="APIMart Midjourney --sref 风格参考（HTTPS URL、数字风格码或 random，可空格分隔多个）")
+    sub_gen.add_argument("--sref", default="", help="APIMart Midjourney --sref 风格参考（数字风格码或 random，可空格分隔多个）")
     sub_gen.add_argument("--sw", type=int, default=None, help="APIMart Midjourney --sw 风格权重 [0, 1000]")
-    sub_gen.add_argument("--cref", default="", help="APIMart Midjourney --cref 角色参考 HTTPS 图片地址")
     sub_gen.add_argument("--cw", type=int, default=None, help="APIMart Midjourney --cw 角色权重 [0, 100]")
     sub_gen.add_argument("--personalize", default="", help="APIMart Midjourney --p 个性化/Moodboard 代码")
     sub_gen.add_argument("--negative-prompt", dest="negative_prompt", default="", help="APIMart Midjourney / 本地引擎负面提示词")
@@ -1551,9 +1224,10 @@ def main() -> int:
     sub_gen.add_argument("--upscale-index", type=int, choices=[1, 2, 3, 4], default=None, help="APIMart Midjourney 放大象限 1–4 (默认 1)")
     sub_gen.add_argument("--quality", choices=["auto", "low", "medium", "high", "xhigh", "max", "hd", "standard"], default=None, help="图像质量 (默认 high)")
     sub_gen.add_argument("--background", choices=["auto", "transparent", "opaque"], default="auto", help="背景模式 (transparent 生成纯透明通道 PNG)")
+    sub_gen.add_argument("--revision-id", help="取件使用的已授权项目修订")
     sub_gen.add_argument("--project-id", required=True, help="当前 Studio Project 的小写 UUIDv7 标识")
     sub_gen.add_argument("--idempotency-key", default="", help="客户端幂等业务键")
-    sub_gen.add_argument("--budget-limit", default=None, help="Google Flow 使用可选的非负整数积分上限。Codex、Gemini、Grok、APIMart 的 USD 上限默认 1.00")
+    sub_gen.add_argument("--budget-limit", default=None, help="仅支持该字段的目录可传入，服务不支持时停止")
     sub_gen.add_argument("--channel-account-id", default="", help="可选渠道账号 ID")
     sub_gen.add_argument("--session-id", default="", help="可选 ChatGPT 会话 ID（同会话自动续接上下文并锁号）")
     sub_gen.add_argument("--continue-from-task-id", default="", help="可选前序 task_id（自动续接其 ChatGPT 会话与上下文）")
@@ -1570,8 +1244,8 @@ def main() -> int:
     sub_gen.add_argument("--face-index", type=int, help="从左至右的人脸序号，从 1 开始")
     sub_gen.add_argument("--face-model", help="本地 MediaPipe Face Landmarker 模型")
     sub_gen.add_argument("--mask-output", help="另存本地选区预览 PNG，不覆盖已有文件")
-    sub_gen.add_argument("--source-artifact-id", dest="source_artifact_id", default="", help="已导入的主参考图原生 Artifact ID")
-    sub_gen.add_argument("--ref-artifact-id", dest="ref_artifact_ids", action="append", default=[], help="已导入的附加参考图原生 Artifact ID（可多次指定，MJ Edit 合计最多 4 张）")
+    sub_gen.add_argument("--source-artifact-id", dest="source_artifact_id", default="", help="已导入的主参考图固定版本 ID")
+    sub_gen.add_argument("--ref-artifact-id", dest="ref_artifact_ids", action="append", default=[], help="已导入的附加参考图固定版本 ID（可多次指定，MJ Edit 合计最多 4 张）")
     sub_gen.add_argument("--ref-image", "--ref", dest="ref_images", action="append", default=[], help="附加参考图路径（可多次指定）")
     sub_gen.add_argument("-o", "--output", default="", help="下载并保存产物的目标路径")
     sub_gen.add_argument("--rate-rating", choices=["general", "nsfw"], default=None, help="生成完成后自动调用 image.rate_content 提交分级 (K09)")
@@ -1582,6 +1256,7 @@ def main() -> int:
     sub_batch = subparsers.add_parser("generate-batch", help="并发提交并等待多笔生图任务")
     sub_batch.add_argument("--manifest", default="", help="JSON 任务清单路径（数组或 {\"tasks\": [...]}）")
     sub_batch.add_argument("--prompt", dest="prompts", action="append", default=[], help="快速多条提示词（可重复指定）")
+    sub_batch.add_argument("--revision-id", help="取件使用的已授权项目修订")
     sub_batch.add_argument("--project-id", required=True, help="当前 Studio Project 的小写 UUIDv7 标识")
     sub_batch.add_argument("--engine", choices=["codex", "gemini", "google-flow", "grok", "apimart", "midjourney", "moss-image"], default=None)
     sub_batch.add_argument("--model", default="")
@@ -1594,7 +1269,6 @@ def main() -> int:
     sub_batch.add_argument("--seed", type=int, default=None)
     sub_batch.add_argument("--sref", default="")
     sub_batch.add_argument("--sw", type=int, default=None)
-    sub_batch.add_argument("--cref", default="")
     sub_batch.add_argument("--cw", type=int, default=None)
     sub_batch.add_argument("--personalize", default="")
     sub_batch.add_argument("--negative-prompt", dest="negative_prompt", default="")
@@ -1621,6 +1295,7 @@ def main() -> int:
     sub_set = subparsers.add_parser("generate-set", help="在同一 ChatGPT 会话中顺序生成一组连贯图片 (image.create_set)")
     sub_set.add_argument("--manifest", default="", help="JSON 提示词清单路径（数组或 {\"prompts\": [...]}）")
     sub_set.add_argument("--prompt", dest="prompts", action="append", default=[], help="按序生图提示词（可重复指定 1-12 次）")
+    sub_set.add_argument("--revision-id", help="取件使用的已授权项目修订")
     sub_set.add_argument("--project-id", required=True, help="当前 Studio Project 的小写 UUIDv7 标识")
     sub_set.add_argument("--idempotency-key", default="", help="组图基础幂等键（每张自动追加 -01, -02）")
     sub_set.add_argument("--session-id", default="", help="可选指定/续跑的会话 ID")
@@ -1632,6 +1307,7 @@ def main() -> int:
     sub_set.add_argument("--background", choices=["auto", "transparent", "opaque"], default="auto")
     sub_set.add_argument("--budget-limit", default=None)
     sub_set.add_argument("--channel-account-id", default="")
+    sub_set.add_argument("--ref-artifact-id", dest="ref_artifact_ids", action="append", default=[])
     sub_set.add_argument("--ref-image", "--ref", dest="ref_images", action="append", default=[], help="可选首轮参考图路径")
     sub_set.add_argument("--output-dir", default="", help="下载保存整组图片的目标目录")
     sub_set.add_argument("--per-image-timeout", type=float, default=240.0, help="单张等待超时秒数 (默认 240)")

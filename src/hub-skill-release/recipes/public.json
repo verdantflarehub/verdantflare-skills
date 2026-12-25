@@ -328,6 +328,7 @@
         "references/surface-quality.md",
         "scripts/image_client.py",
         "scripts/artifact_reuse.py",
+        "scripts/artifact_transfer.py",
         "scripts/load_env.py",
         "scripts/check_protected_pixels.py",
         "references/04.single-turn-multi-image.entrypoint.md"

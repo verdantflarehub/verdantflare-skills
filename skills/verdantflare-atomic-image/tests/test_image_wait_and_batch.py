@@ -12,6 +12,11 @@ import image_client  # noqa: E402
 
 
 class TestImageClientWaitAndBatch(unittest.TestCase):
+    def setUp(self):
+        records = patch.object(image_client, "record_outputs")
+        records.start()
+        self.addCleanup(records.stop)
+
     def test_poll_uses_image_wait_and_skips_extra_result_call(self) -> None:
         calls: list[str] = []
 
@@ -23,12 +28,12 @@ class TestImageClientWaitAndBatch(unittest.TestCase):
                     "status": "completed",
                     "timed_out": False,
                     "duration_seconds": 12.3,
-                    "artifact_id": "art-1",
+                    "artifact_id": "vfa1_01900000-0000-7000-8000-000000000001",
                     "result": {
                         "task_id": "imgtask-1",
-                        "artifact_id": "art-1",
-                        "download_path": "/image/artifacts/art-1/content",
-                        "sha256": "abc",
+                        "artifact_id": "vfa1_01900000-0000-7000-8000-000000000001",
+                        "outputs": [dict(artifact_id="vfa1_01900000-0000-7000-8000-000000000001", sha256="a"*64, size_bytes=123)],
+                        "sha256": "a"*64,
                         "size_bytes": 123,
                     },
                 }
@@ -44,8 +49,8 @@ class TestImageClientWaitAndBatch(unittest.TestCase):
             )
 
         self.assertEqual(calls, ["image.wait"])
-        self.assertEqual(res["artifact_id"], "art-1")
-        self.assertEqual(res["download_path"], "/image/artifacts/art-1/content")
+        self.assertEqual(res["artifact_id"], "vfa1_01900000-0000-7000-8000-000000000001")
+        self.assertEqual(res["outputs"][0]["size"], 123)
 
     def test_poll_falls_back_to_status_when_wait_unregistered(self) -> None:
         calls: list[str] = []
@@ -55,9 +60,9 @@ class TestImageClientWaitAndBatch(unittest.TestCase):
             if name == "image.wait":
                 raise image_client.ImageClientError("MCP 工具 image.wait 调用失败 (HTTP 404): tool not registered")
             if name == "image.status":
-                return {"task_id": "imgtask-2", "status": "completed", "artifact_id": "art-2"}
+                return {"task_id": "imgtask-2", "status": "completed", "artifact_id": "vfa1_01900000-0000-7000-8000-000000000002"}
             if name == "image.result":
-                return {"task_id": "imgtask-2", "artifact_id": "art-2", "download_path": "/image/artifacts/art-2/content"}
+                return {"task_id": "imgtask-2", "artifact_id": "vfa1_01900000-0000-7000-8000-000000000002", "sha256": "b"*64, "size_bytes": 42}
             raise AssertionError(f"Unexpected tool: {name}")
 
         with patch.object(image_client, "call_mcp_tool", side_effect=fake_call):
@@ -71,7 +76,7 @@ class TestImageClientWaitAndBatch(unittest.TestCase):
             )
 
         self.assertEqual(calls, ["image.wait", "image.status", "image.result"])
-        self.assertEqual(res["artifact_id"], "art-2")
+        self.assertEqual(res["artifact_id"], "vfa1_01900000-0000-7000-8000-000000000002")
 
     def test_generate_batch_runs_tasks_concurrently(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

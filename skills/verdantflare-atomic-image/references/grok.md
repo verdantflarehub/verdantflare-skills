@@ -6,7 +6,7 @@
 
 `image.create` 支持文生图，`resolution=1k/2k`；画幅使用能力声明内的比例。`image.edit` 只接受同一项目的一个 `source_artifact_id`，画幅继承源图。提示词保持用户意图。
 
-不传 `quality`、`instructions`、遮罩、多参考、透明背景或 4K；不把 Grok 当作 Codex 或 Gemini 的同参数别名。现有 REST CLI 不支持该路径，直接使用已发现的 Studio MCP 工具。
+不传 `quality`、`instructions`、遮罩、多参考、透明背景或 4K；不把 Grok 当作 Codex 或 Gemini 的同参数别名。直接使用已发现的 Studio MCP 工具。
 
 ## 2. 恢复与交付
 

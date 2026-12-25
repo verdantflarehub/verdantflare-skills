@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """verdantflare-atomic-image 技能与客户端自动化测试套件。"""
 
-import argparse
+import subprocess
+import struct
+import zlib
 import hashlib
 import json
 import os
@@ -21,96 +23,72 @@ sys.path.insert(0, str(SCRIPTS_DIR))
 import image_client
 
 
+REV = TEST_PROJECT_ID[:-1] + "d"
+IDS = ["vfa1_" + TEST_PROJECT_ID[:-1] + n for n in "12"]
+
+
+def png(color):
+    def chunk(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
+    return (bytes.fromhex("89504e470d0a1a0a") +
+            chunk(b"IHDR", struct.pack(">IIBBBBB", 64, 64, 8, 2, 0, 0, 0)) +
+            chunk(b"IDAT", zlib.compress((bytes(1) + bytes([color]) * 192) * 64)) + chunk(b"IEND", b""))
+
+
+FILES = {key: png(n) for n, key in enumerate(IDS)}
+
+
+def info(key):
+    return dict(artifact_id=key, size=len(FILES[key]), sha256=hashlib.sha256(FILES[key]).hexdigest())
+
+
+def target(key):
+    return (f"/v2/artifacts/{key[5:]}/content?store_id={REV}&artifact_id={TEST_PROJECT_ID}"
+            f"&project_id={TEST_PROJECT_ID}&project_revision_id={REV}")
+
+
 class MockImageServerHandler(BaseHTTPRequestHandler):
-    """模拟 Image MCP 服务端行为。"""
+    def log_message(self, *args):
+        pass
 
-    poll_count = 0
-    received_tasks = []
-
-    def log_message(self, format, *args):
-        # 静音标准 HTTP 请求日志
-        return
+    def reply(self, data):
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
 
     def do_GET(self):
-        auth = self.headers.get("Authorization", "")
-        if auth != "Bearer test-valid-token":
-            self.send_response(401)
-            self.send_header("Content-Type", "application/json")
-            self.end_headers()
-            self.wfile.write(b'{"error": "unauthorized"}')
-            return
-
-        if self.path.startswith("/api/tasks/stats"):
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.end_headers()
-            self.wfile.write(b'{"total": 1, "queued": 0, "running": 0, "completed": 1, "failed": 0}')
-            return
-
-        if self.path.startswith("/api/tasks"):
-            MockImageServerHandler.poll_count += 1
-            status = "queued" if MockImageServerHandler.poll_count == 1 else "completed"
-            artifact_id = "art-test-mock-001" if status == "completed" else None
-            resp_data = {
-                "tasks": [
-                    {
-                        "task_id": "img-task-mock-01",
-                        "project_id": TEST_PROJECT_ID,
-                        "status": status,
-                        "engine": "gemini",
-                        "model": "gemini-nano-banana-2.1",
-                        "prompt_preview": "test prompt",
-                        "duration_seconds": 3.5,
-                        "artifact_id": artifact_id,
-                    }
-                ],
-                "total": 1,
-            }
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.end_headers()
-            self.wfile.write(json.dumps(resp_data).encode("utf-8"))
-            return
-
-        if self.path.startswith("/artifacts/art-test-mock-001/content"):
-            content = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDRmock_image_bytes"
-            self.send_response(200)
-            self.send_header("Content-Type", "image/png")
-            self.end_headers()
-            self.wfile.write(content)
-            return
-
-        self.send_response(404)
-        self.end_headers()
+        self.server.gets.append(self.path)
+        for key in IDS:
+            if self.path == target(key):
+                return self.reply(FILES[key])
+        self.send_error(403)
 
     def do_POST(self):
-        auth = self.headers.get("Authorization", "")
-        if auth != "Bearer test-valid-token":
-            self.send_response(401)
-            self.send_header("Content-Type", "application/json")
-            self.end_headers()
-            self.wfile.write(b'{"error": "unauthorized"}')
-            return
-
-        if self.path.startswith("/api/tasks"):
-            length = int(self.headers.get("Content-Length", 0))
-            body = json.loads(self.rfile.read(length).decode("utf-8"))
-            MockImageServerHandler.received_tasks.append(body)
-
-            self.send_response(201)
-            self.send_header("Content-Type", "application/json")
-            self.end_headers()
-            resp = {
-                "task_id": "img-task-mock-01",
-                "status": "queued",
-                "project_id": body.get("project_id", "default"),
-                "created_at": "2026-09-09T12:00:00Z",
-            }
-            self.wfile.write(json.dumps(resp).encode("utf-8"))
-            return
-
-        self.send_response(404)
-        self.end_headers()
+        if self.path != "/mcp" or self.headers.get("Authorization") != "Bearer fixture":
+            self.server.denied.append(self.path)
+            return self.send_error(403)
+        rpc = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if rpc["method"] == "tools/list":
+            schema = dict(properties=dict(project_id={}, revision_id={}, artifact_id={}, mode=dict(const="download")))
+            result = dict(tools=[dict(name=name, inputSchema=schema) for name in (
+                "image.create", "image.edit", "image.wait", "image.result", "artifact.read", "artifact.lookup")])
+        else:
+            name, args = rpc["params"]["name"], rpc["params"]["arguments"]
+            self.server.calls.append((name, args))
+            if name in ("image.create", "image.edit"):
+                data = dict(status="queued", task_id=name)
+            elif name in ("image.wait", "image.result"):
+                data = dict(status="completed", task_id=args["task_id"], project_id=TEST_PROJECT_ID)
+                if name == "image.result":
+                    data["outputs"] = [info(IDS[int(args["task_id"] == "image.edit")])]
+            else:
+                key = args["artifact_id"]
+                data = dict(status="hit", mime="image/png", **info(key))
+                if name == "artifact.read":
+                    data["content_path"] = target(key)
+            result = dict(structuredContent=data)
+        self.reply(json.dumps(dict(jsonrpc="2.0", id=rpc["id"], result=result)).encode())
 
 
 class TestVerdantflareImage(unittest.TestCase):
@@ -125,10 +103,10 @@ class TestVerdantflareImage(unittest.TestCase):
     def tearDownClass(cls):
         cls.server.shutdown()
         cls.server.server_close()
+        cls.server_thread.join()
 
     def setUp(self):
-        MockImageServerHandler.poll_count = 0
-        MockImageServerHandler.received_tasks = []
+        self.server.calls, self.server.gets, self.server.denied = [], [], []
 
     def test_skill_structure(self):
         """测试 Skill 目录与规范文件完整性。"""
@@ -145,13 +123,7 @@ class TestVerdantflareImage(unittest.TestCase):
         self.assertTrue((SKILL_DIR / "scripts" / "image_client.py").is_file())
 
         google_ref = (SKILL_DIR / "references" / "google.md").read_text(encoding="utf-8")
-        for model_id in (
-            "gemini-nano-banana-2.1",
-            "gemini-3-pro-image",
-            "gemini-3.1-flash-image",
-            "gemini-3.1-flash-lite-image",
-            "gemini-2.5-flash-image",
-        ):
+        for model_id in ("gemini-nano-banana-3", "nano3"):
             self.assertIn(model_id, google_ref)
 
         # 确保旧废弃技能已彻底删除
@@ -190,59 +162,42 @@ class TestVerdantflareImage(unittest.TestCase):
         )
 
     def test_end_to_end_mock_workflow(self):
-        """测试客户端从提交、轮询、下载到哈希校验的全流程闭环。"""
-        base_url = f"http://127.0.0.1:{self.port}"
-        token = "test-valid-token"
+        script = Path(os.environ.get("IMAGE_TEST_SCRIPT", SCRIPTS_DIR / "image_client.py")).resolve()
+        env = dict(os.environ, STUDIO_MCP_URL=f"http://127.0.0.1:{self.port}/mcp",
+                   STUDIO_MCP_BEARER_TOKEN="fixture", PYTHONUTF8="1")
+        with tempfile.TemporaryDirectory() as work:
+            def run(*args):
+                result = subprocess.run([sys.executable, "-I", "-X", "utf8", "-B", str(script), *args],
+                                        cwd=work, env=env, capture_output=True, timeout=20)
+                self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
 
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            out_file = Path(tmp_dir) / "output.png"
-            os.environ["IMAGE_MCP_URL"] = base_url
-            os.environ["IMAGE_MCP_BEARER_TOKEN"] = token
-
-            ret = image_client.cmd_generate(
-                argparse.Namespace(
-                    prompt="test mock prompt",
-                    engine="codex",
-                    model="",
-                    aspect_ratio="16:9",
-                    resolution="2k",
-                    quality="auto",
-                    project_id=TEST_PROJECT_ID,
-                    idempotency_key="unit-01",
-                    wait=True,
-                    timeout=10.0,
-                    output=str(out_file),
-                )
-            )
-            self.assertEqual(ret, 0)
-            self.assertTrue(out_file.is_file())
-            content = out_file.read_bytes()
-            expected_sha = hashlib.sha256(content).hexdigest()
-            self.assertEqual(image_client.calculate_sha256(content), expected_sha)
-            self.assertEqual(len(MockImageServerHandler.received_tasks), 1)
-            self.assertEqual(MockImageServerHandler.received_tasks[0]["engine"], "codex")
-            self.assertEqual(MockImageServerHandler.received_tasks[0]["model"], "gpt-image-2.6-sunburst")
-
-            ret_gemini = image_client.cmd_generate(
-                argparse.Namespace(
-                    prompt="test gemini nano banana prompt",
-                    engine="gemini",
-                    model="",
-                    aspect_ratio="3:2",
-                    resolution="2k",
-                    quality="high",
-                    project_id=TEST_PROJECT_ID,
-                    idempotency_key="unit-02",
-                    wait=False,
-                    timeout=10.0,
-                    output="",
-                )
-            )
-            self.assertEqual(ret_gemini, 0)
-            self.assertEqual(len(MockImageServerHandler.received_tasks), 2)
-            self.assertEqual(MockImageServerHandler.received_tasks[1]["engine"], "gemini")
-            self.assertEqual(MockImageServerHandler.received_tasks[1]["model"], "gemini-nano-banana-2.1")
-            self.assertEqual(MockImageServerHandler.received_tasks[1]["aspect_ratio"], "3:2")
+            for n, role in enumerate(("first_frame", "last_frame")):
+                dest = Path(work) / (role + ".png")
+                run("generate", "--prompt", role, "--project-id", TEST_PROJECT_ID,
+                    "--idempotency-key", "unit-" + role, "--engine", ("codex", "gemini")[n],
+                    "--aspect-ratio", "3:2", "--output", str(dest), "--revision-id", REV,
+                    *(["--source-artifact-id", IDS[0]] if n else []))
+                self.assertEqual(dest.read_bytes(), FILES[IDS[n]])
+                self.assertEqual(json.loads(dest.with_suffix(".png.json").read_bytes()), info(IDS[n]))
+            self.assertEqual(len(list(Path(work, ".tmp/image-receipts").glob("*.json"))), 2)
+            self.assertEqual(self.server.denied, [])
+            self.assertEqual(self.server.gets, list(map(target, IDS)))
+            self.assertEqual([name for name, _ in self.server.calls],
+                             ["image.create", "image.wait", "image.result", "artifact.read",
+                              "artifact.lookup", "image.edit", "image.wait", "image.result", "artifact.read"])
+            create, edit = (self.server.calls[i][1] for i in (0, 5))
+            self.assertEqual((create["engine"], create["model"]), ("codex", "gpt-image-2.6-sunburst"))
+            self.assertEqual((edit["engine"], edit["model"]), ("gemini", "gemini-nano-banana-3"))
+            self.assertEqual(edit["source_artifact_id"], IDS[0])
+            self.assertEqual(edit["aspect_ratio"], "3:2")
+            for name, args in self.server.calls:
+                if name == "artifact.read":
+                    self.assertEqual(args["revision_id"], REV)
+            dest.with_suffix(".png.json").unlink()
+            run("download", "--artifact-id", IDS[1], "--project-id", TEST_PROJECT_ID,
+                "--revision-id", REV, "-o", str(dest))
+            self.assertEqual(json.loads(dest.with_suffix(".png.json").read_bytes()), info(IDS[1]))
+            self.assertEqual(self.server.gets, list(map(target, IDS)))
 
     def test_inspect_image_bytes_and_resolution_checks(self):
         """测试 PNG/JPEG 头部宽高解析与 9:16 2K 规格偏差检测。"""

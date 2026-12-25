@@ -43,9 +43,12 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 class Studio:
-    def __init__(self):
-        self.url = os.environ.get("STUDIO_MCP_URL", "")
-        self.token = os.environ.get("STUDIO_MCP_BEARER_TOKEN", "")
+    tools = (READ, WRITE, LOOKUP)
+
+    def __init__(self, *, connection=None, timeout=120):
+        self.timeout = timeout
+        self.url, self.token = connection or (os.environ.get("STUDIO_MCP_URL", ""),
+                                             os.environ.get("STUDIO_MCP_BEARER_TOKEN", ""))
         require(self.url and self.token, "studio_connection_missing")
         endpoint = urllib.parse.urlsplit(self.url)
         local = endpoint.hostname in {"127.0.0.1", "localhost", "::1"}
@@ -65,7 +68,7 @@ class Studio:
             for tool in page["tools"]:
                 require(isinstance(tool, dict) and isinstance(tool.get("name"), str), "invalid_tool")
                 name = tool["name"]
-                if name in (READ, WRITE, LOOKUP, DISCOVER, INVOKE):
+                if name in self.tools or name in (DISCOVER, INVOKE):
                     require(name not in self.direct, "ambiguous_tool")
                     self.direct[name] = tool
             cursor = page.get("nextCursor")
@@ -79,7 +82,7 @@ class Studio:
         request = urllib.request.Request(url, method=method, data=data, headers={
             "Authorization": "Bearer " + self.token, **(headers or {})})
         try:
-            return self.opener.open(request, timeout=120)
+            return self.opener.open(request, timeout=self.timeout)
         except urllib.error.HTTPError as error:
             error.close()
             raise TransferError("studio_http_" + str(error.code)) from None
@@ -105,7 +108,7 @@ class Studio:
         return data
 
     def schema(self, name):
-        require(name in (LOOKUP, READ, WRITE), "unsupported_operation")
+        require(name in self.tools, "unsupported_operation")
         if name not in self.schemas:
             if name in self.direct:
                 tool = self.direct[name]

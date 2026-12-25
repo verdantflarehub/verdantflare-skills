@@ -10,6 +10,7 @@ import re
 from urllib.parse import unquote
 
 RESOURCES = {
+    'scripts/artifact_transfer.py': 'skills/verdantflare-atomic-artifact/scripts/artifact_transfer.py',
     'references/common-artifact-reuse.md': 'skills/_shared/artifact-reuse.md',
     'scripts/artifact_reuse.py': 'skills/_shared/artifact_reuse.py',
     'references/common-cross-shot-identity.md': 'skills/_shared/cross-shot-identity.md',

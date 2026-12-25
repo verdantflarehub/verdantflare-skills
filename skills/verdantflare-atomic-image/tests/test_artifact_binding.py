@@ -1,3 +1,4 @@
+import argparse
 import hashlib
 import json
 from pathlib import Path
@@ -36,12 +37,7 @@ class BindTests(unittest.TestCase):
         info = self.info()
         if name == "artifact.lookup":
             return dict(status="hit", mime="image/png", **info)
-        self.assertEqual(name, "image.import")
-        self.assertEqual(set(params), {"artifact_id", "filename", "project_id", "expected_sha256"})
-        self.assertEqual(params["artifact_id"], self.ident)
-        return dict(project_id=PROJECT, artifact_id=self.ident, source_verification="station_artifact",
-                    status="completed", artifact=dict(artifact_id="art-" + "a"*16, size_bytes=info["size"],
-                                                     sha256=info["sha256"]))
+        self.fail(name)
 
     def test_small_and_large_bind_without_upload(self):
         for n in (0, 4 * 1024 * 1024):
@@ -51,26 +47,56 @@ class BindTests(unittest.TestCase):
                 with self.assertRaises(client.ImageClientError):
                     client.upload_artifact_file(URL, "", PROJECT, self.path)
             client.upload_artifact_file(URL, "", PROJECT, self.path, confirmed_sha256=self.info()["sha256"] if n else None)
-            self.assertIn("sha256", self.calls[-2][1])
+            self.assertIn("sha256", self.calls[-1][1])
             self.assertEqual(json.loads(self.path.with_suffix(".png.json").read_bytes()), self.info())
             client.upload_artifact_file(URL, "", PROJECT, self.path)
-            self.assertEqual(self.calls[-2][1], dict(project_id=PROJECT, artifact_id=self.ident))
-        self.assertEqual([n for n, _ in self.calls], ["artifact.lookup", "image.import"] * 4)
+            self.assertEqual(self.calls[-1][1], dict(project_id=PROJECT, artifact_id=self.ident))
+        self.assertEqual([n for n, _ in self.calls], ["artifact.lookup"] * 4)
 
-    def test_download_repair(self):
-        info = self.info()
-        self.path.unlink()
-        with patch.object(client, "make_request", return_value=(200, HEADER)) as get:
-            for _ in range(2):
-                client.download_artifact(URL, "", "art-" + "a"*16, self.path, station_receipt=info)
-                meta = self.path.with_suffix(".png.json")
-                self.assertEqual(json.loads(meta.read_bytes()), info)
-                meta.unlink()
-            get.assert_called_once()
+    def test_set_recovers_each_turn_once(self):
+        args = argparse.Namespace(project_id=PROJECT, prompts=["a", "b"], aspect_ratio="1:1",
+                                  idempotency_key="set-test", ref_artifact_ids=[ID])
+        turns = [dict(index=n, task_id=str(n), status="completed") for n in (1, 2)]
+        events = []
+
+        def call(url, token, name, params, **kwargs):
+            events.append((name, params))
+            if name == "image.create_set":
+                self.assertEqual(params["reference_artifact_ids"], [ID])
+                return dict(items=turns)
+            if name == "image.result":
+                return dict(task_id=params["task_id"], project_id=PROJECT, outputs=[self.info()])
+            return self.call(url, token, name, params)
+
+        with patch.object(client, "load_config", return_value=(URL, "fixture")), \
+                patch.object(client, "call_mcp_tool", side_effect=call), \
+                patch.object(client, "record_outputs") as record:
+            self.assertEqual(client.cmd_generate_set(args), 0)
+            self.assertEqual([entry.args[1] for entry in record.call_args_list], ["1", "2"])
+            self.assertEqual([name for name, _ in events],
+                             ["artifact.lookup", "image.create_set", "image.result", "image.result"])
+            turns[1]["task_id"] = "1"
+            self.assertEqual(client.cmd_generate_set(args), 1)
+            self.assertEqual(record.call_count, 3)
+
+    def test_output_identity_and_completeness(self):
+        one = dict(index=0, **self.info())
+        two = dict(one, index=1, artifact_id=ID[:-1] + "8")
+        valid = dict(project_id=PROJECT, task_id="t", received_count=2, outputs=[one, two])
+        self.assertEqual(client.image_outputs(valid, PROJECT, "t"), [one, two])
+        for mismatch in (dict(project_id="other"), dict(task_id="other"), dict(outputs=[one]),
+                         dict(outputs=[one, one]), dict(outputs=[one, dict(two, sha256="")]),
+                         dict(outputs=[one, dict(two, artifact_id="art-legacy")]),
+                         dict(outputs=[one, dict(two, delivery="original_only")])):
+            with self.subTest(mismatch=mismatch), self.assertRaises(client.ImageClientError):
+                client.image_outputs({**valid, **mismatch}, PROJECT, "t")
 
     def test_direct_reference_and_no_rest_fallback(self):
-        native = client._native_image(URL, "", PROJECT, ID)
-        self.assertEqual(native, "art-" + "a"*16)
+        client.verify_images(URL, "", PROJECT, [ID, ID])
+        self.assertEqual(self.calls, [("artifact.lookup", dict(project_id=PROJECT, artifact_id=ID))])
+        for bad in ("art-legacy", ID[:-1] + "9"):
+            with self.assertRaises(client.ImageClientError):
+                client.verify_images(URL, "", PROJECT, [bad])
         with self.assertRaises(client.ImageClientError):
             client.upload_artifact_file("https://old.test", "", PROJECT, self.path)
         with patch.object(client, "call_mcp_tool", return_value={"status": "ambiguous"}) as tool:

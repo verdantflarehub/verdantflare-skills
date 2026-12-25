@@ -13,7 +13,7 @@ description: 用户选择 VF 图像制作时，通过 VerdantFlare Image MCP 执
 
 <!-- image-routing:end -->
 
-本技能通过 Studio Image MCP（`image.create/create_set/edit/inpaint/status/wait/result/rate_content` 及 `image.import*`）生成、编辑、同会话组图、恢复与下载具有不可变 Artifact 与 SHA-256 的图像候选。已绑定 Studio 项目的创作与返修默认完成素材传输、原项目保存及角色关联核验，沿用真实 `project_id`；仅本地、只讨论或暂不上传的明确限定优先。不负责 MV 导演或视频剪辑，不绕过 MCP/受控客户端直连供应商。
+本技能通过 Studio Image MCP（`image.create/create_set/edit/inpaint/status/wait/result/rate_content`）生成、编辑、同会话组图、恢复，并仅通过 Artifact 传输具有不可变 Artifact 与 SHA-256 的图像候选。已绑定 Studio 项目的创作与返修默认完成素材传输、原项目保存及角色关联核验，沿用真实 `project_id`；仅本地、只讨论或暂不上传的明确限定优先。不负责 MV 导演或视频剪辑，不绕过 MCP/受控客户端直连供应商。
 
 **模型选型与自动路由**：上层专员或调用方通过逻辑模型入参 `model` 选引擎，渠道网关由本技能内部自动映射（失败不静默切渠道）——默认 **GPT Image 2.6**（`engine="codex"`，`gpt-image-2.6-sunburst`）；Google 新出图只提供 **Nano Banana 3**。指定 Google 或 Nano Banana 3 时用 Google AI Studio（`engine="gemini"`，`model="gemini-nano-banana-3"`）。指定 Google Flow 时用 `engine="google-flow"`、`model="nano3"`。保留渠道授权与费用限制，失败不自动改投。另有 **Grok**（单图轻编辑）与 **MOSS-Image**（文字海报/坐标排版，不保人脸一致）。生成产物在展示与同步前必须完成 K09 `image.rate_content`。
 
@@ -46,12 +46,4 @@ V9 出图后需要局部精修时，固定单张候选，按[会员选区入口]
 
 主客户端为 [image_client.py](scripts/image_client.py)（支持 Studio `/mcp` JSON-RPC 网关与受控下载校验），环境加载脚本为 [load_env.py](scripts/load_env.py)。完整参数与恢复流程见 [02.i2i-edit.entrypoint.md](references/02.i2i-edit.entrypoint.md)。
 
-```text
-python3 scripts/image_client.py stats
-python3 scripts/image_client.py generate --project-id <project_id> --idempotency-key <key> --prompt "<prompt>" --wait -o <path>
-python3 scripts/image_client.py generate-set --project-id <project_id> --idempotency-key <key> --prompt "<p1>" --prompt "<p2>" --output-dir <dir>
-python3 scripts/image_client.py generate-batch --project-id <project_id> --manifest <tasks.json> --concurrency 4
-python3 scripts/image_client.py status <task_id>
-python3 scripts/image_client.py download <artifact_id> --output <path>
-python3 scripts/image_client.py rate <task_id> --rating general --rubric-version "rubric v1.0"
-```
+先用 `generate --wait` 取得固定回执，再按获权项目修订取件。见[客户端命令](references/00.common.rules.md#5-客户端命令)。
