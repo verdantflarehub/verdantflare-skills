@@ -48,7 +48,9 @@ class BindTests(unittest.TestCase):
             self.path.write_bytes(HEADER + bytes(n))
             if n:
                 self.ident = ID[:-1] + "7"
-            client.upload_artifact_file(URL, "", PROJECT, self.path)
+                with self.assertRaises(client.ImageClientError):
+                    client.upload_artifact_file(URL, "", PROJECT, self.path)
+            client.upload_artifact_file(URL, "", PROJECT, self.path, confirmed_sha256=self.info()["sha256"] if n else None)
             self.assertIn("sha256", self.calls[-2][1])
             self.assertEqual(json.loads(self.path.with_suffix(".png.json").read_bytes()), self.info())
             client.upload_artifact_file(URL, "", PROJECT, self.path)

@@ -649,7 +649,7 @@ def _native_image(base_url, token, project_id, ident):
 
 
 def upload_artifact_file(base_url: str, token: str, project_id: str, file_path: Path,
-                         timeout: float = 60.0) -> dict[str, Any]:
+                         timeout: float = 60.0, *, confirmed_sha256: str | None = None) -> dict[str, Any]:
     """Bind the original; only an authorized Station reservation may receive bytes."""
     validate_project_id(project_id)
     if not is_mcp_endpoint(base_url):
@@ -674,7 +674,7 @@ def upload_artifact_file(base_url: str, token: str, project_id: str, file_path: 
 
     try:
         state = Path.home() / ".cache" / "verdantflare" / "image-imports"
-        info = artifact_reuse.resolve(call, project_id, path=file_path, mime=mime, put=put,
+        info = artifact_reuse.resolve(call, project_id, path=file_path, mime=mime, put=put, confirmed_sha256=confirmed_sha256,
             write_id=lambda sha: artifact_reuse.import_write_id(state, project_id, sha, mime))
         return _image_binding(project_id, file_path.name, info, call)
     except (ValueError, OSError) as exc:

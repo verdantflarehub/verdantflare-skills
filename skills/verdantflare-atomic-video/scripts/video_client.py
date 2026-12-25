@@ -1216,7 +1216,7 @@ def _station_reference(config, inventory, args, project_id, digest, document):
             raise ClientError("File exceeds the host/client transport limit")
         if not mime or _file_sha256(path) != digest:
             raise ClientError("Invalid file or digest")
-        local = dict(path=path, mime=mime,
+        local = dict(path=path, mime=mime, confirmed_sha256=digest,
                      write_id=lambda sha: artifact_reuse.import_write_id(config.state_dir / "mcp-imports", project_id, sha, mime),
                      put=lambda target, stream, size: _station_put(config, target, stream, size))
     info = artifact_reuse.resolve(call, project_id, artifact_id=ident, **local)

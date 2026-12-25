@@ -54,7 +54,7 @@ class Gateway(BaseHTTPRequestHandler):
                 data = {"version": {**REF, "mime": "image/png", "size": len(PAYLOAD), "sha256": DIGEST},
                         "content_path": self.server.content_path}
             elif name == "artifact.lookup":
-                data = dict(status="hit", artifact_id="vfa1_" + REF["version_id"], size=len(PAYLOAD), sha256=DIGEST)
+                data = dict(status="hit", mime="image/png", artifact_id="vfa1_" + REF["version_id"], size=len(PAYLOAD), sha256=DIGEST)
                 if getattr(self.server, "miss", False):
                     data = {"status": "miss"}
             elif name == "artifact.write":
@@ -63,7 +63,7 @@ class Gateway(BaseHTTPRequestHandler):
                                 content_path=f"/v2/artifacts/uploads/{REF['version_id']}/content")
                 else:
                     self.server.miss = False
-                    data = dict(status="hit", artifact_id="vfa1_" + REF["version_id"], size=len(PAYLOAD), sha256=DIGEST)
+                    data = dict(status="hit", mime="image/png", artifact_id="vfa1_" + REF["version_id"], size=len(PAYLOAD), sha256=DIGEST)
             elif name == "video.import_prepare":
                 data = {**args, "status": "committed", "source_verification": "station_artifact",
                         "artifact": {"artifact_id": ARTIFACT, "project_id": args["project_id"],
@@ -124,7 +124,7 @@ class VideoClientContractTest(unittest.TestCase):
     def import_args(self):
         path = self.root / "reference.json"
         path.write_text(json.dumps({"content_ref": REF}), encoding="utf-8")
-        return client.make_parser().parse_args(["import", "--project-id", "demo", "--content-ref-file", str(path),
+        return client.make_parser().parse_args(["import", "--project-id", "01900000-0000-7000-8000-000000000009", "--content-ref-file", str(path),
                                               "--filename", "reference.png", "--sha256", DIGEST])
 
     def test_controlled_reference_to_native_import_to_generation(self):
@@ -156,7 +156,7 @@ class VideoClientContractTest(unittest.TestCase):
             meta = self.root / "ref.json"
             meta.write_text(json.dumps(receipt))
             source = {"--artifact-id": receipt["artifact_id"], "--content-ref-file": str(meta), "--file": str(path)}
-            args = client.make_parser().parse_args(["import", "--project-id", "demo", flag, source[flag],
+            args = client.make_parser().parse_args(["import", "--project-id", "01900000-0000-7000-8000-000000000009", flag, source[flag],
                                                     "--filename", "still.png", "--sha256", DIGEST])
             self.assertEqual(client.import_mcp_artifact(self.config, args)["mapping"]["artifact_id"], receipt["artifact_id"])
         self.assertEqual(json.loads((self.root / "local.png.json").read_bytes()), receipt)
@@ -169,7 +169,7 @@ class VideoClientContractTest(unittest.TestCase):
         path = self.root / "local.png"
         path.write_bytes(PAYLOAD)
         self.server.miss = True
-        args = client.make_parser().parse_args(["import", "--project-id", "demo", "--file", str(path),
+        args = client.make_parser().parse_args(["import", "--project-id", "01900000-0000-7000-8000-000000000009", "--file", str(path),
                                                 "--filename", "still.png", "--sha256", DIGEST])
         first = client.import_mcp_artifact(self.config, args)
         args.filename = "end.png"

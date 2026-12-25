@@ -13,7 +13,7 @@ import artifact_reuse as reuse
 UID = "01900000-0000-7000-8000-000000000001"
 ID = "vfa1_" + UID
 DATA = b"test original"
-HIT = dict(status="hit", artifact_id=ID, sha256=hashlib.sha256(DATA).hexdigest(), size=len(DATA))
+HIT = dict(status="hit", mime="image/png", artifact_id=ID, sha256=hashlib.sha256(DATA).hexdigest(), size=len(DATA))
 TARGET = f"/v2/artifacts/uploads/{UID}/content"
 
 
@@ -88,7 +88,12 @@ class ReuseTests(unittest.TestCase):
         reuse.download_pair(self.path, HIT, lambda f: f.write(DATA))
         self.path.write_bytes(b"edit")
         new = dict(HIT, size=4, sha256=hashlib.sha256(b"edit").hexdigest(), artifact_id=ID[:-1]+"2")
-        self.run_import({"status": "miss"}, new)
+        with self.assertRaises(reuse.ReuseError):
+            self.run_import(new)
+        self.call.assert_not_called()
+        self.call.side_effect = [{"status": "miss"}, new]
+        reuse.resolve(self.call, UID, path=self.path, write_id=UID, mime="image/png",
+                      put=self.put, confirmed_sha256=new["sha256"])
         self.assertEqual(self.call.call_args_list[0].args[1]["sha256"], new["sha256"])
         self.assertEqual(reuse.read_sidecar(self.path), reuse.receipt(new))
         self.put.assert_not_called()
