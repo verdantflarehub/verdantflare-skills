@@ -13,6 +13,10 @@ import image_client as client
 
 
 class BudgetQueryTests(unittest.TestCase):
+    def test_quote_route_in_image_inventory(self):
+        self.assertIn("image.budget", client.ImageStudio.tools)
+        self.assertNotIn("image.budget", client.Studio.tools)
+
     def test_cli_only_queries_budget(self):
         with tempfile.TemporaryDirectory() as tmp, contextlib.ExitStack() as stack:
             path = Path(tmp) / "request.json"

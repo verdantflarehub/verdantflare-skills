@@ -13,7 +13,7 @@ ROOTS = (
     'load_mcp_config', 'check_mcp_tools', 'generate_mcp',
     'regenerate_2k_mcp', 'resume_mcp', 'mcp_status', 'mcp_result',
     'download_mcp_result', 'MCPToolError', 'ClientError', 'redact_message',
-    'make_parser', 'compile_shot', 'STUDIO_VIDEO_CLIENT_CONTRACT', 'character_swap_mcp', 'motion_transfer_mcp',
+    'make_parser', 'compile_shot', 'cmd_budget', 'STUDIO_VIDEO_CLIENT_CONTRACT', 'character_swap_mcp', 'motion_transfer_mcp',
 )
 ALLOWED_IMPORTS = {
     'argparse', 'base64', 'datetime', 'decimal', 'hashlib', 'ipaddress', 'json',
@@ -34,6 +34,8 @@ def main():
     try:
         if args.command == "compile-shot":
             return compile_shot(args)
+        if args.command == "budget":
+            return cmd_budget(args)
         config = load_mcp_config()
         if args.command == "check":
             value = check_mcp_tools(config)

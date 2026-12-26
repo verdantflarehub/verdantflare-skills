@@ -94,7 +94,7 @@ def is_mcp_endpoint(base_url: str) -> bool:
 
 
 class ImageStudio(Studio):
-    tools = Studio.tools + ("image.create", "image.edit", "image.inpaint", "image.create_set",
+    tools = Studio.tools + ("image.budget", "image.create", "image.edit", "image.inpaint", "image.create_set",
                             "image.status", "image.result", "image.wait", "image.capabilities",
                             "image.rate_content", "image.list")
 
