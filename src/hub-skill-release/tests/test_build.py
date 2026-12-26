@@ -23,6 +23,21 @@ b = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(b)
 
 
+class ArchiveIdentityTests(unittest.TestCase):
+    def test_release_zip_is_independent_of_host(self):
+        class WindowsInfo(zipfile.ZipInfo):
+            def __init__(self, *args, **kwargs):
+                super().__init__(*args, **kwargs)
+                self.create_system = 0
+
+        files = {'skill/example.txt': b'content'}
+        expected = b.zip_bytes(files)
+        with patch.object(zipfile, 'ZipInfo', WindowsInfo):
+            self.assertEqual(b.zip_bytes(files), expected)
+        with zipfile.ZipFile(io.BytesIO(expected)) as archive:
+            self.assertEqual(archive.getinfo('skill/example.txt').create_system, 3)
+
+
 class BuildTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()

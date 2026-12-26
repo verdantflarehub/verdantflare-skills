@@ -73,6 +73,8 @@ def zip_bytes(files):
         for name, data in sorted(files.items()):
             safe_path(name)
             info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+            # Match the Linux release builder when deriving immutable dependency digests.
+            info.create_system = 3
             info.compress_type = zipfile.ZIP_DEFLATED
             info.external_attr = (stat.S_IFREG | 0o644) << 16
             archive.writestr(info, data)
