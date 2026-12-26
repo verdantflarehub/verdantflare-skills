@@ -446,6 +446,7 @@
         "references/编曲-英式摇滚-审核规范.md",
         "references/编曲-说唱-审核规范.md",
         "scripts/analyze_tail.py",
+        "scripts/track_handoff.py",
         "scripts/audit_performance_voice_source.py",
         "scripts/lift_duet_singer_mask.py",
         "scripts/load_env.py",

@@ -21,13 +21,18 @@ ProjectManifest 由 Studio 生成并通过 `.vf/project.json` 投影；本 Skill
 
 ## 3. 同项目分轨交给混音器
 
-取得 Studio 当前工具定义，先核实每条分轨的来源。已有同项目 Music 原生素材号的轨道直接进入混音。取自项目清单或 Speech 的轨道按下面的步骤交接。
+先发现 Studio 当前工具并核对项目、音轨来源、用途、声音同意和本次听审授权。只传 `vfa1_` 开头的固定版本。音轨名、任务号、内部编号和试听链接都不能代替版本。按Artifact 技能的媒体复用与成对下载规则交接本地原件。
 
-沿用[媒体复用与成对下载](../../_shared/artifact-reuse.md)。已有固定版本只传 `artifact_id`。先发现宿主实际工具。已绑定同一版本时沿用现有音轨，来源和听审状态仍须核对。Music 不负责项目提交。
+1. 现有 Music 输出用原任务的 `music.result` 复核轨道可见性、文件名、固定 ID、字节数和摘要。项目文件或 Speech 输出用 `music.audio.bind`，传项目、文件名、预期摘要、`artifact_id` 和来源。项目文件指定 `source.kind=project_file`、修订号及适用的文件号。配音指定 `source.kind=speech_output`、任务号和输出名。核对返回的来源、顶层与轨道固定 ID 一致。核实原表演听审意见的适用声段，失去授权即停。
+2. 按时间线顺序将固定 ID 写入 `music.mix.render` 的 `audio_asset_ids`，同一音轨多次使用时保留重复项和各自位置。每项与 `config.tracks` 中相同序号的偏移、增益等设置配对。人声、伴奏和配乐用途记录在审核本。只向已核准渠道提交，服务端负责内部映射。成功与否不明时，按原 `project_id` 和 `request_id` 查 `music.production_status`。禁止换键再投。
+3. 普通输出等 `status` 与 `delivery_status` 都为 `completed`，制作作业等 `state=completed`。核对原任务、请求和可见轨道清单。登记中或缺件时按原任务恢复，不能用首个版本代替其余轨道。撤权或分级隐藏时停止，不改用旧副本。每轨保存输出名、固定 ID、大小和摘要。下载时按获权修订交给 Artifact 技能，同时交付原件及同名 JSON。中断重试仍先核权，原件未变时只补缺件。
+4. 原速听辨相邻剪点、独立音源和混音，核对实际时长及摘要。保留来源与审核记录，不自动批准声音复用。
 
-1. 有 `music.audio.bind` 时，传项目、文件名、预期摘要和 `artifact_id`。项目文件另给 `source.kind=project_file`、`revision_id` 和 `file_id`。配音用 `source.kind=speech_output`、原任务号与输出名。核对返回的中央 ID 和来源，取 `artifacts[0].artifact_id` 作为 Music 内部音轨号。配音另查 `source.speech_review_at_import` 及项目审核本中的原话和适用声段。
-2. 工具缺失、来源不明或授权被拒时，保留时间线与固定引用，恢复原访问路径。禁止下载 WAV 再上传、手工拼装旧引用或改走 S3。
-3. 用原生素材号按时间线顺序提交 `music.mix.render`，核对渲染回执中的输入摘要顺序、输出长度及摘要。用原速在相邻剪点听辨独立声源，沿用每条表演原有的审核状态。
+### 3.1 离线核对命令
+
+`python scripts/track_handoff.py mix timeline.json` 输出混音参数。清单包含 `project_id`、`request_id`、`duration_seconds`、可选 `output_gain_db` 与按时间线排列的 `tracks`。每项包含固定 `artifact_id`、用途 `purpose`、混音设置 `settings` 和刚取得的 `receipt`（绑定结果或 Music 任务结果）。配音绑定快照需为已听审通过。命令只检查本地数据，当前权限仍由调用时的服务核验。
+
+`python scripts/track_handoff.py downloads outputs.json` 输出 Artifact 批量下载清单。输入包含 `project_id`、`revision_id`、`task_id`、预期文件名数组 `filenames` 和最新结果 `result`。制作作业另填 `request_id`。返回顺序按预期文件名匹配，重复名称或缺轨须先核对。两条命令均不联网，不读取音频，不授予使用权。
 
 跨岗位交接时，若接收人读不到原 Speech 任务，先查交接单指定的项目修订。修订中已共享该音轨时，用接收人自己的项目权限，核对文件号、同一 `artifact_id` 和 SHA-256 后按项目文件绑定。回执分别保留实际导入来源和原表演的审核状态。找不到该固定版本时，把缺少的项目文件定位交回派单方。
 
@@ -36,7 +41,7 @@ ProjectManifest 由 Studio 生成并通过 `.vf/project.json` 投影；本 Skill
 当用户明确指定一首其有权处理的完整歌曲，并选择已批准的人声模型时，采用重新演绎分支：
 
 1. 优先复用已授权的同项目音轨。外部音频先核对来源和 SHA-256，按第 3 节处理。不得将媒体提交 Git。
-2. 用已授权项目文件或 Speech 输出绑定音轨。下例的占位符均从真实回执取得。将结果中的 Music 音轨号用作 `music.stems.separate` 的 `audio_asset_id`，分别记录伴奏和人声输出。两者不得冒用输入原件的中央 ID。
+2. 用已授权项目文件或 Speech 输出绑定音轨。下例的占位符均从真实回执取得。将核验过的同一固定版本用作 `music.stems.separate` 的 `audio_asset_id`，分别记录伴奏和人声输出。两者不得冒用输入原件的中央 ID。
 
 ```json
 {
