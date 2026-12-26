@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import sys
 import tempfile
+import time
 
 import validate_reference_reuse as refs
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'verdantflare-atomic-video/scripts'))
@@ -698,7 +699,16 @@ def atomic_write(path, value):
             json.dump(value, stream, ensure_ascii=False, sort_keys=True, allow_nan=False, indent=2)
             stream.flush()
             os.fsync(stream.fileno())
-        os.replace(temp, path)
+        # On Windows a concurrent recovery reader can briefly block replacement.
+        # Only retry the same flushed file, never the provider request.
+        for attempt in range(5):
+            try:
+                os.replace(temp, path)
+                break
+            except PermissionError as exc:
+                if getattr(exc, 'winerror', None) not in (5, 32) or attempt == 4:
+                    raise
+                time.sleep(0.01 * 2**attempt)
     finally:
         if os.path.exists(temp):
             os.unlink(temp)
@@ -976,7 +986,8 @@ class MCPAdapter:
             require(isinstance(approval, dict) and approval.get('attempt') == args.get('idempotency_key')
                     and args.get('idempotency_key') and approval.get('service_sha256'),
                     'grok_authorized_attempt_required')
-            c.grok_shot.check_quote(args, quote, selected, approval['service_sha256'])
+            require(callable(getattr(c, 'grok_preview_terms', None)), 'video_budget_client_required')
+            c.grok_preview_terms(self.config, self.inventory, args, quote, selected, approval['service_sha256'])
         if local_h3(args):
             check_h3_preflight(args, quote)
         else:

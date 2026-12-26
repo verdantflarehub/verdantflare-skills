@@ -658,7 +658,11 @@ def generate_mcp(config: MCPConfig, args: argparse.Namespace) -> dict[str, Any]:
             raise MCPToolError(error if isinstance(error, dict) else {"code": "preflight_blocked", "message": str(error), "accepted": False})
         if route == "grok":
             try:
-                grok_shot.check_quote(request, quote, selected, getattr(args, "grok_terms", None))
+                expected = getattr(args, "grok_terms", None)
+                if expected is None:
+                    grok_shot.check_quote(request, quote, selected)
+                else:
+                    grok_preview_terms(config, inventory, request, quote, selected, expected)
             except ValueError as exc:
                 raise ClientError(str(exc)) from exc
     if preview:
@@ -2225,6 +2229,30 @@ def valid_budget_reply(result, tool):
     return status == "unknown" and reason is not None and known == 0 and bool(items)
 
 
+def query_budget(config, tool, values, inventory=None):
+    reject_controls(values)
+    envelope = {"tool": tool, "arguments": values}
+    if inventory and "video.budget" in inventory["tools"]:
+        result = _call_inventory_tool(config, inventory, "video.budget", envelope)
+    else:
+        if not _discover_mcp_tool(config, "video.budget"):
+            raise ClientError("video.budget unavailable")
+        result = call_mcp_tool(config, "video.budget", envelope, via_gateway=True)
+    if not valid_budget_reply(result, tool):
+        raise ClientError("Invalid video.budget reply")
+    return result
+
+
+def grok_preview_terms(config, inventory, request, quote, selected, expected=None):
+    grok_shot.check_quote(request, quote, selected)
+    business = {k: v for k, v in request.items() if k not in {"idempotency_key", "title"}}
+    receipt = query_budget(config, inventory["create_tool"], business, inventory)
+    signature = grok_shot.service_stamp(selected, quote, business, receipt)
+    if expected is not None and expected != signature:
+        raise ClientError("Grok terms changed; refresh preview")
+    return signature, receipt
+
+
 def cmd_budget(args):
     try:
         values = json.loads(Path(args.arguments_file).read_text(encoding="utf-8-sig"))
@@ -2232,14 +2260,7 @@ def cmd_budget(args):
         raise ClientError("Invalid arguments file") from exc
     if not isinstance(values, dict) or not args.tool.startswith("video.") or args.tool == "video.budget":
         raise ClientError("Expected a video operation and its JSON arguments")
-    reject_controls(values)
-    envelope = {"tool": args.tool, "arguments": values}
-    config = load_mcp_config()
-    if not _discover_mcp_tool(config, "video.budget"):
-        raise ClientError("video.budget unavailable")
-    result = call_mcp_tool(config, "video.budget", envelope, via_gateway=True)
-    if not valid_budget_reply(result, args.tool):
-        raise ClientError("Invalid video.budget reply")
+    result = query_budget(load_mcp_config(), args.tool, values)
     print(json.dumps(result, ensure_ascii=False))
     return 0
 

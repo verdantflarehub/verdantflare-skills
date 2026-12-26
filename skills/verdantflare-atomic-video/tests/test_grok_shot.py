@@ -76,3 +76,81 @@ class GrokShotTests(unittest.TestCase):
         receipt["project_id"]="other"
         with self.assertRaises(ValueError):
             self.compile(first_frame="a.png",receipt=receipt)
+
+    def test_online_budget_approval_and_retry(self):
+        import contextlib
+        import io
+        from types import SimpleNamespace
+        import video_client as client
+
+        request = self.compile()["request"]
+        selected = {"aspect_ratios": ["9:16"], "modes": ["text_to_video"]}
+        inventory = dict(create_tool="video.create", capabilities={},
+                         tools=["video.budget", "video.preflight", "video.create"])
+        config = SimpleNamespace(state_dir=self.root)
+        budget = dict(tool="video.create", status="unknown", points=None,
+                      basis={"count": 1}, reason="no_rate",
+                      items=[dict(source="grok", unit="credits", amount=None)])
+        calls = []
+        change_at_submission = False
+
+        def call(config, name, params):
+            calls.append((name, params))
+            if name == "video.preflight":
+                self.assertEqual(params, request)
+                return dict(can_submit=True, resolved_output=request)
+            if name == "video.budget":
+                self.assertEqual(params, {"tool": "video.create", "arguments": request})
+                if change_at_submission and [n for n, _ in calls].count(name) == 2:
+                    budget.update(status="estimated", reason=None,
+                                  items=[dict(source="grok", unit="USD", amount="0.50")])
+                return dict(budget, estimated_at=f"2026-12-26T00:00:{len(calls):02d}Z")
+            self.assertEqual(name, "video.create")
+            self.assertEqual(params, dict(request, idempotency_key="once"))
+            return dict(video_task_id="video_task_" + "a"*32, status="queued")
+
+        def run(*options):
+            argv = ["client", "grok-shot", str(self.path), "--project", "p",
+                    "--root", str(self.root), *options]
+            with patch.object(sys, "argv", argv), contextlib.redirect_stdout(io.StringIO()) as out, \
+                    contextlib.redirect_stderr(io.StringIO()) as err:
+                try:
+                    g.cli(client)
+                except SystemExit:
+                    raise ValueError(err.getvalue()) from None
+                return json.loads(out.getvalue())
+
+        with contextlib.ExitStack() as stack:
+            for name, value in dict(load_mcp_config=config, check_mcp_tools=inventory,
+                                    select_route=("grok", request["model"], selected),
+                                    tool_schema={}, validate_capability=None, validate_tool=None).items():
+                stack.enter_context(patch.object(client, name, return_value=value))
+            stack.enter_context(patch.object(client, "call_mcp_tool", side_effect=call))
+            preview = run("--online")
+            self.assertEqual(preview["budget"]["reason"], "no_rate")
+            self.assertEqual([name for name, _ in calls], ["video.preflight", "video.budget"])
+            submit = ["--submit-preview", preview["preview_sha256"], "--attempt", "once"]
+            with self.assertRaisesRegex(ValueError, "one authorized attempt"):
+                run(*submit)
+            submit.append("--allow-one-charge")
+            budget["points"] = "5"
+            with self.assertRaisesRegex(ValueError, "stale preview"):
+                run(*submit)
+            budget["points"] = None
+            budget["items"][0]["source"] = "other"
+            with self.assertRaisesRegex(ValueError, "stale preview"):
+                run(*submit)
+            budget["items"][0]["source"] = "grok"
+            self.assertNotIn("video.create", [name for name, _ in calls])
+            calls.clear()
+            change_at_submission = True
+            with self.assertRaisesRegex(ValueError, "Grok terms changed"):
+                run(*submit)
+            self.assertNotIn("video.create", [name for name, _ in calls])
+            self.assertFalse((self.root / "mcp-attempts").exists())
+            change_at_submission = False
+            budget.update(status="unknown", reason="no_rate",
+                          items=[dict(source="grok", unit="credits", amount=None)])
+            first = run(*submit)
+            self.assertEqual(first["submission"], run(*submit)["submission"])
+            self.assertEqual(sum(name == "video.create" for name, _ in calls), 1)

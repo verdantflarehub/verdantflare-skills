@@ -137,6 +137,62 @@ class SubmissionTests(unittest.TestCase):
             with self.subTest(clock=invalid), self.assertRaisesRegex(gate.GateError, 'timeline_audio_preflight_mismatch'):
                 gate.check_timeline_audio(dict(quote, timeline_audio=invalid))
 
+    def test_recovery_reader_blocks_receipt_without_repeating_submission(self):
+        replace = gate.os.replace
+        busy = PermissionError("journal open")
+        busy.winerror = 5
+        with patch.object(gate, 'check', return_value=self.checked), \
+                patch.object(gate.os, 'replace') as write:
+            def publish(src, dst):
+                if write.call_count < 3:
+                    raise busy
+                replace(src, dst)
+            write.side_effect = publish
+            self.assertEqual(self.submit()['state'], 'submitted')
+        self.assertEqual(write.call_count, 3)
+        self.adapter.create.assert_called_once()
+        self.assertEqual(json.loads(self.journal.read_text())['task_id'], 'accepted')
+
+    def test_grok_approval_is_local_and_bound_to_the_business_request(self):
+        import video_client as client
+        adapter = gate.MCPAdapter.__new__(gate.MCPAdapter)
+        adapter.client = client
+        adapter.config = {}
+        args = dict(self.request, route='grok', model='grok-imagine-video', prompt='original',
+                    aspect_ratio='9:16', references={'images': [], 'videos': [], 'audios': []})
+        inventory = dict(create_tool='video.create', capabilities={},
+                         tools=['video.create', 'video.preflight', 'video.budget'])
+        selected = {'aspect_ratios': ['9:16']}
+        preflight = dict(can_submit=True, resolved_output={'aspect_ratio': '9:16'})
+        receipt = dict(tool='video.create', estimated_at='2026-12-27T00:00:00Z',
+                       basis={'count': 1}, status='estimated', points=None, reason=None,
+                       items=[dict(source='grok', unit='USD', amount='0.01')])
+        calls = []
+        def call(config, name, params):
+            calls.append((name, params))
+            return {'video.preflight': preflight, 'video.budget': receipt, 'video.create': {}}[name]
+        with patch.object(client, 'check_mcp_tools', return_value=inventory), \
+                patch.object(client, 'select_route', return_value=(None, None, selected)), \
+                patch.object(client, 'validate_tool'), patch.object(client, 'validate_capability'), \
+                patch.object(client, 'call_mcp_tool', side_effect=call):
+            stamp, _ = client.grok_preview_terms({}, inventory, args, preflight, selected)
+            saved = dict(arguments=args, grok_approval=dict(attempt='take1', service_sha256=stamp))
+            for stale in (dict(saved, arguments=dict(args, prompt='changed')),
+                          dict(saved, arguments=dict(args, idempotency_key='take2')),
+                          dict(arguments=args)):
+                with self.assertRaises((client.ClientError, gate.GateError)):
+                    adapter.preflight(stale)
+                with self.assertRaisesRegex(gate.GateError, 'preflight_required'):
+                    adapter.create(stale)
+            adapter.preflight(saved)
+            adapter.create(saved)
+            with self.assertRaisesRegex(gate.GateError, 'preflight_required'):
+                adapter.create(saved)
+        self.assertEqual([p for n, p in calls if n == 'video.create'], [args])
+        for name, params in calls:
+            if name == 'video.budget':
+                self.assertNotIn('idempotency_key', params['arguments'])
+
     def test_two_submitters_publish_one_complete_journal(self):
         barrier = threading.Barrier(2)
         self.adapter.preflight.side_effect = lambda _: barrier.wait(timeout=4)

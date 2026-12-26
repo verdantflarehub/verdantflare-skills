@@ -177,13 +177,15 @@ def compile_yaml(path, *, root, project, model, first_frame=None, receipt=None, 
     return report
 
 
-def service_stamp(selected, quote):
+def service_stamp(selected, quote, business, receipt):
+    # A fresh estimate timestamp alone does not change the approved terms.
+    charges = {k: v for k, v in receipt.items() if k != "estimated_at"}
     terms = {k: v for k, v in quote.items() if any(t in k for t in ("cost","price","billing","currency","quote","credit"))}
     return stamp({"capability":selected, "terms":terms, "output":quote.get("resolved_output"),
-                  "input":quote.get("input_digest")})
+                  "input":quote.get("input_digest"), "business": business, "budget": charges})
 
 
-def check_quote(request, quote, selected, expected=None):
+def check_quote(request, quote, selected):
     out = quote.get("resolved_output") or {}
     ratio = out.get("aspect_ratio")
     require(ratio and ratio in selected.get("aspect_ratios", []) and
@@ -198,8 +200,6 @@ def check_quote(request, quote, selected, expected=None):
     for kind, items in request["references"].items():
         if items:
             require((quote.get("reference_mapping") or {}).get(kind) == items, "Grok preflight reference mismatch")
-    if expected is not None:
-        require(expected == service_stamp(selected, quote), "Grok terms changed; refresh preview")
 
 def cli(client):
     p = argparse.ArgumentParser(description=__doc__)
@@ -224,10 +224,11 @@ def cli(client):
             config = client.load_mcp_config()
             inventory = client.check_mcp_tools(config)
             _, _, selected = client.select_route(inventory["capabilities"], "grok", a.model)
-            quote = client.call_mcp_tool(config,"video.preflight",report["request"])
-            check_quote(report["request"],quote,selected)
-            report["service_sha256"] = service_stamp(selected,quote)
+            quote = client._call_inventory_tool(config, inventory, "video.preflight", report["request"])
+            report["service_sha256"], receipt = client.grok_preview_terms(
+                config, inventory, report["request"], quote, selected)
             report["preview_sha256"] = stamp(report)
+            report["budget"] = receipt
         if a.submit_preview:
             require(report["ready"] and report["preview_sha256"] == a.submit_preview, "blocked or stale preview")
             require(a.allow_one_charge and a.attempt, "one authorized attempt required")
