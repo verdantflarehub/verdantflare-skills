@@ -44,6 +44,8 @@ V9 出图后需要局部精修时，固定单张候选，按[会员选区入口]
 
 ## 3. 工具与命令
 
+用 `budget --tool image.create --arguments-file request.json` 只读查询目标操作，按实际工具替换名称。逐项报告原生消耗、未知原因和可用的 `points`。复用覆盖本次规格的用户批准，未批准先停在报价。执行和重试不携带费用上限或报价结果。
+
 主客户端为 [image_client.py](scripts/image_client.py)（支持 Studio `/mcp` JSON-RPC 网关与受控下载校验），环境加载脚本为 [load_env.py](scripts/load_env.py)。完整参数与恢复流程见 [02.i2i-edit.entrypoint.md](references/02.i2i-edit.entrypoint.md)。
 
 先用 `generate --wait` 取得固定回执，再按获权项目修订取件。见[客户端命令](references/00.common.rules.md#5-客户端命令)。

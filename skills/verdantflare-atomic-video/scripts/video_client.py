@@ -6,13 +6,11 @@ from __future__ import annotations
 import argparse
 import base64
 import datetime as dt
-from decimal import Decimal, InvalidOperation
 import email.utils
 import hashlib
 import hmac
 import ipaddress
 import json
-import math
 import os
 import random
 import re
@@ -474,6 +472,7 @@ def verify_reference(config, inventory, project_id, ident, kind):
 
 
 def generate_mcp(config: MCPConfig, args: argparse.Namespace) -> dict[str, Any]:
+    reject_controls(vars(args))
     if any((args.image, args.image_url, args.video, args.video_url, args.audio, args.audio_url)):
         raise ClientError("Use Artifact to obtain fixed versions, then pass --*-ref")
     if args.output or args.watermark or not args.generate_audio:
@@ -574,25 +573,11 @@ def generate_mcp(config: MCPConfig, args: argparse.Namespace) -> dict[str, Any]:
         if route != "google-flow" or upscale != "1080p":
             raise ClientError("--upscale is only supported as 1080p on route=google-flow")
         request["upscale"] = upscale
-    budget = getattr(args, "budget_limit", None)
-    if budget is not None:
-        try:
-            amount = Decimal(budget)
-        except InvalidOperation:
-            amount = Decimal("NaN")
-        if not amount.is_finite() or amount <= 0:
-            raise ClientError("--budget-limit must be a positive finite decimal amount")
-        request["budget_limit"] = format(amount, "f")
     account = getattr(args, "channel_account_id", None)
     if account is not None:
         if not account or len(account) > 128 or any(ord(char) < 0x20 or ord(char) == 127 for char in account):
             raise ClientError("--channel-account-id is invalid")
         request["channel_account_id"] = account
-    ceiling = getattr(args, "price_ceiling", None)
-    if ceiling is not None:
-        if route != "higgsfield" or not math.isfinite(ceiling) or ceiling < 0:
-            raise ClientError("--price-ceiling is a finite nonnegative Higgsfield Credits ceiling; other channels use --budget-limit")
-        request["price_ceiling"] = ceiling
     quality_profile = getattr(args, "quality_profile", None)
     if quality_profile is not None:
         expected_profile = {"h3-fasth3": "fasth3-nvfp4", "h3-singularity": "du-0"}.get(route)
@@ -661,8 +646,8 @@ def generate_mcp(config: MCPConfig, args: argparse.Namespace) -> dict[str, Any]:
         attempt["preflight"] = _call_inventory_tool(config, inventory, "video.preflight", preflight)
         quote = attempt["preflight"]
         if mode == frame_mode:
-            if quote.get("can_submit") is not True or quote.get("budget_approved") is False:
-                raise ClientError("Frame generation requires positive preflight and authorized budget")
+            if quote.get("can_submit") is not True:
+                raise ClientError("Frame generation requires positive preflight")
             mapping = quote.get("reference_mapping")
             if mapping is not None and (not isinstance(mapping, dict) or mapping.get("images") != references["images"]):
                 raise ClientError("Preflight changed the frame references")
@@ -2042,6 +2027,9 @@ def resume(config: Config, task_id: str) -> int:
 def make_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
+    budget_parser = sub.add_parser("budget", help="Read-only native cost estimate")
+    budget_parser.add_argument("--tool", required=True)
+    budget_parser.add_argument("--arguments-file", required=True)
     sub.add_parser("check", help="discover Video tools, host defaults and route limits without generation")
     compiler = sub.add_parser("compile-shot", help="compile a reviewed production shot to a Video request")
     compiler.add_argument("--shot", type=Path, required=True)
@@ -2085,9 +2073,7 @@ def make_parser() -> argparse.ArgumentParser:
     generate_parser.add_argument("--upscale", choices=["1080p"], default=None, help="Google Flow optional 1080p upscale export (0 credits; supported on omni-1.2-flash, veo-fast, veo-quality)")
     generate_parser.add_argument("--ratio", help="must match the selected route/model aspect ratios")
     generate_parser.add_argument("--mode", help="registered operation, otherwise inferred from reference purpose")
-    generate_parser.add_argument("--budget-limit", help="explicit positive budget ceiling in the channel's declared currency")
     generate_parser.add_argument("--channel-account-id", help="authorized channel account; omitted uses service selection")
-    generate_parser.add_argument("--price-ceiling", type=float, help="Higgsfield Credits ceiling only; do not convert from currency budgets")
     generate_parser.add_argument("--image", action="append", default=[])
     generate_parser.add_argument("--image-url", action="append", default=[])
     generate_parser.add_argument("--audio", action="append", default=[])
@@ -2181,12 +2167,42 @@ def compile_shot(args):
     return 0
 
 
+
+def reject_controls(values):
+    removed = set(values) & {"budget_limit", "budget_unit", "price_ceiling", "total_budget", "budget_per_call", "points", "platform_points"}
+    if removed:
+        raise ClientError("unsupported_parameter: " + sorted(removed)[0] + ". Use video.budget before approval.")
+
+
+def cmd_budget(args):
+    try:
+        values = json.loads(Path(args.arguments_file).read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError) as exc:
+        raise ClientError("Invalid arguments file") from exc
+    if not isinstance(values, dict) or not args.tool.startswith("video.") or args.tool == "video.budget":
+        raise ClientError("Expected a video operation and its JSON arguments")
+    reject_controls(values)
+    envelope = {"tool": args.tool, "arguments": values}
+    config = load_mcp_config()
+    if not _discover_mcp_tool(config, "video.budget"):
+        raise ClientError("video.budget unavailable")
+    result = call_mcp_tool(config, "video.budget", envelope, via_gateway=True)
+    if (not isinstance(result, dict) or result.get("tool") != args.tool
+            or result.get("status") not in ("estimated", "partial", "unknown", "free")
+            or not {"estimated_at", "basis", "items", "reason", "points"} <= result.keys()):
+        raise ClientError("Invalid video.budget reply")
+    print(json.dumps(result, ensure_ascii=False))
+    return 0
+
+
 def main() -> int:
     if sys.argv[1:2] == ["grok-shot"]:
         return grok_shot.cli(sys.modules[__name__])
     parser = make_parser()
     args = parser.parse_args()
     try:
+        if args.command == "budget":
+            return cmd_budget(args)
         if args.command == "compile-shot":
             return compile_shot(args)
         if args.command in {"check", "status", "result"}:

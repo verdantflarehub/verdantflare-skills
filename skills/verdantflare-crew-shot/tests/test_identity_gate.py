@@ -65,7 +65,7 @@ class IdentityGateTests(unittest.TestCase):
                 inputs[actor['face']] = review.pop(actor['face'])
         imports, mapping, audit, slots = [], [], [], []
         for n, (key, image) in enumerate(inputs.items(), 1):
-            record = dict(artifact_id='art_'+key, sha256=image['sha256'])
+            record = dict(artifact_id=f'vfa1_01990000-0000-7000-8000-{n:012x}', sha256=image['sha256'])
             receipt = self.write(key+'.json', dict(artifact=dict(record, project_id='P', media_type='image/png')))
             imports.append(dict(record, key=key, receipt=receipt))
             audit.append(dict(key=key, role='reference', source_kind='approved_image', input=image,

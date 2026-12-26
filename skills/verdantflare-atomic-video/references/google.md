@@ -10,6 +10,6 @@
 
 ## 2. 报价与错误
 
-已授权的预算上限通过 `--budget-limit` 传递，已有账号通过 `--channel-account-id` 选择；实际 Schema 缺字段就报告部署差异，不删去预算重试。预检 `can_submit=false` 时保留原因并停止。
+用 `video.budget` 查询预计费用，批准后提交。已有账号通过 `--channel-account-id` 选择；实际 Schema 缺字段就报告部署差异，不得自行更换规格重试。预检 `can_submit=false` 时保留原因并停止。
 
 `model_retired`、`authorization_required`、`limits_unavailable` 等安全业务错误保留原码、原因、来源与可重试性。查询恢复沿原 Video task ID；超时或受理未知不能换模型重建任务。

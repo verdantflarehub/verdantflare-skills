@@ -19,14 +19,15 @@ class FlowClientTests(unittest.TestCase):
 
     def test_generate_routes_to_flow_with_integer_credit_limit(self):
         args = ["image_client", "generate", "--project-id", "0199c6d3-6d00-7a21-8b4c-123456789abc", "--prompt", "square",
-                "--engine", "google-flow", "--budget-limit", "2"]
+                "--engine", "google-flow"]
         with patch.object(sys, "argv", args), patch.object(image_client, "load_config", return_value=("/mcp", "")), \
                 patch.object(image_client, "is_mcp_endpoint", return_value=True), \
                 patch.object(image_client, "call_mcp_tool", return_value={"task_id":"test","status":"queued"}) as call:
             self.assertEqual(image_client.main(), 0)
         tool, body = call.call_args.args[2:4]
-        self.assertEqual((tool, body["engine"], body["model"], body["budget_limit"]),
-                         ("image.create", "google-flow", "nano3", "2"))
+        self.assertEqual((tool, body["engine"], body["model"]),
+                         ("image.create", "google-flow", "nano3"))
+        self.assertNotIn("budget_limit", body)
         self.assertNotIn("resolution", body)
         self.assertNotIn("quality", body)
 

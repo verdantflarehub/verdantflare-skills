@@ -43,10 +43,11 @@ class SceneIndexTests(unittest.TestCase):
         path = self.root / 'intent.json'
         path.write_text(json.dumps(intent))
         self.unit['prompt_intent'] = {'path': path.name, 'sha256': gate.refs.digest(path)}
-        slots = [{'artifact_id': k, 'purpose': k} for k in self.shot['references']]
-        imports = [dict(key=k, artifact_id=k, sha256=v['sha256']) for k,v in self.shot['references'].items()]
+        ids = {k: f'vfa1_01990000-0000-7000-8000-{n:012x}' for n, k in enumerate(self.shot['references'], 1)}
+        slots = [{'artifact_id': ids[k], 'purpose': k} for k in self.shot['references']]
+        imports = [dict(key=k, artifact_id=ids[k], sha256=v['sha256']) for k,v in self.shot['references'].items()]
         request = dict(route='fal', model='bytedance-seedance-2.0-reference-to-video',
-                       budget_limit='0.10', references={'images': slots})
+                       references={'images': slots})
         video_scripts = Path(gate.__file__).resolve().parents[2] / 'verdantflare-atomic-video/scripts'
         sys.path.insert(0, str(video_scripts))
         try:

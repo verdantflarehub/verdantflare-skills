@@ -37,6 +37,8 @@ metadata:
 
 ## 3. 工具与命令
 
+用 `budget --tool video.create --arguments-file request.json` 只读查询目标操作，按实际工具替换名称。逐项报告原生消耗、未知原因和可用的 `points`。复用覆盖本次规格的用户批准，未批准先停在报价。执行和重试不携带费用上限或报价结果。
+
 主客户端为 [video_client.py](scripts/video_client.py)（需 Python 3.10+），H3 提示词静态检查器为 [validate_h3_prompt.py](scripts/validate_h3_prompt.py)，Higgsfield 管理员私有 CLI 为 [higgsfield.py](scripts/higgsfield.py)。完整参数与恢复流程见 [04.ref2v.entrypoint.md](references/04.ref2v.entrypoint.md)。
 
 ```sh

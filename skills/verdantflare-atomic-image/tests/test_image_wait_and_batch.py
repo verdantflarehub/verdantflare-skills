@@ -101,7 +101,6 @@ class TestImageClientWaitAndBatch(unittest.TestCase):
                 upscale=None,
                 quality=None,
                 background="auto",
-                budget_limit=None,
                 channel_account_id="",
                 image="",
                 source_artifact_id="",

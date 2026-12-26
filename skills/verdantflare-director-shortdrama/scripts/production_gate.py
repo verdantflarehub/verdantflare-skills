@@ -359,8 +359,7 @@ class ImageMCPAdapter:
         count = len(args.get('reference_artifact_ids', [])) + int(bool(args.get('source_artifact_id')))
         if maximum is not None:
             require(count <= maximum, 'image_reference_capacity_exceeded')
-        if caps.get('budget_limit_required'):
-            require(args.get('budget_limit') is not None, 'image_budget_required')
+        require(not set(args) & {"budget_limit", "budget_unit", "price_ceiling", "total_budget", "budget_per_call", "points", "platform_points"}, 'unsupported_parameter')
         self.admitted_digest = refs.request_digest(saved)
 
     def create(self, saved):

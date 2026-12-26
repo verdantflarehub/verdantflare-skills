@@ -2,7 +2,6 @@
 """Compile shot intent against actual request references. No generation or network calls."""
 import artifact_reuse
 import copy
-from decimal import Decimal, InvalidOperation
 import re
 
 GROUPS = (("image", "images", "Image"), ("video", "videos", "Video"), ("audio", "audios", "Audio"))
@@ -145,6 +144,8 @@ def compile_request(shot, template, preflight, imports, scene_index):
     """Compile a new request from a reviewed scene and the channel's actual imported inputs."""
     envelope = copy.deepcopy(template)
     request = envelope.get("arguments", envelope)
+    if request.keys() & {"budget_limit", "budget_unit", "price_ceiling", "total_budget", "budget_per_call", "points", "platform_points"}:
+        raise ValueError("unsupported_parameter: use video.budget")
     route = (request["route"], request["model"])
     profile = {"h3-fasth3": "fasth3-nvfp4", "h3-singularity": "du-0"}.get(request["route"])
     h3 = profile is not None and request["model"] == "minimax-h3-ref2va"
@@ -157,12 +158,6 @@ def compile_request(shot, template, preflight, imports, scene_index):
         if incompatible or request.get("mode", "reference_to_video") != "reference_to_video":
             raise ValueError("incompatible Seedance reference-to-video parameters: " +
                              ", ".join(sorted(incompatible) or ["mode"]))
-        try:
-            budget = Decimal(str(request.get("budget_limit")))
-        except InvalidOperation:
-            budget = Decimal("NaN")
-        if not budget.is_finite() or budget <= 0:
-            raise ValueError("selected fal channel requires its authorized positive budget")
     if scene_index.get("version") != 3 or scene_index["book_sha256"] != shot["book_sha256"]:
         raise ValueError("director scene index v3 with matching review book required")
     if shot["id"] in scene_index.get("blocked_shots", {}):

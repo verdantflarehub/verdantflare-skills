@@ -37,7 +37,7 @@
 `moss-image` 不支持局部蒙版重绘（`inpaint`）、4K 超分或渠道计费参数。以下参数或操作一律返回 `INVALID_ARGUMENT`，调用时不得传入：
 
 - `mask`、`mask_artifact_id`、`image.inpaint`、`action="inpaint"`
-- `prefer_4k`、`resolution="4k"`、`channel_account_id`、`budget_limit`
+- `prefer_4k`、`resolution="4k"`、`channel_account_id`
 
 ### 3.3 多参考图模式摘要（待 H1，不是当前调用能力）
 

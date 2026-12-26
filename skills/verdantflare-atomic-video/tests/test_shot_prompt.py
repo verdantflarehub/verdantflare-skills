@@ -43,7 +43,7 @@ class ShotPromptTests(unittest.TestCase):
             self.compile()
 
     def fal(self):
-        self.request.update(route="fal", model="bytedance-seedance-2.0-reference-to-video", budget_limit="0.10")
+        self.request.update(route="fal", model="bytedance-seedance-2.0-reference-to-video")
         self.request.pop("quality_profile")
 
     def test_prop_state_enters_correct_slot_on_both_routes(self):
@@ -108,7 +108,7 @@ class ShotPromptTests(unittest.TestCase):
             for phrase in ("急声催促", "仅画外参与", "听见呼喊", "机位 C2 的照明预览", "机位 C2 的空间画框",
                            "猛指船头", "食指伸出越过门框", "手指落点切反应", "低机位"):
                 self.assertIn(phrase, prompt)
-        self.assertEqual(sd2["budget_limit"], "0.10")
+        self.assertNotIn("budget_limit", sd2)
         self.assertIn("@Image2", sd2["prompt"])
         self.assertNotIn("<Picture", sd2["prompt"])
 
@@ -291,11 +291,11 @@ class ShotPromptTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'original audio timeline'):
             self.compile()
 
-    def test_fal_requires_explicit_finite_budget(self):
+    def test_fal_rejects_execution_limits(self):
         self.fal()
-        for budget in [None, "0", "NaN"]:
+        for budget in [None, "0", "0.10", "NaN"]:
             self.request["budget_limit"] = budget
-            with self.subTest(budget=budget), self.assertRaisesRegex(ValueError, "authorized positive budget"):
+            with self.subTest(budget=budget), self.assertRaisesRegex(ValueError, "unsupported_parameter"):
                 self.compile()
 
     def test_wrong_light_camera_and_unknown_channel(self):

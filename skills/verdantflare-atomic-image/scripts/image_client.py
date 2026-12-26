@@ -651,6 +651,7 @@ def prepare_selection(args, base_url, token, project_id, engine, model):
 
 def cmd_generate(args: argparse.Namespace) -> int:
     """提交 Studio Image MCP 任务。"""
+    reject_controls(vars(args))
     base_url, token = load_config()
     if not is_mcp_endpoint(base_url):
         raise ImageClientError("请使用 Studio MCP，禁止旧接口传输图片")
@@ -801,8 +802,6 @@ def cmd_generate(args: argparse.Namespace) -> int:
         mcp_args["source_artifact_id"] = source_artifact_id
     if ref_artifact_ids:
         mcp_args["reference_artifact_ids"] = ref_artifact_ids
-    if engine in ("codex", "gemini", "grok", "apimart") and getattr(args, "budget_limit", None) is not None:
-        mcp_args["budget_limit"] = args.budget_limit
     if engine in ("apimart", "midjourney"):
         for key in ("quality", "resolution", "background"):
             mcp_args.pop(key, None)
@@ -829,14 +828,9 @@ def cmd_generate(args: argparse.Namespace) -> int:
             mcp_args["hd"] = True
         if effective_thinking:
             mcp_args["thinking"] = True
-    if engine == "midjourney" and getattr(args, "budget_limit", None) is not None:
-        mcp_args["budget_limit"] = args.budget_limit
-        mcp_args["budget_unit"] = "gpu_minutes"
     if engine == "google-flow":
         for key in ("quality", "resolution"):
             mcp_args.pop(key)
-        if args.budget_limit:
-            mcp_args["budget_limit"] = args.budget_limit
         if getattr(args, "upscale", None):
             mcp_args["upscale"] = args.upscale.lower()
     if getattr(args, "channel_account_id", ""):
@@ -863,7 +857,7 @@ def cmd_generate(args: argparse.Namespace) -> int:
         mcp_args["mask_artifact_id"] = selection
         extra = set(mcp_args) - {"engine", "model", "project_id", "idempotency_key", "prompt",
                                  "source_artifact_id", "mask_artifact_id", "reference_artifact_ids",
-                                 "budget_limit", "budget_unit", "channel_account_id"}
+                                 "channel_account_id"}
         if extra:
             raise ImageClientError(f"选区编辑不支持参数 {sorted(extra)}")
     print(
@@ -953,6 +947,7 @@ def cmd_status(args: argparse.Namespace) -> int:
 
 
 def _build_batch_item_args(defaults: argparse.Namespace, item: dict[str, Any], index: int) -> argparse.Namespace:
+    reject_controls(item)
     out_path = item.get("output") or ""
     if not out_path and getattr(defaults, "output_dir", ""):
         out_dir = Path(defaults.output_dir)
@@ -983,7 +978,6 @@ def _build_batch_item_args(defaults: argparse.Namespace, item: dict[str, Any], i
         background=item.get("background", getattr(defaults, "background", "auto")),
         project_id=item.get("project_id", defaults.project_id),
         idempotency_key=item.get("idempotency_key", ""),
-        budget_limit=item.get("budget_limit", getattr(defaults, "budget_limit", None)),
         channel_account_id=item.get("channel_account_id", getattr(defaults, "channel_account_id", "")),
         wait=True,
         timeout=float(item.get("timeout", defaults.timeout)),
@@ -1008,6 +1002,7 @@ def _build_batch_item_args(defaults: argparse.Namespace, item: dict[str, Any], i
 
 def cmd_generate_batch(args: argparse.Namespace) -> int:
     """并发提交多笔生图任务并并行等待下载，降低多候选总等待时长。"""
+    reject_controls(vars(args))
     items: list[dict[str, Any]] = []
     if getattr(args, "manifest", ""):
         manifest_path = Path(args.manifest).resolve()
@@ -1015,6 +1010,8 @@ def cmd_generate_batch(args: argparse.Namespace) -> int:
             print(f"[-] 错误: 批量清单文件不存在: {manifest_path}", file=sys.stderr)
             return 1
         raw = json.loads(manifest_path.read_text(encoding="utf-8"))
+        if isinstance(raw, dict):
+            reject_controls(raw)
         if isinstance(raw, dict) and isinstance(raw.get("tasks"), list):
             items = raw["tasks"]
         elif isinstance(raw, list):
@@ -1025,6 +1022,9 @@ def cmd_generate_batch(args: argparse.Namespace) -> int:
     elif getattr(args, "prompts", None):
         items = [{"prompt": p} for p in args.prompts]
 
+    for item in items or []:
+        if isinstance(item, dict):
+            reject_controls(item)
     if not items:
         print("[-] 错误: 请通过 --manifest 或至少一个 --prompt 提供批量任务", file=sys.stderr)
         return 1
@@ -1069,6 +1069,7 @@ def cmd_generate_batch(args: argparse.Namespace) -> int:
 
 def cmd_generate_set(args: argparse.Namespace) -> int:
     """在同一 ChatGPT 会话上下文中顺序生成一组风格与身份连贯的图片（image.create_set）。"""
+    reject_controls(vars(args))
     base_url, token = load_config()
     if not is_mcp_endpoint(base_url):
         print("[-] 错误: generate-set 需要 Studio MCP 端点 (/mcp)", file=sys.stderr)
@@ -1116,7 +1117,6 @@ def cmd_generate_set(args: argparse.Namespace) -> int:
         "resolution": getattr(args, "resolution", None) or "2k",
         "quality": getattr(args, "quality", None) or "high",
         "background": getattr(args, "background", "auto") or "auto",
-        **({"budget_limit": args.budget_limit} if getattr(args, "budget_limit", None) is not None else {}),
         "per_image_timeout_seconds": float(getattr(args, "per_image_timeout", 240.0) or 240.0),
     }
     if getattr(args, "session_id", ""):
@@ -1175,12 +1175,44 @@ def cmd_download(args: argparse.Namespace) -> int:
     return 0
 
 
+
+def reject_controls(values):
+    removed = set(values) & {"budget_limit", "budget_unit", "price_ceiling", "total_budget", "budget_per_call", "points", "platform_points"}
+    if removed:
+        raise ImageClientError("unsupported_parameter: " + sorted(removed)[0] + ". Use image.budget before approval.")
+
+
+def cmd_budget(args):
+    try:
+        values = json.loads(Path(args.arguments_file).read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError) as exc:
+        raise ImageClientError("Invalid arguments file") from exc
+    if not isinstance(values, dict) or not args.tool.startswith("image.") or args.tool == "image.budget":
+        raise ImageClientError("Expected a image operation and its JSON arguments")
+    reject_controls(values)
+    envelope = {"tool": args.tool, "arguments": values}
+    base_url, token = load_config()
+    if not is_mcp_endpoint(base_url):
+        raise ImageClientError("Image MCP required")
+    result = call_mcp_tool(base_url, token, "image.budget", envelope)
+    if (not isinstance(result, dict) or result.get("tool") != args.tool
+            or result.get("status") not in ("estimated", "partial", "unknown", "free")
+            or not {"estimated_at", "basis", "items", "reason", "points"} <= result.keys()):
+        raise ImageClientError("Invalid image.budget reply")
+    print(json.dumps(result, ensure_ascii=False))
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="VerdantFlare Image 客户端命令行工具 (支持 Studio /mcp JSON-RPC 与受控下载)",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
+    budget_parser = subparsers.add_parser("budget", help="Read-only native cost estimate")
+    budget_parser.add_argument("--tool", required=True)
+    budget_parser.add_argument("--arguments-file", required=True)
+    budget_parser.set_defaults(func=cmd_budget)
 
     # stats
     sub_stats = subparsers.add_parser("stats", help="查看服务端排队指标统计或 MCP 渠道能力")
@@ -1227,7 +1259,6 @@ def main() -> int:
     sub_gen.add_argument("--revision-id", help="取件使用的已授权项目修订")
     sub_gen.add_argument("--project-id", required=True, help="当前 Studio Project 的小写 UUIDv7 标识")
     sub_gen.add_argument("--idempotency-key", default="", help="客户端幂等业务键")
-    sub_gen.add_argument("--budget-limit", default=None, help="仅支持该字段的目录可传入，服务不支持时停止")
     sub_gen.add_argument("--channel-account-id", default="", help="可选渠道账号 ID")
     sub_gen.add_argument("--session-id", default="", help="可选 ChatGPT 会话 ID（同会话自动续接上下文并锁号）")
     sub_gen.add_argument("--continue-from-task-id", default="", help="可选前序 task_id（自动续接其 ChatGPT 会话与上下文）")
@@ -1278,7 +1309,6 @@ def main() -> int:
     sub_batch.add_argument("--upscale-index", type=int, choices=[1, 2, 3, 4], default=None)
     sub_batch.add_argument("--quality", choices=["auto", "low", "medium", "high", "xhigh", "max", "hd", "standard"], default=None)
     sub_batch.add_argument("--background", choices=["auto", "transparent", "opaque"], default="auto")
-    sub_batch.add_argument("--budget-limit", default=None)
     sub_batch.add_argument("--channel-account-id", default="")
     sub_batch.add_argument("--image", "--reference", dest="image", default="")
     sub_batch.add_argument("--source-artifact-id", dest="source_artifact_id", default="")
@@ -1305,7 +1335,6 @@ def main() -> int:
     sub_set.add_argument("--resolution", choices=["1k", "2k", "4k"], default=None)
     sub_set.add_argument("--quality", choices=["auto", "low", "medium", "high", "xhigh", "max", "hd", "standard"], default=None)
     sub_set.add_argument("--background", choices=["auto", "transparent", "opaque"], default="auto")
-    sub_set.add_argument("--budget-limit", default=None)
     sub_set.add_argument("--channel-account-id", default="")
     sub_set.add_argument("--ref-artifact-id", dest="ref_artifact_ids", action="append", default=[])
     sub_set.add_argument("--ref-image", "--ref", dest="ref_images", action="append", default=[], help="可选首轮参考图路径")

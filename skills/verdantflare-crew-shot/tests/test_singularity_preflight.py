@@ -59,9 +59,10 @@ class SingularityTests(unittest.TestCase):
         intent = dict(id='05', book_sha256='e' * 64, first_frame_sha256=refs['light']['sha256'],
                       summary='收笔', beats=['笔尖离纸'], sound='纸声', music='N/A')
         index = dict(version=3, book_sha256=intent['book_sha256'], shots={'05': shot})
-        imports = [dict(key=k, artifact_id=k, sha256=v['sha256']) for k, v in refs.items()]
-        self.request['references'] = dict(images=[dict(artifact_id=k, purpose=k) for k in refs])
-        mapping = [dict(artifact_id=k, role='images', tag=f'<Picture {i}>') for i, k in enumerate(refs, 1)]
+        ids = {k: f'vfa1_01990000-0000-7000-8000-{n:012x}' for n, k in enumerate(refs, 1)}
+        imports = [dict(key=k, artifact_id=ids[k], sha256=v['sha256']) for k, v in refs.items()]
+        self.request['references'] = dict(images=[dict(artifact_id=ids[k], purpose=k) for k in refs])
+        mapping = [dict(artifact_id=ids[k], role='images', tag=f'<Picture {i}>') for i, k in enumerate(refs, 1)]
         request = compile_request(intent, self.request, dict(reference_mapping=mapping), imports, index)
         for row, slot in zip(mapping, request['references']['images']):
             row['purpose'] = slot['purpose']

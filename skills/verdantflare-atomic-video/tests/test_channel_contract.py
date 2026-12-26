@@ -58,9 +58,9 @@ class DynamicChannelTests(unittest.TestCase):
         self.inventory["capabilities"]["routes"].append({"route": "google-flow", "model": "veo-lite",
             "configured": True, "duration_seconds": {"minimum": 4, "maximum": 8}, "aspect_ratios": ["16:9"],
             "modes": ["text_to_video"], "reference_limits": {"images": 3, "videos": 0, "audios": 0}})
-        args = self.args("--route", "google-flow", "--model", "veo-lite", "--duration", "4", "--budget-limit", "6")
+        args = self.args("--route", "google-flow", "--model", "veo-lite", "--duration", "4")
         request = self.submit(args)
-        self.assertEqual((request["route"], request["model"], request["budget_limit"]), ("google-flow", "veo-lite", "6"))
+        self.assertEqual((request["route"], request["model"]), ("google-flow", "veo-lite"))
         self.inventory["tools"] = [tool for tool in self.inventory["tools"] if tool != "video.preflight"]
         args.idempotency_key = "scene/no-preflight"
         with self.assertRaisesRegex(client.ClientError, "video.preflight"):
@@ -85,15 +85,15 @@ class DynamicChannelTests(unittest.TestCase):
         self.assertEqual(request["mode"], "video_editing")
         self.assertEqual(request["upscale"], "1080p")
 
-    def test_fal_sd2_selects_second_model_and_sends_exact_budget(self):
+    def test_fal_sd2_selects_second_model_without_limit(self):
         self.inventory["capabilities"]["routes"].append({"route": "fal", "model": "bytedance-seedance-2.0-reference-to-video",
             "configured": True, "duration_seconds": {"minimum": 4, "maximum": 15}, "aspect_ratios": ["21:9"],
             "resolutions": ["720p"], "reference_limits": {"images": 2, "videos": 1, "audios": 1}})
         request = self.submit(self.args("--route", "fal", "--model", "bytedance-seedance-2.0-reference-to-video",
             "--duration", "4", "--ratio", "21:9", "--resolution", "720p", "--image-ref", "vfa1_01900000-0000-7000-8000-000000000001=identity",
-            "--budget-limit", "1.25", "--channel-account-id", "account_test"))
+            "--channel-account-id", "account_test"))
         self.assertEqual(request["aspect_ratio"], "21:9")
-        self.assertEqual(request["budget_limit"], "1.25")
+        self.assertNotIn("budget_limit", request)
         self.assertEqual(request["channel_account_id"], "account_test")
 
     def google(self):
@@ -141,18 +141,17 @@ class DynamicChannelTests(unittest.TestCase):
         self.assertEqual(calls.call_count, 1)
         self.assertFalse((self.config.state_dir / "mcp-attempts").exists())
 
-    def test_budget_field_absent_from_schema_stops_before_preflight(self):
-        self.inventory["schemas"]["video.generate"]["properties"].pop("budget_limit")
-        with patch.object(client, "call_mcp_tool") as calls, self.assertRaisesRegex(client.ClientError, "budget_limit"):
-            client.generate_mcp(self.config, self.args("--image-ref", "vfa1_01900000-0000-7000-8000-000000000001=identity", "--budget-limit", "3"))
-        calls.assert_not_called()
+    def test_removed_limits_fail_before_preflight(self):
+        for option in ("--budget-limit", "--price-ceiling"):
+            with self.assertRaises(SystemExit):
+                self.args(option, "1")
 
-    def test_higgsfield_credit_ceiling_keeps_its_unit(self):
+    def test_higgsfield_without_credit_ceiling(self):
         self.inventory["capabilities"]["routes"] = [{"route": "higgsfield", "model": "seedance_2_5_draft",
             "configured": True, "enabled": True, "modes": ["reference_to_video"], "resolutions": ["480p"],
             "duration_seconds": {"minimum": 4, "maximum": 15}, "aspect_ratios": ["16:9"]}]
-        request = self.submit(self.args("--route", "higgsfield", "--model", "seedance_2_5_draft", "--image-ref", "vfa1_01900000-0000-7000-8000-000000000001=identity", "--price-ceiling", "24"))
-        self.assertEqual(request["price_ceiling"], 24)
+        request = self.submit(self.args("--route", "higgsfield", "--model", "seedance_2_5_draft", "--image-ref", "vfa1_01900000-0000-7000-8000-000000000001=identity"))
+        self.assertNotIn("price_ceiling", request)
         self.assertNotIn("budget_limit", request)
 
     def test_unknown_submission_keeps_original_attempt(self):
@@ -184,7 +183,7 @@ class DynamicChannelTests(unittest.TestCase):
         def args():
             return self.args("--route", "jimeng", "--model", row["model"],
                              "--image-ref", last + "=last_frame", "--image-ref", first + "=first_frame")
-        for quote in ({}, {"can_submit": False}, {"can_submit": True, "budget_approved": False},
+        for quote in ({}, {"can_submit": False},
                       {"can_submit": True, "reference_mapping": {"images": []}}):
             with self.subTest(quote=quote), patch.object(client, "call_mcp_tool", return_value=quote) as calls:
                 with self.assertRaises(client.ClientError):
