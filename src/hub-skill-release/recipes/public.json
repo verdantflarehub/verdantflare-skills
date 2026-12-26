@@ -383,6 +383,7 @@
         "scripts/validate_h3_prompt.py",
         "scripts/video_client.py",
         "scripts/shot_yaml.py",
+        "scripts/shot_prompt.py",
         "scripts/grok_shot.py",
         "scripts/adapters/seedance_26.py",
         "scripts/artifact_reuse.py",

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Compile shot intent against actual request references. No generation or network calls."""
+import artifact_reuse
 import copy
 from decimal import Decimal, InvalidOperation
 import re
@@ -224,6 +225,10 @@ def compile_request(shot, template, preflight, imports, scene_index):
             raise ValueError("biography or scene intention missing: " + person)
         where = "画内" if person in visible else "仅画外参与"
         intents.append(f"{person}（{where}）　{bio['scene_intent']}")
+    for row in imports:
+        ident = row.get("artifact_id")
+        if not isinstance(ident, str) or not re.fullmatch("vfa1_" + artifact_reuse.UUID7, ident):
+            raise ValueError("shot inputs require fixed Artifact versions")
     rows = {row["artifact_id"]: row for row in imports}
     if len(rows) != len(imports) or len({row["key"] for row in imports}) != len(imports):
         raise ValueError("ambiguous import records")

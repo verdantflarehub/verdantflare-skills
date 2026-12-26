@@ -10,13 +10,13 @@ python scripts/video_client.py generate --shot Assets/S01.Shot.yaml --project-id
 python scripts/video_client.py generate --shot Assets/S01.Shot.yaml --project-id PROJECT_ID --idempotency-key UNIQUE_KEY
 ```
 
-第一行离线输出请求参数、提示词、素材清单和剪辑备注。精确谱面与帧段保留在正文或以秒表达，另将相关原句和拍摄坐标说明记录在 `edit_notes`。不得添加原稿未要求的禁声、禁字幕、特效和道具动作。第二行读取同项目导入记录并预检。第三行只在已授权生成时使用，预检允许后才提交。不得与手写提示词、额外素材或冲突的生成参数混用。
+第一行离线输出请求参数、提示词、素材清单和剪辑备注。精确谱面与帧段保留在正文或以秒表达，另将相关原句和拍摄坐标说明记录在 `edit_notes`。不得添加原稿未要求的禁声、禁字幕、特效和道具动作。第二行核对同项目固定引用并预检。第三行只在已授权生成时使用，预检允许后才提交。不得与手写提示词、额外素材或冲突的生成参数混用。
 
 ## 2. 字段与映射
 
 `generation` 提供 model、mode、size、duration、fps 与 generate_audio。size 为宽高数组，fps 用于将导演帧号转为秒。支持 t2va、i2va、fl2va 和 ref2va。i2va 只接收一张 first_frame，fl2va 需要一张 first_frame，可另附一张 last_frame。按角色绑定，列表顺序自由。只有尾帧时报缺少首帧。无音轨模式暂不支持。
 
-`references.images/videos/audios` 每项写 asset 与 role。相对路径以 YAML 所在目录为基准。先用本技能 import 导入获授权的文件，可复用同项目同摘要的回执或回执对应的 Video Artifact ID。编译不会上传文件。素材变化时重新导入。
+`references.images/videos/audios` 每项写 asset 与 role。asset 可填固定版本 ID，或相对 YAML 的原件路径。路径须有同名 JSON。文件变更后先经 Artifact 确认新版本。编译不会上传文件。
 
 `director.scene` 记录场景，sound 写声音总述。beats 按时间顺序填写 time 和 action，可选 expression、vfx、sound 与 camera。每段从上一段终点开始，合计等于总时长。continuous_shot 为真时保持连续，假时明确硬切。适配器将帧段转为秒，按景别、方位、运动、表演和声音组织各拍。精确帧数和最终效果仍须对照原稿验片。
 

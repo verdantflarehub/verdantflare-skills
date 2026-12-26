@@ -10,17 +10,17 @@ from pathlib import Path
 import re
 
 ROOTS = (
-    'load_mcp_config', 'check_mcp_tools', 'import_mcp_artifact', '_chunk_import', 'generate_mcp',
+    'load_mcp_config', 'check_mcp_tools', 'generate_mcp',
     'regenerate_2k_mcp', 'resume_mcp', 'mcp_status', 'mcp_result',
     'download_mcp_result', 'MCPToolError', 'ClientError', 'redact_message',
-    'make_parser', 'STUDIO_VIDEO_CLIENT_CONTRACT', 'character_swap_mcp', 'motion_transfer_mcp',
+    'make_parser', 'compile_shot', 'STUDIO_VIDEO_CLIENT_CONTRACT', 'character_swap_mcp', 'motion_transfer_mcp',
 )
 ALLOWED_IMPORTS = {
     'argparse', 'base64', 'datetime', 'decimal', 'hashlib', 'ipaddress', 'json',
     'math', 'os', 'pathlib', 're', 'shutil', 'subprocess', 'tempfile', 'time',
     'email.utils', 'hmac', 'random', 'signal', 'socket', 'threading', 'uuid',
     'typing', 'urllib.error', 'urllib.parse', 'urllib.request', 'dataclasses',
-    'channel_contract', 'load_env', 'artifact_reuse', 'shot_yaml', 'grok_shot', 'sys',
+    'channel_contract', 'load_env', 'artifact_reuse', 'shot_yaml', 'shot_prompt', 'grok_shot', 'sys',
 }
 H3_SOURCE = (
     'expected_profile = {"h3-fasth3": "fasth3-nvfp4", "h3-singularity": "du-0"}.get(route)',
@@ -32,11 +32,11 @@ ENTRY = '''
 def main():
     args = make_parser().parse_args()
     try:
+        if args.command == "compile-shot":
+            return compile_shot(args)
         config = load_mcp_config()
         if args.command == "check":
             value = check_mcp_tools(config)
-        elif args.command == "import":
-            value = import_mcp_artifact(config, args)
         elif args.command == "generate":
             value = generate_mcp(config, args)
         elif args.command == "regenerate-2k":
@@ -50,7 +50,7 @@ def main():
         elif args.command == "result":
             value = mcp_result(config, args.video_task_id)
             if args.output:
-                value = download_mcp_result(config, value, args.output)
+                value = download_mcp_result(config, value, args.output, project_id=args.project_id, revision_id=args.revision_id)
         elif args.command == "resume":
             value = resume_mcp(config, args.task_id, args.poll_interval, args.timeout)
         else:

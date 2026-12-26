@@ -24,7 +24,7 @@ Seedance 2.5 Draft 使用团队模型 `seedance_2_5_draft`，显式选择 `--rou
 
 服务报价与实际流水分开记录，不把 quoted_credits 当实际扣费。费用及条数遵循用户已授权上限，先查可用能力和报价，不因为官方 Skill 默认建议而跳过预算约束。技术成功不替代创作审核。
 
-任务完成后使用 `scripts/video_client.py result <Video task ID> --output <目标.mp4>`，经 Studio `artifact.read` 和受控内容路径下载固定版本，核对 Artifact 与 Video 两端摘要及大小。已有不同内容不覆盖；失败恢复原任务，不重新生成。插件命令桥接受相同 `result --output` 参数。
+任务完成后使用 `scripts/video_client.py result <Video task ID> --project-id <project_id> --revision-id <revision_id> --output <目标.mp4>`，经 Studio `artifact.read` 和受控内容路径下载固定版本，核对 Artifact 与 Video 两端摘要及大小。已有不同内容不覆盖；失败恢复原任务，不重新生成。插件命令桥接受相同 `result --output` 参数。
 
 ## 3. 管理员私有 CLI
 

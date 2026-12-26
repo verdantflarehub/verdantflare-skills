@@ -61,7 +61,7 @@ class VideoClientFalTests(unittest.TestCase):
             "prompt": "single-shot camera move",
             "duration": 5,
             "ratio": "adaptive",
-            "image_ref": ["art_image=identity"],
+            "image_ref": ["vfa1_01900000-0000-7000-8000-000000000005=identity"],
             "video_ref": [],
             "audio_ref": [],
             "image": [],
@@ -78,8 +78,8 @@ class VideoClientFalTests(unittest.TestCase):
         return SimpleNamespace(**value)
 
     def test_reference_requires_artifact_and_purpose(self):
-        self.assertEqual(_mcp_reference("art_1=character identity"), {"artifact_id": "art_1", "purpose": "character identity"})
-        for value in ("art_1", "=identity", "art_1="):
+        self.assertEqual(_mcp_reference("vfa1_01900000-0000-7000-8000-000000000001=character identity"), {"artifact_id": "vfa1_01900000-0000-7000-8000-000000000001", "purpose": "character identity"})
+        for value in ("vfa1_01900000-0000-7000-8000-000000000001", "=identity", "vfa1_01900000-0000-7000-8000-000000000001="):
             with self.subTest(value=value), self.assertRaises(ClientError):
                 _mcp_reference(value)
 
@@ -144,7 +144,7 @@ class VideoClientFalTests(unittest.TestCase):
                 "--prompt",
                 "single-shot camera move",
                 "--image-ref",
-                "art_image=identity",
+                "vfa1_01900000-0000-7000-8000-000000000005=identity",
             ]
         )
         self.assertEqual((args.model, args.route, args.project_id), ("minimax-h3-ref2va", "fal", "demo"))
@@ -173,7 +173,7 @@ class VideoClientFalTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             with mock.patch("video_client.call_mcp_tool", side_effect=ClientError("unavailable")) as call:
                 with self.assertRaises(ClientError):
-                    generate_mcp(self.config(root), self.args(audio_ref=["art_audio=rhythm"], image_ref=[]))
+                    generate_mcp(self.config(root), self.args(audio_ref=["vfa1_01900000-0000-7000-8000-000000000004=rhythm"], image_ref=[]))
             self.assertEqual(call.call_count, 1)
             record_path = next((Path(root) / "mcp-attempts").glob("*.json"))
             record = json.loads(record_path.read_text(encoding="utf-8"))
@@ -182,7 +182,7 @@ class VideoClientFalTests(unittest.TestCase):
 
     def test_reference_limits_are_checked_before_network(self):
         with tempfile.TemporaryDirectory() as root:
-            too_many = [f"art_{index}=identity" for index in range(10)]
+            too_many = [f"vfa1_01900000-0000-7000-8000-{index:012d}=identity" for index in range(10)]
             with mock.patch("video_client.call_mcp_tool") as call, self.assertRaises(ClientError):
                 generate_mcp(self.config(root), self.args(image_ref=too_many))
             call.assert_not_called()

@@ -299,7 +299,7 @@ class VideoSkillTests(unittest.TestCase):
         with self.assertRaisesRegex(ClientError, "at most 3 video references"):
             collect_media(args)
 
-    def test_generate_persists_and_downloads_public_task(self):
+    def test_legacy_task_persists_without_business_download(self):
         VideoHandler.polls = 0
         server = ThreadingHTTPServer(("127.0.0.1", 0), VideoHandler)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -329,12 +329,12 @@ class VideoSkillTests(unittest.TestCase):
                     watermark=False,
                 )
                 with mock.patch("video_client.shutil.which", return_value=None):
-                    self.assertEqual(generate(config, args), 0)
+                    self.assertEqual(generate(config, args), 1)
                 self.assertEqual(server.received["model"], "verdantflare-sd2")
                 records = list_tasks(config)
                 self.assertEqual(records[0]["status"], "completed")
-                self.assertEqual(records[0]["result"]["download_state"], "SUCCEEDED")
-                self.assertTrue(Path(records[0]["result"]["local_path"]).exists())
+                self.assertEqual(records[0]["result"]["download_state"], "AWAITING_ARTIFACT")
+                self.assertFalse(records[0]["result"].get("local_path"))
         finally:
             server.shutdown()
             thread.join(timeout=2)
@@ -369,7 +369,7 @@ class VideoSkillTests(unittest.TestCase):
                 self.assertEqual(RefreshHandler.posts, 1)
                 self.assertEqual(RefreshHandler.polls, 1)
                 record = list_tasks(config)[0]
-                self.assertEqual(record["result"]["download_state"], "FAILED")
+                self.assertEqual(record["result"]["download_state"], "AWAITING_ARTIFACT")
                 self.assertEqual(record["tracking_state"], "PAUSED")
         finally:
             server.shutdown()

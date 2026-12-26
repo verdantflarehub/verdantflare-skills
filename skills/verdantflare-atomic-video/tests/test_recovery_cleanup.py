@@ -30,7 +30,6 @@ from video_client import (
     cleanup_record_uploads,
     generate,
     recover_submission_record,
-    upload_media,
     validate_external_url,
     verify_bucket_lifecycle,
 )
@@ -258,50 +257,23 @@ class RecoveryCleanupTests(unittest.TestCase):
             self.assertEqual(command[1:4], ["ilm", "rule", "ls"])
             self.assertEqual(command[-2:], ["--expiry", "--json"])
 
-    def test_upload_manifest_is_persisted_before_mc_cp(self):
+    def test_legacy_upload_transport_is_absent(self):
+        import video_client
+        self.assertFalse(hasattr(video_client, "upload_media"))
+        self.assertFalse(hasattr(video_client, "_download_result"))
+
+    def test_local_generation_stops_before_upload(self):
         with tempfile.TemporaryDirectory() as root:
             config = make_config(root)
-            source = Path(root) / "image.png"
-            source.write_bytes(b"\x89PNG\r\n\x1a\nmock")
-            media = Media(kind="image", source=str(source), size=source.stat().st_size)
-            snapshots = []
-
-            def persist(item):
-                snapshots.append(copy.deepcopy(item))
-
-            def run_cp(*_args, **_kwargs):
-                self.assertEqual(snapshots[0]["upload_state"], "PENDING")
-                self.assertTrue(snapshots[0]["ownership_proof"])
-                return SimpleNamespace(returncode=0, stdout="", stderr="")
-
-            with mock.patch("video_client.ensure_mc", return_value=Path(root) / "mc"), mock.patch(
-                "video_client.subprocess.run", side_effect=run_cp
-            ), mock.patch("video_client._verify_uploaded_media"):
-                uploaded = upload_media(config, media, record_upload=persist)
-            self.assertIsNotNone(uploaded.object_key)
-            self.assertEqual([item["upload_state"] for item in snapshots], ["PENDING", "UPLOADED"])
-
-    def test_local_generation_stops_before_upload_when_lifecycle_is_unverified(self):
-        with tempfile.TemporaryDirectory() as root:
-            config = make_config(root)
-            source = Path(root) / "image.png"
-            source.write_bytes(b"\x89PNG\r\n\x1a\nmock")
-            args = SimpleNamespace(
-                prompt="product ad",
-                output=root,
-                duration=10,
-                ratio="16:9",
-                image=[str(source)], image_url=[], audio=[], audio_url=[], video=[], video_url=[],
-                generate_audio=True,
-                watermark=False,
-            )
-            with mock.patch(
-                "video_client.verify_bucket_lifecycle", side_effect=ClientError("lifecycle missing")
-            ), mock.patch("video_client.upload_media") as upload, mock.patch("video_client.api_request") as api:
-                with self.assertRaisesRegex(ClientError, "lifecycle missing"):
-                    generate(config, args)
-            upload.assert_not_called()
-            api.assert_not_called()
+            for field in ("image", "video", "audio", "image_url", "video_url", "audio_url"):
+                args = SimpleNamespace(duration=10, ratio="16:9", image=[], video=[], audio=[],
+                                       image_url=[], video_url=[], audio_url=[])
+                setattr(args, field, ["fixture"])
+                with mock.patch("video_client.subprocess.run") as upload, mock.patch("video_client.api_request") as api:
+                    with self.assertRaisesRegex(ClientError, "Legacy media transport disabled"):
+                        generate(config, args)
+                    upload.assert_not_called()
+                    api.assert_not_called()
 
     def test_result_proxy_auth_is_same_origin_only_and_redirect_is_rejected(self):
         with tempfile.TemporaryDirectory() as root:

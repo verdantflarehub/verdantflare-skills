@@ -70,7 +70,8 @@ class GrokShotTests(unittest.TestCase):
         Image.new("RGB",(9,16)).save(self.root/"a.png")
         result=self.compile(first_frame="a.png")
         self.assertFalse(result["ready"])
-        receipt=dict(project_id="p",purpose="first_frame",artifact=dict(project_id="p",artifact_id="art_1",sha256=result["image_sha256"]))
+        receipt=dict(artifact_id="vfa1_01900000-0000-7000-8000-000000000002",
+                     size=(self.root/"a.png").stat().st_size, sha256=result["image_sha256"])
         self.assertTrue(self.compile(first_frame="a.png",receipt=receipt)["ready"])
         receipt["project_id"]="other"
         with self.assertRaises(ValueError):

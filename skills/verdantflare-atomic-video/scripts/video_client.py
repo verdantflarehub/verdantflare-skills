@@ -37,6 +37,7 @@ from config import Config, ConfigError, ensure_mc, load_config
 from channel_contract import declared_default, select_route, tool_schema, validate_capability, validate_tool
 import artifact_reuse
 from shot_yaml import bind_artifacts, compile_yaml
+from shot_prompt import compile_request
 from load_env import load_env
 from task_store import (
     BusyTaskError,
@@ -313,7 +314,7 @@ def _call_inventory_tool(config: MCPConfig, inventory: dict[str, Any], name: str
     return call_mcp_tool(config, name, arguments)
 
 
-def check_mcp_tools(config: MCPConfig, *, motion_transfer: bool = False) -> dict[str, Any]:
+def check_mcp_tools(config: MCPConfig, *, motion_transfer: bool = False, read_only: bool = False) -> dict[str, Any]:
     names = set()
     schemas = {}
     params = {}
@@ -338,7 +339,9 @@ def check_mcp_tools(config: MCPConfig, *, motion_transfer: bool = False) -> dict
     discovered_tools: set[str] = set()
     if can_discover:
         candidates = ["video.status", "video.result", "video.preflight"]
-        if motion_transfer:
+        if read_only:
+            candidates = ["video.result", "video.status", "artifact.read"]
+        elif motion_transfer:
             candidates.append("video.motion_transfer")
         else:
             candidates.extend([
@@ -346,14 +349,8 @@ def check_mcp_tools(config: MCPConfig, *, motion_transfer: bool = False) -> dict
                 "video.capabilities",
                 "video.regenerate_2k",
                 "video.character_swap",
-                "video.import",
-                "video.import_prepare",
-                "video.import_chunk",
-                "video.import_status",
-                "video.import_commit",
                 "artifact.read",
                 "artifact.lookup",
-                "artifact.write",
             ])
         for tool_name in candidates:
             if tool_name in names and isinstance(schemas.get(tool_name), dict) and schemas[tool_name].get("properties"):
@@ -365,7 +362,7 @@ def check_mcp_tools(config: MCPConfig, *, motion_transfer: bool = False) -> dict
                     schemas[tool_name] = entry["inputSchema"]
                 if tool_name not in listed_names:
                     discovered_tools.add(tool_name)
-        if not motion_transfer and "video.create" not in names and "video.generate" not in names:
+        if not read_only and not motion_transfer and "video.create" not in names and "video.generate" not in names:
             entry = _discover_mcp_tool(config, "video.generate")
             if entry is not None:
                 names.add("video.generate")
@@ -373,12 +370,12 @@ def check_mcp_tools(config: MCPConfig, *, motion_transfer: bool = False) -> dict
                     schemas["video.generate"] = entry["inputSchema"]
                 if "video.generate" not in listed_names:
                     discovered_tools.add("video.generate")
-    required = {"video.status", "video.result"}
+    required = set() if read_only else {"video.status", "video.result"}
     if motion_transfer:
         required.update({"video.preflight", "video.motion_transfer"})
     missing = sorted(required - names)
     create_tool = "video.create" if "video.create" in names else "video.generate" if "video.generate" in names else None
-    if not motion_transfer and not create_tool:
+    if not read_only and not motion_transfer and not create_tool:
         missing.append("video.create (or registered video.generate)")
     if missing:
         raise ClientError("Video MCP is missing required tools: " + ", ".join(missing))
@@ -388,7 +385,7 @@ def check_mcp_tools(config: MCPConfig, *, motion_transfer: bool = False) -> dict
     }
     capabilities = (
         _call_inventory_tool(config, inventory_meta, "video.capabilities", {})
-        if not motion_transfer and "video.capabilities" in names
+        if not read_only and not motion_transfer and "video.capabilities" in names
         else None
     )
     return {
@@ -404,6 +401,12 @@ def check_mcp_tools(config: MCPConfig, *, motion_transfer: bool = False) -> dict
     }
 
 
+def _fixed_id(value):
+    if not isinstance(value, str) or not re.fullmatch("vfa1_" + artifact_reuse.UUID7, value):
+        raise ClientError("Use a fixed Artifact version (vfa1_ plus UUIDv7)")
+    return value
+
+
 def _mcp_reference(value: str) -> dict[str, str]:
     artifact_id, separator, purpose = value.partition("=")
     artifact_id = artifact_id.strip()
@@ -412,7 +415,7 @@ def _mcp_reference(value: str) -> dict[str, str]:
         raise ClientError("references must use ARTIFACT_ID=PURPOSE")
     if any(ord(char) < 0x20 or ord(char) == 0x7F for char in value):
         raise ClientError("reference contains control characters")
-    return {"artifact_id": artifact_id, "purpose": purpose}
+    return {"artifact_id": _fixed_id(artifact_id), "purpose": purpose}
 
 
 def _mcp_references(args: argparse.Namespace) -> dict[str, list[dict[str, str]]]:
@@ -472,7 +475,7 @@ def verify_reference(config, inventory, project_id, ident, kind):
 
 def generate_mcp(config: MCPConfig, args: argparse.Namespace) -> dict[str, Any]:
     if any((args.image, args.image_url, args.video, args.video_url, args.audio, args.audio_url)):
-        raise ClientError("MCP generation accepts Video project Artifacts only; import inputs first and use --*-ref")
+        raise ClientError("Use Artifact to obtain fixed versions, then pass --*-ref")
     if args.output or args.watermark or not args.generate_audio:
         raise ClientError(
             "MCP generation returns a project Artifact; --output, --watermark, and --no-generate-audio are not supported"
@@ -529,6 +532,19 @@ def generate_mcp(config: MCPConfig, args: argparse.Namespace) -> dict[str, Any]:
         "references": references,
     }
     mode = getattr(args, "mode", None)
+    frame_mode = "first_last_frame_to_video"
+    roles = [image["purpose"] for image in references["images"]]
+    if mode is None and "last_frame" in roles:
+        mode = frame_mode
+    if mode == frame_mode:
+        if references["videos"] or references["audios"]:
+            raise ClientError("Frame mode accepts only frame images")
+        if roles == ["first_frame"]:
+            if route != "jimeng" or model not in ("seedance_2_6", "seedance_2_6_flash"):
+                raise ClientError("This route requires image_to_video for a single start frame")
+        elif sorted(roles) != ["first_frame", "last_frame"]:
+            raise ClientError("Expected one first_frame and one last_frame")
+        references["images"].sort(key=lambda ref: ref["purpose"] == "last_frame")
     if mode is None and selected.get("modes"):
         if not any(references.values()):
             mode = "text_to_video"
@@ -632,6 +648,8 @@ def generate_mcp(config: MCPConfig, args: argparse.Namespace) -> dict[str, Any]:
         if previous.get("video_task_id"):
             return {**previous["response"], "attempt_path": str(path), **shot_diagnostics}
         raise ClientError("Submission is unresolved; retain the original attempt and reconcile it before retrying")
+    if mode == frame_mode and "video.preflight" not in inventory["tools"]:
+        raise ClientError("Frame mode requires video.preflight")
     if "video.preflight" not in inventory["tools"] and route in {"grok", "h3-fasth3", "h3-singularity", "higgsfield", "google-flow", "jimeng"}:
         raise ClientError("Selected route requires the deployed video.preflight adapter")
     if "video.preflight" in inventory["tools"]:
@@ -642,6 +660,12 @@ def generate_mcp(config: MCPConfig, args: argparse.Namespace) -> dict[str, Any]:
             raise ClientError(str(exc)) from exc
         attempt["preflight"] = _call_inventory_tool(config, inventory, "video.preflight", preflight)
         quote = attempt["preflight"]
+        if mode == frame_mode:
+            if quote.get("can_submit") is not True or quote.get("budget_approved") is False:
+                raise ClientError("Frame generation requires positive preflight and authorized budget")
+            mapping = quote.get("reference_mapping")
+            if mapping is not None and (not isinstance(mapping, dict) or mapping.get("images") != references["images"]):
+                raise ClientError("Preflight changed the frame references")
         if quote.get("can_submit") is False:
             reason = quote.get("blocked_reason") or quote.get("reason_code") or "preflight_blocked"
             error = quote.get("error") or {"code": reason, "message": quote.get("message") or str(reason),
@@ -691,8 +715,7 @@ def regenerate_2k_mcp(config: MCPConfig, args: argparse.Namespace) -> dict[str, 
     ):
         raise ClientError("idempotency_key is invalid")
     source_artifact_id = (args.source_artifact_id or "").strip()
-    if not re.fullmatch(r"art_[0-9a-f]{32}", source_artifact_id):
-        raise ClientError("source_artifact_id must be a fixed project Artifact ID (art_<32hex>)")
+    _fixed_id(source_artifact_id)
     inventory = check_mcp_tools(config)
     if "video.regenerate_2k" not in inventory["tools"]:
         raise ClientError("Host has no registered video.regenerate_2k tool")
@@ -736,6 +759,8 @@ def character_swap_mcp(config, args):
         "source_artifact_id", "character_image_artifact_id", "idempotency_key", "prompt",
         "character_lora_version", "turbo_variant", "lora_strength", "resolution_preset", "seed")}
     request["project_id"] = project_id
+    _fixed_id(request["source_artifact_id"])
+    _fixed_id(request["character_image_artifact_id"])
     inventory = check_mcp_tools(config)
     if args.preflight_only:
         payload = {k: v for k, v in request.items() if k != "idempotency_key"}
@@ -754,6 +779,9 @@ def motion_transfer_mcp(config, args):
     outfit = getattr(args, "outfit_image_artifact_id", None)
     if outfit is not None:
         request["outfit_image_artifact_id"] = outfit
+    for key, value in request.items():
+        if key.endswith("_artifact_id"):
+            _fixed_id(value)
     inventory = check_mcp_tools(config, motion_transfer=True)
     if args.preflight_only:
         payload = {**request, "operation": "motion_transfer"}
@@ -884,143 +912,99 @@ def _delivery_recovery_guidance(delivery: dict[str, Any]) -> dict[str, Any] | No
     return None
 
 
+def _read_task(config, name, task_id):
+    task_id = _validate_mcp_task_id(task_id)
+    inventory = check_mcp_tools(config, read_only=True)
+    if name not in inventory["tools"]:
+        raise ClientError(f"{name} is unavailable. Keep the original task ID")
+    result = _call_inventory_tool(config, inventory, name, {"video_task_id": task_id})
+    ids = [result[key] for key in ("video_task_id", "task_id") if key in result]
+    if not ids or any(ident != task_id for ident in ids):
+        raise ProtocolError("Unexpected Video task identity")
+    return result
+
+
 def mcp_status(config: MCPConfig, task_id: str) -> dict[str, Any]:
-    return call_mcp_tool(config, "video.status", {"video_task_id": _validate_mcp_task_id(task_id)})
+    return _read_task(config, "video.status", task_id)
 
 
 def mcp_result(config: MCPConfig, task_id: str) -> dict[str, Any]:
-    return call_mcp_tool(config, "video.result", {"video_task_id": _validate_mcp_task_id(task_id)})
+    result = _read_task(config, "video.result", task_id)
+    if result.get("status") == "succeeded" and not result.get("delivery"):
+        _fixed_id(result.get("artifact_id"))
+        if any(field in result for field in ("download_path", "download_url", "content_ref")):
+            raise ProtocolError("Recover the fixed result of the original Video task")
+    return result
 
 
-def _file_sha256(path: Path) -> str:
-    """Hash bounded chunks on every supported Python version (including 3.10)."""
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        while block := stream.read(512 * 1024):
-            digest.update(block)
-    return digest.hexdigest()
-
-
-def download_mcp_result(config: MCPConfig, result: dict[str, Any], output: str) -> dict[str, Any]:
-    """Download a native fixed Artifact without overwriting a different local file."""
-    delivery = result.get("delivery")
-    download_doc = result
-    if isinstance(delivery, dict):
-        d_status = delivery.get("status")
-        if d_status in {"queued", "running"}:
-            raise ClientError("Postprocess delivery is still in progress; wait for delivery.status=succeeded")
-        if d_status == "failed":
-            guidance = _delivery_recovery_guidance(delivery)
-            detail = guidance["message"] if guidance else "Postprocess delivery failed; final_artifact_id is unavailable"
-            raise ClientError(detail)
-        if d_status == "succeeded" and isinstance(delivery.get("result"), dict) and delivery.get("final_artifact_id"):
-            d_res = delivery["result"]
-            # A postprocessed result must never inherit the source version.
-            result_source = {k: v for k, v in result.items() if k not in ("content_ref", "access", "station_receipt")}
-            download_doc = {
-                **result_source,
-                **d_res,
-                "artifact_id": delivery["final_artifact_id"],
-                "project_id": d_res.get("project_id") or result.get("project_id"),
-                "video_task_id": d_res.get("video_task_id") or result.get("video_task_id") or result.get("task_id"),
-            }
-    media = download_doc.get("media", {})
-    digest, size = media.get("sha256"), media.get("size")
-    if (download_doc.get("status") != "succeeded" or
-            not isinstance(digest, str) or not SHA256_PATTERN.fullmatch(digest) or
-            type(size) is not int or not 0 < size <= MAX_DOWNLOAD_BYTES):
-        raise ClientError("A completed native Artifact with verified media is required")
-    destination = Path(output).expanduser()
-    if destination.is_symlink():
-        raise ClientError("Output is a symlink")
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    def matches(path):
-        if not path.is_file() or path.stat().st_size != size:
-            return False
-        return _file_sha256(path) == digest
-    if download_doc.get("content_ref") and matches(destination):
-        request = _fixed_request(download_doc, "metadata")
-        version = call_mcp_tool(config, "artifact.read", request).get("version")
-        if (not isinstance(version, dict) or version.get("sha256") != digest or version.get("size") != size
-                or any(version.get(k) != v for k, v in request["content_ref"].items())):
-            raise ClientError("Different fixed download version")
-        _validate_downloaded_video(destination)
-        return {**result, "download": _video_receipt(destination, download_doc, digest, size)}
-    # Authorize even when reusing an existing matching download.
-    with tempfile.TemporaryDirectory(prefix=".video-download-", dir=destination.parent) as directory:
-        staged = Path(directory) / "video.mp4"
-        if download_doc.get("content_ref"):
-            _download_content_ref(config, download_doc, staged)
-        else:
-            _download_native_result(config, download_doc, staged)
-        if not matches(staged):
-            raise ClientError("Downloaded Artifact does not match Video media")
-        _validate_downloaded_video(staged)
-        try:
-            # Link is atomic and fails if the destination already exists.
-            os.link(staged, destination)
-        except FileExistsError:
-            if destination.is_symlink() or not matches(destination):
-                raise ClientError("Output exists with different content") from None
-    return {**result, "download": _video_receipt(destination, download_doc, digest, size)}
-
-
-def _video_receipt(destination, document, digest, size):
-    identity = document.get("station_receipt")
-    if document.get("content_ref"):
-        ref = _fixed_request(document, "metadata")["content_ref"]
-        identity = dict(artifact_id="vfa1_" + ref["version_id"], sha256=digest, size=size)
-    if not identity:
-        if Path(str(destination) + ".json").exists():
-            raise ClientError("Unregistered result has a conflicting receipt")
-        return dict(verified=True, artifact_id=document.get("artifact_id"), sha256=digest,
-                    size=size, registration="not_archived", path=str(destination))
-    try:
-        info = artifact_reuse.receipt(identity)
-        if info["sha256"] != digest or info["size"] != size:
-            raise ClientError("Receipt does not describe the selected video")
-        path, meta = artifact_reuse.save_receipt(destination, info)
-        return dict(verified=True, path=str(path), sidecar=str(meta), **info)
-    except (ValueError, OSError) as error:
-        raise ClientError("Incomplete video delivery. Recover receipt before reuse") from error
-
-
-def _download_native_result(config: MCPConfig, result: dict[str, Any], destination: Path) -> None:
-    """Use the existing Studio native-media proxy without inventing a ContentRef."""
-    artifact_id = result.get("artifact_id")
-    task_id = result.get("video_task_id") or result.get("task_id")
-    if (not isinstance(artifact_id, str) or not re.fullmatch(r"art_[0-9a-f]{32}", artifact_id)
-            or not isinstance(task_id, str) or not MCP_TASK_ID_PATTERN.fullmatch(task_id)
-            or not isinstance(result.get("project_id"), str) or not PROJECT_ID_PATTERN.fullmatch(result["project_id"])):
-        raise ClientError("Native video result is missing its fixed task, project or Artifact identity")
-    path = "/artifacts/" + artifact_id + "/content"
-    if result.get("download_path") != path:
-        raise ClientError("Native video download path does not match its Artifact")
-    endpoint = urllib.parse.urlsplit(_validate_mcp_url(config.url))
-    url = urllib.parse.urlunsplit((endpoint.scheme, endpoint.netloc, path, "", ""))
-    expected = result["media"]["size"]
-    request = urllib.request.Request(url, headers={"Authorization": "Bearer " + config.token,
-        "Accept": "video/mp4", "User-Agent": "VerdantFlare-VideoClient/1.0"})
-    started = time.monotonic()
+def _artifact_get(config, target, stream, size):
+    origin = urllib.parse.urlsplit(_validate_mcp_url(config.url))
+    request = urllib.request.Request(f"{origin.scheme}://{origin.netloc}{target}",
+                                     headers={"Authorization": "Bearer " + config.token})
     try:
         with _mcp_opener().open(request, timeout=120) as response:
-            if (response.status != 200 or response.headers.get("Content-Encoding")
-                    or response.headers.get("Content-Type", "").split(";", 1)[0] != "video/mp4"
-                    or response.headers.get("Content-Length") != str(expected)):
-                raise ClientError("Native video response metadata does not match the result")
-            count = 0
-            with destination.open("xb") as stream:
-                while chunk := response.read(min(1024 * 1024, expected - count + 1)):
-                    count += len(chunk)
-                    if count > expected or time.monotonic() - started > DOWNLOAD_TIMEOUT_SECONDS:
-                        raise ClientError("Native video download exceeds its declared bounds")
-                    stream.write(chunk)
-            if count != expected:
-                raise ClientError("Native video download is incomplete")
+            if (response.status != 200 or response.headers.get_content_type() not in
+                    {"video/mp4", "application/octet-stream"} or
+                    response.headers.get("Content-Length", str(size)) != str(size)):
+                raise ClientError("Invalid Artifact video response")
+            remaining = size
+            while remaining:
+                chunk = response.read(min(1024 * 1024, remaining))
+                if not chunk:
+                    raise ClientError("Incomplete Artifact video")
+                stream.write(chunk)
+                remaining -= len(chunk)
+            if response.read(1):
+                raise ClientError("Oversized Artifact video")
     except urllib.error.HTTPError as exc:
-        raise ClientError(f"Studio native video download returned HTTP {exc.code}") from None
-    except (urllib.error.URLError, TimeoutError, OSError) as exc:
-        raise ClientError("Studio native video download is unavailable") from None
+        exc.close()
+        raise ClientError(f"Artifact download HTTP {exc.code}") from None
+
+
+def download_mcp_result(config, result, output, *, revision_id=None, project_id=None):
+    """Only a fixed final version can be collected, including after postprocessing."""
+    project = project_id or result.get("project_id")
+    document = result
+    delivery = result.get("delivery")
+    if delivery is not None:
+        if not isinstance(delivery, dict) or delivery.get("status") != "succeeded":
+            guidance = _delivery_recovery_guidance(delivery) if isinstance(delivery, dict) else None
+            raise ClientError(guidance["message"] if guidance else "Postprocess delivery is not complete")
+        document = delivery.get("result")
+        if (not isinstance(document, dict) or not delivery.get("final_artifact_id")
+                or document.get("artifact_id") != delivery["final_artifact_id"]):
+            raise ClientError("Missing fixed final delivery receipt")
+    if (not project or not revision_id or result.get("project_id", project) != project
+            or document.get("project_id", project) != project or result.get("status") != "succeeded"
+            or document.get("status", "succeeded") != "succeeded"
+            or any(k in document for k in ("download_path", "download_url", "content_ref"))):
+        raise ClientError("Require a fixed video receipt and authorized project revision. Recover the original task")
+    media = document.get("media")
+    if not isinstance(media, dict):
+        raise ClientError("Missing video metadata")
+    try:
+        expected = artifact_reuse.receipt(dict(artifact_id=document.get("artifact_id"),
+            sha256=media.get("sha256"), size=media.get("size")))
+        if expected["size"] > MAX_DOWNLOAD_BYTES or (
+                "station_receipt" in document and artifact_reuse.receipt(document["station_receipt"]) != expected):
+            raise ClientError("Invalid video receipt")
+
+        def read(name, args):
+            inventory = check_mcp_tools(config, read_only=True)
+            if name not in inventory["tools"]:
+                raise ClientError("Artifact read unavailable")
+            hit = _call_inventory_tool(config, inventory, name, args)
+            if hit.get("mime") != "video/mp4":
+                raise ClientError("Artifact is not an MP4 video")
+            return hit
+
+        pair = artifact_reuse.download(read, lambda *args: _artifact_get(config, *args),
+            Path(output).expanduser(), expected["artifact_id"], project_id=project,
+            revision_id=revision_id, expected=expected, validate=_validate_downloaded_video)
+    except (ValueError, OSError) as exc:
+        raise ClientError("Video verification failed. Recover the original fixed version") from exc
+    return {**result, "download": dict(verified=True, **expected, path=str(pair["path"]),
+                                        sidecar=str(pair["sidecar"]))}
 
 
 def resume_mcp(config: MCPConfig, task_id: str, poll_interval: float, timeout: float) -> dict[str, Any]:
@@ -1059,238 +1043,6 @@ def resume_mcp(config: MCPConfig, task_id: str, poll_interval: float, timeout: f
         if time.monotonic() >= deadline:
             raise ClientError("task polling timed out; resume the same task id later")
         time.sleep(poll_interval)
-
-
-def _fixed_request(document, mode):
-    ref = document.get("content_ref")
-    uuid7 = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
-    if not isinstance(ref, dict) or set(ref) != {"store_id", "artifact_id", "version_id"} or any(
-        not isinstance(v, str) or not uuid7.fullmatch(v) for v in ref.values()
-    ):
-        raise ClientError("content_ref must contain fixed store_id, artifact_id and version_id UUIDv7 values")
-    request = {"mode": mode, "content_ref": ref}
-    access = document.get("access")
-    if access is not None:
-        if not isinstance(access, dict) or set(access) not in (
-            {"project_id", "project_revision_id"}, {"asset_id", "asset_version_id"}
-        ) or any(not isinstance(v, str) or not uuid7.fullmatch(v) for v in access.values()):
-            raise ClientError("access must identify a fixed project revision or asset version")
-        request["access"] = access
-    return request
-
-
-def _download_content_ref(config: MCPConfig, document: dict[str, Any], destination: Path | None = None) -> tuple[bytes, dict[str, str]]:
-    """Read a fixed version through Studio; larger media streams to a private file."""
-    request = _fixed_request(document, "download")
-    ref, access = request["content_ref"], request.get("access")
-    result = call_mcp_tool(config, "artifact.read", request)
-    version = result.get("version", {})
-    if not isinstance(version, dict) or any(version.get(k) != v for k, v in ref.items()):
-        raise ClientError("Artifact returned a different fixed version")
-    size, digest = version.get("size"), version.get("sha256")
-    limit = MAX_DOWNLOAD_BYTES if destination is not None else MAX_IMAGE_BYTES
-    allowed_mimes = {"image/png", "image/jpeg", "image/webp", "video/mp4", "audio/wav", "audio/x-wav", "audio/mpeg"} if destination else MIME_TYPES["image"]
-    if (type(size) is not int or not 0 < size <= limit or
-        not isinstance(digest, str) or not SHA256_PATTERN.fullmatch(digest) or
-        version.get("mime") not in allowed_mimes):
-        raise ClientError("Controlled media format or size exceeds the selected import adapter")
-    path = result.get("content_path")
-    if not isinstance(path, str):
-        raise ClientError("Artifact returned no controlled content path")
-    parsed = urllib.parse.urlsplit(path)
-    expected_query = {"store_id": [ref["store_id"]], "artifact_id": [ref["artifact_id"]]}
-    expected_query.update({k: [v] for k, v in (access or {}).items()})
-    if (parsed.scheme or parsed.netloc or parsed.fragment or
-        parsed.path != f"/v2/artifacts/{ref['version_id']}/content" or
-        urllib.parse.parse_qs(parsed.query, keep_blank_values=True) != expected_query):
-        raise ClientError("Artifact returned an unexpected controlled content path")
-    origin = urllib.parse.urlsplit(config.url)
-    url = urllib.parse.urlunsplit((origin.scheme, origin.netloc, parsed.path, parsed.query, ""))
-    download = urllib.request.Request(url, headers={"Authorization": f"Bearer {config.token}", "Accept": "application/octet-stream"})
-    try:
-        with _mcp_opener().open(download, timeout=60) as response:
-            if response.status != 200:
-                raise ClientError("Controlled image download failed")
-            if destination is None:
-                content = response.read(limit + 1)
-                downloaded, actual_digest = len(content), hashlib.sha256(content).hexdigest()
-            else:
-                content, downloaded, checksum = b"", 0, hashlib.sha256()
-                with destination.open("xb") as target:
-                    os.chmod(destination, 0o600)
-                    while block := response.read(512 * 1024):
-                        downloaded += len(block)
-                        if downloaded > size:
-                            raise ClientError("Controlled media exceeds its declared size")
-                        checksum.update(block)
-                        target.write(block)
-                actual_digest = checksum.hexdigest()
-    except (urllib.error.URLError, TimeoutError, OSError) as exc:
-        raise ClientError("Controlled image download failed; retain the fixed ContentRef") from exc
-    if downloaded != size or actual_digest != digest:
-        raise ClientError("Controlled image download size or SHA-256 mismatch")
-    return content, ref
-
-
-def _chunk_import(config: MCPConfig, *, project_id: str, filename: str, digest: str,
-                  path: Path, purpose: str, source_ref=None, limits=None) -> dict[str, Any]:
-    limits = limits or {}
-    file_max = limits.get("max_file_bytes", MAX_DOWNLOAD_BYTES)
-    chunk_max = limits.get("max_chunk_bytes", 512 * 1024)
-    if type(file_max) is not int or file_max <= 0 or type(chunk_max) is not int or chunk_max <= 0:
-        raise ClientError("Host import limits are invalid")
-    file_max = min(file_max, MAX_DOWNLOAD_BYTES)
-    chunk_max = min(chunk_max, 512 * 1024)
-    size = path.stat().st_size
-    if not 0 < size <= file_max:
-        raise ClientError(f"Import size exceeds the host/client transport limit of {file_max} bytes")
-    checksum = _file_sha256(path)
-    if checksum != digest:
-        raise ClientError("Local media does not match expected sha256")
-    metadata = dict(project_id=project_id, filename=filename, size=size, sha256=digest,
-                    purpose=purpose, source_content_ref=source_ref)
-    key = hashlib.sha256(json.dumps(metadata, sort_keys=True).encode()).hexdigest()
-    state_path = config.state_dir / "mcp-imports" / ("upload-" + key + ".json")
-    # prepare reuses its durable identity and offset, including a lost response.
-    status = call_mcp_tool(config, "video.import_prepare", {**metadata, "idempotency_key": "import-" + key})
-    identity = status.get("import_id")
-    if not isinstance(identity, str) or not re.fullmatch(r"imp_[0-9a-f]{32}", identity):
-        raise ClientError("Import returned an invalid identity")
-    args = {"project_id": project_id, "import_id": identity}
-    _save_mcp_attempt(state_path, {**metadata, **args, "status": status.get("status"), "project_archive_status": "not_archived"})
-    with path.open("rb") as stream:
-        while status.get("status") != "committed":
-            offset, block_size = status.get("offset"), status.get("chunk_max_bytes")
-            if type(offset) is not int or not 0 <= offset <= size or type(block_size) is not int or block_size <= 0:
-                raise ClientError("Import returned invalid upload bounds")
-            if offset == size:
-                break
-            stream.seek(offset)
-            content = stream.read(min(block_size, chunk_max, size - offset))
-            if not content:
-                raise ClientError("Import source changed during upload")
-            status = call_mcp_tool(config, "video.import_chunk", {**args, "offset": offset,
-                "content_base64": base64.b64encode(content).decode(), "sha256": hashlib.sha256(content).hexdigest()})
-            if status.get("offset") != offset + len(content):
-                raise ClientError("Import returned an unexpected offset; resume using the same source")
-    result = call_mcp_tool(config, "video.import_commit", args)
-    artifact = result.get("artifact", {})
-    if (result.get("status") != "committed" or artifact.get("size") != size
-        or artifact.get("sha256") != digest or artifact.get("project_id") != project_id):
-        raise ClientError("Committed import does not match the fixed source")
-    _save_mcp_attempt(state_path, {**metadata, **args, "status": "committed", "artifact": artifact,
-                                   "project_archive_status": "not_archived"})
-    return result
-
-
-def _station_put(config, path, stream, size):
-    origin = urllib.parse.urlsplit(config.url)
-    url = urllib.parse.urlunsplit((origin.scheme, origin.netloc, path, "", ""))
-    request = urllib.request.Request(url, data=stream, method="PUT", headers={
-        "Authorization": "Bearer " + config.token, "Content-Length": str(size),
-        "Content-Type": "application/octet-stream"})
-    try:
-        with _mcp_opener().open(request, timeout=120) as response:
-            if response.status not in (200, 201, 202, 204):
-                raise ClientError("Resume the original Station import")
-    except OSError as error:
-        raise ClientError("Resume the original Station import") from error
-
-
-def _station_reference(config, inventory, args, project_id, digest, document):
-    properties = inventory.get("schemas", {}).get("video.import_prepare", {}).get("properties", {})
-    if "artifact_id" not in properties or "artifact.lookup" not in inventory["tools"]:
-        raise ClientError("Station reference binding unavailable. Do not resend media bytes")
-
-    def call(name, params):
-        if name not in inventory["tools"]:
-            raise ClientError("Required Station tool unavailable")
-        return _call_inventory_tool(config, inventory, name, params)
-
-    local = {}
-    expected = None
-    ident = getattr(args, "artifact_id", None)
-    if args.content_ref_file:
-        if "content_ref" in document:
-            request = _fixed_request(document, "metadata")
-            version = call("artifact.read", request).get("version")
-            ref = request["content_ref"]
-            if not isinstance(version, dict) or any(version.get(k) != v for k, v in ref.items()):
-                raise ClientError("Wrong fixed version")
-            expected = artifact_reuse.receipt({**version, "artifact_id": "vfa1_" + ref["version_id"]})
-        else:
-            expected = artifact_reuse.receipt(document)
-        ident = expected["artifact_id"]
-    elif args.file:
-        path = Path(args.file)
-        mime = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp",
-                ".mp4": "video/mp4", ".wav": "audio/wav", ".mp3": "audio/mpeg"}.get(Path(args.filename).suffix.lower())
-        limits = (inventory.get("capabilities") or {}).get("chunk_import") or {}
-        limit = limits.get("max_file_bytes", MAX_DOWNLOAD_BYTES)
-        if type(limit) is not int or not 0 < path.stat().st_size <= min(limit, MAX_DOWNLOAD_BYTES):
-            raise ClientError("File exceeds the host/client transport limit")
-        if not mime or _file_sha256(path) != digest:
-            raise ClientError("Invalid file or digest")
-        local = dict(path=path, mime=mime, confirmed_sha256=digest,
-                     write_id=lambda sha: artifact_reuse.import_write_id(config.state_dir / "mcp-imports", project_id, sha, mime),
-                     put=lambda target, stream, size: _station_put(config, target, stream, size))
-    info = artifact_reuse.resolve(call, project_id, artifact_id=ident, **local)
-    if not info or (digest and info["sha256"] != digest) or (expected and expected != info):
-        raise ClientError("Station reference mismatch")
-    params = dict(project_id=project_id, filename=args.filename, purpose=args.purpose, **info)
-    key = hashlib.sha256(json.dumps(params, sort_keys=True).encode()).hexdigest()
-    result = call("video.import_prepare", {**params, "idempotency_key": "station-" + key})
-    if (result.get("status") != "committed" or result.get("source_verification") != "station_artifact"
-            or any(result.get(k) != v for k, v in info.items()) or result.get("project_id") != project_id
-            or not isinstance(result.get("artifact"), dict)
-            or result["artifact"].get("size") != info["size"]):
-        raise ClientError("Station binding was not verified")
-    return result, info
-
-
-def import_mcp_artifact(config: MCPConfig, args: argparse.Namespace) -> dict[str, Any]:
-    project_id = _validate_project_id(args.project_id)
-    digest = args.sha256.strip().lower()
-    if (digest or args.file or args.source_url) and not SHA256_PATTERN.fullmatch(digest):
-        raise ClientError("sha256 must contain exactly 64 hexadecimal characters")
-    inventory = check_mcp_tools(config)
-    ref, result, info = None, None, None
-    document = {}
-    if not args.source_url:
-        try:
-            if args.content_ref_file:
-                document = json.loads(Path(args.content_ref_file).read_text(encoding="utf-8"))
-                if not isinstance(document, dict) or ("artifact_id" in document and "content_ref" in document):
-                    raise ClientError("Choose one reference format")
-                ref = document.get("content_ref")
-            result, info = _station_reference(config, inventory, args, project_id, digest, document)
-            digest = info["sha256"]
-        except (OSError, ValueError, KeyError) as error:
-            raise ClientError("Station reference unavailable. Recover before retrying") from error
-    else:
-        if "video.import" not in inventory["tools"]:
-            raise ClientError("Video URL import unavailable")
-        request = {"project_id": project_id, "filename": args.filename, "expected_sha256": digest}
-        source = urllib.parse.urlsplit(args.source_url)
-        if source.scheme != "https" or not source.hostname or source.username or source.password or source.fragment:
-            raise ClientError("source_url must be an absolute HTTPS URL")
-        request["source_url"] = args.source_url
-    if result is None:
-        result = call_mcp_tool(config, "video.import", request)
-    artifact = result.get("artifact", {})
-    if (not isinstance(artifact, dict) or artifact.get("sha256") != digest or
-        artifact.get("project_id") != project_id or
-        not re.fullmatch(r"art_[0-9a-f]{32}", str(artifact.get("artifact_id", "")))):
-        raise ClientError("Video import returned an invalid artifact mapping")
-    mapping = {"project_id": project_id, "source_content_ref": ref,
-               "source_access": document.get("access") if ref else None,
-               "video_artifact_id": artifact["artifact_id"], "sha256": digest, "size": artifact.get("size"),
-               "import_id": result.get("import_id"), "media": result.get("media"), "project_archive_status": "not_archived"}
-    if info:
-        mapping.update(info, project_archive_status="referenced")
-    path = config.state_dir / "mcp-imports" / f"{artifact['artifact_id']}.json"
-    _save_mcp_attempt(path, mapping)
-    return {**result, "mapping": mapping, "mapping_path": str(path)}
 
 
 def _utc_after(seconds: int) -> str:
@@ -1558,38 +1310,6 @@ def verify_bucket_lifecycle(config: Config) -> int:
     )
 
 
-def _verify_uploaded_media(media: Media) -> None:
-    if not media.url:
-        raise ClientError("uploaded media URL is missing")
-    url = validate_external_url(media.url)
-    opener = urllib.request.build_opener(_ResultRedirectHandler())
-    last_status = 0
-    for delay in MEDIA_READINESS_DELAYS_SECONDS:
-        if delay:
-            time.sleep(delay)
-        request = urllib.request.Request(url, headers={"Accept": "*/*", "Range": "bytes=0-511"})
-        try:
-            with opener.open(request, timeout=30) as response:
-                last_status = response.status
-                if last_status not in (200, 206):
-                    continue
-                content_type = (response.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
-                if content_type and content_type not in MIME_TYPES[media.kind] and content_type != "application/octet-stream":
-                    raise ClientError(f"uploaded {media.kind} response has an unexpected content type")
-                header = response.read(512)
-                if not _media_magic(media.kind, header):
-                    raise ClientError(f"uploaded {media.kind} is not readable as the expected media type")
-                return
-        except urllib.error.HTTPError as exc:
-            last_status = exc.code
-            if exc.code not in (403, 404, 408, 409, 425, 429, 500, 502, 503, 504):
-                break
-        except (urllib.error.URLError, TimeoutError, OSError):
-            last_status = 0
-    detail = f" (HTTP {last_status})" if last_status else ""
-    raise ClientError(f"uploaded media is not publicly readable before video submission{detail}; no video task was submitted")
-
-
 def _media_upload_error(config: Config, stderr: str) -> str:
     detail = stderr.lower()
     if "nosuchbucket" in detail or "bucket does not exist" in detail or "specified bucket" in detail:
@@ -1603,50 +1323,6 @@ def _media_upload_error(config: Config, stderr: str) -> str:
             "ask the administrator to provision access for this installation"
         )
     return f"media upload failed before video submission: {redact_message(stderr or 'object storage request failed')}"
-
-
-def upload_media(config: Config, media: Media, *, record_upload=None) -> Media:
-    if media.url:
-        return media
-    if Path(media.source).is_symlink():
-        raise ClientError(f"media symlinks are not accepted: {media.source}")
-    current = Path(media.source).stat()
-    current_fingerprint = (current.st_dev, current.st_ino, current.st_size, current.st_mtime_ns)
-    if media.fingerprint and current_fingerprint != media.fingerprint:
-        raise ClientError(f"media file changed before upload: {media.source}")
-    mc = ensure_mc(config)
-    date = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d")
-    extension = Path(media.source).suffix.lower().lstrip(".")
-    key = f"{config.object_prefix}/{date}/{uuid.uuid4().hex}.{extension}"
-    endpoint = urllib.parse.urlparse(config.s3_endpoint)
-    credentials = f"{urllib.parse.quote(config.s3_access_key, safe='')}:{urllib.parse.quote(config.s3_secret_key, safe='')}"
-    host_url = urllib.parse.urlunparse(endpoint._replace(netloc=f"{credentials}@{endpoint.netloc}"))
-    owned_object = _owned_object_record(config, key)
-    if record_upload is None:
-        raise ClientError("media upload requires a durable ownership manifest")
-    record_upload(owned_object)
-    with tempfile.TemporaryDirectory(prefix="vf-mc-") as mc_config:
-        env = os.environ.copy()
-        env["MC_CONFIG_DIR"] = mc_config
-        env["MC_HOST_vfvideo"] = host_url
-        try:
-            result = subprocess.run(
-                [str(mc), "cp", "--quiet", media.source, f"vfvideo/{config.s3_bucket}/{key}"],
-                env=env,
-                capture_output=True,
-                text=True,
-                timeout=300,
-            )
-        except (OSError, subprocess.SubprocessError) as exc:
-            raise ClientError("media upload failed") from exc
-    if result.returncode != 0:
-        raise ClientError(_media_upload_error(config, result.stderr or "mc failed"))
-    owned_object["upload_state"] = "UPLOADED"
-    owned_object["uploaded_at"] = utc_now()
-    record_upload(owned_object)
-    uploaded = Media(kind=media.kind, source=media.source, url=_object_url(config, key), size=media.size, object_key=key)
-    _verify_uploaded_media(uploaded)
-    return uploaded
 
 
 def _delete_owned_object(config: Config, item: dict[str, Any]) -> bool:
@@ -2038,67 +1714,6 @@ def _result_request_headers(config: Config, task_id: str, url: str) -> dict[str,
     return headers
 
 
-def _download_result(config: Config, task: dict[str, Any], url: str) -> str:
-    planned = Path(task["output"]["planned_path"])
-    if planned.is_symlink():
-        raise ClientError("planned output is a symlink")
-    planned.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    receipt = (task.get("result") or {}).get("station_receipt")
-    if receipt and planned.exists():
-        _validate_downloaded_video(planned)
-        delivery = _video_receipt(planned, {"station_receipt": receipt}, _file_sha256(planned), planned.stat().st_size)
-        task["result"]["sidecar"] = delivery["sidecar"]
-        return str(planned)
-    temp_path = planned.parent / f".{planned.name}.part.{os.getpid()}"
-    parsed = urllib.parse.urlparse(validate_external_url(url, result=True))
-    headers = _result_request_headers(config, task["task_id"], url)
-    request = urllib.request.Request(urllib.parse.urlunparse(parsed), headers=headers)
-    opener = urllib.request.build_opener(_ResultRedirectHandler(config, task["task_id"]))
-    deadline = time.monotonic() + DOWNLOAD_TIMEOUT_SECONDS
-    try:
-        with opener.open(request, timeout=60) as response:
-            content_type = (response.headers.get("Content-Type") or "").lower()
-            if content_type and not (content_type.startswith("video/") or content_type in {"application/octet-stream", "application/mp4"}):
-                raise ClientError("result response is not a video")
-            length = response.headers.get("Content-Length")
-            if length:
-                try:
-                    if int(length) > MAX_DOWNLOAD_BYTES:
-                        raise ClientError("result exceeds 1 GiB limit")
-                except ValueError as exc:
-                    raise ClientError("result Content-Length is invalid") from exc
-            total = 0
-            with temp_path.open("wb") as output:
-                os.chmod(temp_path, 0o600)
-                while True:
-                    if time.monotonic() >= deadline:
-                        raise ClientError("result download timed out")
-                    chunk = response.read(1024 * 1024)
-                    if not chunk:
-                        break
-                    total += len(chunk)
-                    if total > MAX_DOWNLOAD_BYTES:
-                        raise ClientError("result exceeds 1 GiB limit")
-                    output.write(chunk)
-                if total == 0:
-                    raise ClientError("result file is empty")
-                output.flush()
-                os.fsync(output.fileno())
-        _validate_downloaded_video(temp_path)
-        if planned.exists() or planned.is_symlink():
-            raise ClientError("refusing to overwrite existing output")
-        os.replace(temp_path, planned)
-        os.chmod(planned, 0o600)
-        if receipt:
-            delivery = _video_receipt(planned, {"station_receipt": receipt}, _file_sha256(planned), planned.stat().st_size)
-            task["result"]["sidecar"] = delivery["sidecar"]
-        return str(planned)
-    except urllib.error.HTTPError as exc:
-        raise ApiError(exc.code, f"result download returned HTTP {exc.code}") from exc
-    finally:
-        temp_path.unlink(missing_ok=True)
-
-
 def _validate_downloaded_video(path: Path) -> None:
     """Reject empty/non-video payloads and use ffprobe when available."""
     try:
@@ -2211,36 +1826,10 @@ def poll_task(config: Config, task: dict[str, Any]) -> dict[str, Any]:
                 task["updated_at"] = utc_now()
                 save_task(config, task)
                 return task
-            metadata = response.get("metadata") if isinstance(response.get("metadata"), dict) else {}
-            url = metadata.get("url")
-            if not isinstance(url, str) or not url:
-                _save_error(task, "protocol_error", "completed response did not contain metadata.url")
-                task["tracking_state"] = "ERROR"
-                save_task(config, task)
-                return task
-            task["result"]["url"] = url
-            task["result"]["download_state"] = "DOWNLOADING"
-            save_task(config, task)
-            try:
-                local_path = _download_result(config, task, url)
-            except ApiError as exc:
-                _save_error(task, "download_failed", str(exc))
-                task["result"]["download_state"] = "FAILED"
-                task["tracking_state"] = "PAUSED"
-                save_task(config, task)
-                return task
-            except (ClientError, OSError) as exc:
-                _save_error(task, "download_failed", str(exc))
-                task["result"]["download_state"] = "FAILED"
-                task["tracking_state"] = "PAUSED"
-                save_task(config, task)
-                return task
-            task["result"]["local_path"] = local_path
-            task["result"]["download_state"] = "SUCCEEDED"
-            task["result"]["url_redacted"] = urllib.parse.urlunparse(urllib.parse.urlparse(url)._replace(query="", fragment=""))
-            task["result"]["url"] = None
-            task["tracking_state"] = "FINISHED"
-            task["updated_at"] = utc_now()
+            # Retain historical task identity. The application URL is not an Artifact receipt.
+            task["result"]["download_state"] = "AWAITING_ARTIFACT"
+            task["tracking_state"] = "PAUSED"
+            _save_error(task, "artifact_required", "Recover a fixed Artifact receipt for the original task")
             save_task(config, task)
             return task
         else:
@@ -2296,7 +1885,8 @@ def generate(config: Config, args: argparse.Namespace) -> int:
     if args.ratio is None:
         args.ratio = "16:9"
     config.ensure_dirs()
-    media = collect_media(args)
+    if any((args.image, args.video, args.audio, args.image_url, args.video_url, args.audio_url)):
+        raise ClientError("Legacy media transport disabled. Use Artifact and Studio MCP")
     output, explicit_file = _prepare_output(config, args.output)
     request_id = str(uuid.uuid4())
     submission = {
@@ -2310,7 +1900,7 @@ def generate(config: Config, args: argparse.Namespace) -> int:
             "duration": args.duration,
             "generate_audio": args.generate_audio,
             "watermark": args.watermark,
-            "media_counts": {kind: sum(item.kind == kind for item in media) for kind in EXTENSIONS},
+            "media_counts": dict.fromkeys(EXTENSIONS, 0),
         },
         "output": {"requested": str(output), "explicit_file": explicit_file},
         "cleanup": {"objects": [], "updated_at": utc_now()},
@@ -2319,34 +1909,10 @@ def generate(config: Config, args: argparse.Namespace) -> int:
     save_submission(config, submission)
     task: dict[str, Any] | None = None
     with submission_lock(config, request_id):
-        def record_upload(item: dict[str, Any]) -> None:
-            objects = submission["cleanup"]["objects"]
-            existing = next(
-                (
-                    value
-                    for value in objects
-                    if isinstance(value, dict) and value.get("ownership_proof") == item.get("ownership_proof")
-                ),
-                None,
-            )
-            if existing is None:
-                objects.append(item)
-            elif existing is not item:
-                existing.clear()
-                existing.update(item)
-            submission["updated_at"] = utc_now()
-            save_submission(config, submission)
-
         try:
-            if any(item.url is None for item in media):
-                lifecycle_days = verify_bucket_lifecycle(config)
-                submission["lifecycle"] = {"verified_at": utc_now(), "expiration_days": lifecycle_days}
-                submission["updated_at"] = utc_now()
-                save_submission(config, submission)
-            uploaded = [upload_media(config, item, record_upload=record_upload) for item in media]
             payload = build_payload(
                 args.prompt,
-                uploaded,
+                [],
                 duration=args.duration,
                 ratio=args.ratio,
                 generate_audio=args.generate_audio,
@@ -2477,16 +2043,6 @@ def make_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("check", help="discover Video tools, host defaults and route limits without generation")
-    artifact_parser = sub.add_parser("import", help="import authorized image/video/audio into Video with resumable chunks")
-    artifact_parser.add_argument("--project-id", required=True)
-    source = artifact_parser.add_mutually_exclusive_group(required=True)
-    source.add_argument("--source-url")
-    source.add_argument("--file", help="local PNG/JPEG/WebP, MP4, WAV or MP3; query host import limits")
-    source.add_argument("--content-ref-file", help="Station sidecar or legacy fixed content_ref and access")
-    source.add_argument("--artifact-id", help="Station fixed artifact_id")
-    artifact_parser.add_argument("--filename", required=True)
-    artifact_parser.add_argument("--sha256", default="", help="Expected digest, required for files or URL")
-    artifact_parser.add_argument("--purpose", default="reference")
     compiler = sub.add_parser("compile-shot", help="compile a reviewed production shot to a Video request")
     compiler.add_argument("--shot", type=Path, required=True)
     for field in ("scene-index", "request", "imports"):
@@ -2591,10 +2147,38 @@ def make_parser() -> argparse.ArgumentParser:
         command_parser = sub.add_parser(command, help=f"read a Video MCP task {command}")
         command_parser.add_argument("video_task_id")
         if command == "result":
-            command_parser.add_argument("--output", help="download and verify a native fixed Artifact; preserve existing files")
+            command_parser.add_argument("--project-id")
+            command_parser.add_argument("--revision-id", help="Authorized project revision for download")
+            command_parser.add_argument("--output", help="Verify and collect the fixed Artifact and JSON")
     recover_parser = sub.add_parser("recover")
     recover_parser.add_argument("client_request_id")
     return parser
+
+
+def compile_shot(args):
+    indexed = (args.scene_index, args.request, args.imports, args.scene_index_sha256)
+    if args.shot.suffix.lower() in (".yaml", ".yml"):
+        if any(indexed) or args.preflight:
+            raise ClientError("indexed JSON options cannot be mixed with standalone Shot.yaml")
+        try:
+            value = compile_yaml(args.shot)
+        except (ValueError, TypeError, AttributeError, OverflowError) as exc:
+            raise ClientError(str(exc)) from exc
+        print(json.dumps(value, ensure_ascii=False, indent=2))
+        return 0
+    if not all(indexed):
+        raise ClientError("JSON requires --scene-index, --scene-index-sha256, --request and --imports")
+    try:
+        index = args.scene_index.read_bytes()
+        if hashlib.sha256(index).hexdigest() != args.scene_index_sha256:
+            raise ValueError("director scene index digest changed")
+        value = compile_request(json.loads(args.shot.read_bytes()), json.loads(args.request.read_bytes()),
+                                json.loads(args.preflight.read_bytes()) if args.preflight else {},
+                                json.loads(args.imports.read_bytes()), json.loads(index))
+    except (ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise ClientError(str(exc)) from exc
+    print(json.dumps(value, ensure_ascii=False, indent=2))
+    return 0
 
 
 def main() -> int:
@@ -2604,43 +2188,17 @@ def main() -> int:
     args = parser.parse_args()
     try:
         if args.command == "compile-shot":
-            indexed = (args.scene_index, args.request, args.imports, args.scene_index_sha256)
-            if args.shot.suffix.lower() in (".yaml", ".yml"):
-                if any(indexed) or args.preflight:
-                    raise ClientError("indexed JSON options cannot be mixed with standalone Shot.yaml")
-                from shot_yaml import compile_yaml
-                try:
-                    value = compile_yaml(args.shot)
-                except (ValueError, TypeError, AttributeError, OverflowError) as exc:
-                    raise ClientError(str(exc)) from exc
-                print(json.dumps(value, ensure_ascii=False, indent=2))
-                return 0
-            if not all(indexed):
-                raise ClientError("JSON requires --scene-index, --scene-index-sha256, --request and --imports")
-            from shot_prompt import compile_request
-            try:
-                index = args.scene_index.read_bytes()
-                if hashlib.sha256(index).hexdigest() != args.scene_index_sha256:
-                    raise ValueError("director scene index digest changed")
-                value = compile_request(json.loads(args.shot.read_bytes()), json.loads(args.request.read_bytes()),
-                                        json.loads(args.preflight.read_bytes()) if args.preflight else {},
-                                        json.loads(args.imports.read_bytes()), json.loads(index))
-            except (ValueError, KeyError, TypeError, AttributeError) as exc:
-                raise ClientError(str(exc)) from exc
-            print(json.dumps(value, ensure_ascii=False, indent=2))
-            return 0
-        if args.command in {"check", "import", "status", "result"}:
+            return compile_shot(args)
+        if args.command in {"check", "status", "result"}:
             mcp_config = load_mcp_config()
             if args.command == "check":
                 value = check_mcp_tools(mcp_config)
-            elif args.command == "import":
-                value = import_mcp_artifact(mcp_config, args)
             elif args.command == "status":
                 value = mcp_status(mcp_config, args.video_task_id)
             else:
                 value = mcp_result(mcp_config, args.video_task_id)
                 if args.output:
-                    value = download_mcp_result(mcp_config, value, args.output)
+                    value = download_mcp_result(mcp_config, value, args.output, project_id=args.project_id, revision_id=args.revision_id)
             print(json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True))
             return 0
         if args.command == "generate":
@@ -2677,7 +2235,7 @@ def main() -> int:
             return resume(config, args.task_id)
         if args.command == "recover":
             return recover(config, args.client_request_id)
-        return generate(config, args)
+        raise ClientError("Unsupported command")
     except (BusyTaskError, ConfigError, ClientError, OSError) as exc:
         print(json.dumps({"error": exc.error}, ensure_ascii=False) if isinstance(exc, MCPToolError)
               else f"VerdantFlare Video failed: {redact_message(str(exc))}", file=os.sys.stderr)

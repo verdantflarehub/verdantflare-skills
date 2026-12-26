@@ -82,31 +82,45 @@ class HiggsfieldSkillTest(unittest.TestCase):
                 admin.run_cli(["account", "status"], "http://127.0.0.1:19081")
         run.assert_not_called()
 
-    def test_native_download_verifies_and_preserves_existing_content(self):
+    def test_fixed_download_verifies_and_preserves_existing_content(self):
         data = b"synthetic validated video"
-        result = {"status": "succeeded", "content_ref": {"fixed": "reference"},
-                  "media": {"size": len(data), "sha256": hashlib.sha256(data).hexdigest()}}
+        project = "01900000-0000-7000-8000-000000000001"
+        rev = project[:-1] + "2"
+        ident = "vfa1_" + project[:-1] + "3"
+        result = dict(status="succeeded", artifact_id=ident, project_id=project,
+                      media=dict(size=len(data), sha256=hashlib.sha256(data).hexdigest()))
+        hit = dict(status="hit", artifact_id=ident, mime="video/mp4", **result["media"],
+                   content_path=f"/v2/artifacts/{ident[5:]}/content?store_id={project}&artifact_id={rev}"
+                                f"&project_id={project}&project_revision_id={rev}")
         output = Path(self.temp.name) / "output.mp4"
-        def download(_config, _result, staged):
-            staged.write_bytes(data)
-        with patch.object(client, "_download_content_ref", side_effect=download), \
-             patch.object(client, "_validate_downloaded_video"):
-            self.assertTrue(client.download_mcp_result(self.config, result, str(output))["download"]["verified"])
-            self.assertTrue(client.download_mcp_result(self.config, result, str(output))["download"]["verified"])
+        with (patch.object(client, "check_mcp_tools", return_value={"tools": ["artifact.read"]}),
+              patch.object(client, "_call_inventory_tool", return_value=hit),
+              patch.object(client, "_artifact_get", side_effect=lambda c, t, f, n: f.write(data)) as get,
+              patch.object(client, "_validate_downloaded_video")):
+            for _ in range(2):
+                self.assertTrue(client.download_mcp_result(self.config, result, str(output),
+                                                          revision_id=rev)["download"]["verified"])
             output.write_bytes(b"user original")
-            with self.assertRaisesRegex(client.ClientError, "different content"):
-                client.download_mcp_result(self.config, result, str(output))
+            with self.assertRaises(client.ClientError):
+                client.download_mcp_result(self.config, result, str(output), revision_id=rev)
+            get.assert_called_once()
             self.assertEqual(output.read_bytes(), b"user original")
 
-    def test_native_download_mismatched_video_digest_never_publishes(self):
+    def test_mismatched_video_digest_never_publishes(self):
+        project = "01900000-0000-7000-8000-000000000001"
+        rev = project[:-1] + "2"
+        ident = "vfa1_" + project[:-1] + "3"
         output = Path(self.temp.name) / "output.mp4"
-        result = {"status": "succeeded", "content_ref": {"fixed": "reference"},
-                  "media": {"size": 5, "sha256": "0" * 64}}
-        def download(_config, _result, staged):
-            staged.write_bytes(b"other")
-        with patch.object(client, "_download_content_ref", side_effect=download):
-            with self.assertRaisesRegex(client.ClientError, "does not match"):
-                client.download_mcp_result(self.config, result, str(output))
+        result = dict(status="succeeded", artifact_id=ident, project_id=project, media=dict(size=5, sha256="a"*64))
+        hit = dict(status="hit", artifact_id=ident, mime="video/mp4", size=5, sha256="b"*64,
+                   content_path=f"/v2/artifacts/{ident[5:]}/content?store_id={project}&artifact_id={rev}"
+                                f"&project_id={project}&project_revision_id={rev}")
+        with (patch.object(client, "check_mcp_tools", return_value={"tools": ["artifact.read"]}),
+              patch.object(client, "_call_inventory_tool", return_value=hit),
+              patch.object(client, "_artifact_get") as get):
+            with self.assertRaises(client.ClientError):
+                client.download_mcp_result(self.config, result, str(output), revision_id=rev)
+            get.assert_not_called()
         self.assertFalse(output.exists())
 
     def test_admin_requires_dmit_and_never_installs_unverified_archive(self):

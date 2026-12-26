@@ -33,11 +33,13 @@ class MotionTransferClientTest(unittest.TestCase):
         }
         args = make_parser().parse_args([
             "motion-transfer", "--project-id", "dev", "--idempotency-key", "motion-a",
-            "--source-artifact-id", "source", "--character-image-artifact-id", "character",
+            "--source-artifact-id", "vfa1_01900000-0000-7000-8000-000000000001", "--character-image-artifact-id", "vfa1_01900000-0000-7000-8000-000000000002",
             "--prompt", "Follow the reference motion", "--preflight-only",
         ])
         task_id = "hmt-20261211000000-0001"
-        result = {"status": "succeeded", "output_artifact_id": "main", "comparison_artifact_id": "comparison"}
+        result = {"task_id": task_id, "status": "succeeded",
+                  "artifact_id": "vfa1_01900000-0000-7000-8000-000000000003",
+                  "comparison_artifact_id": "vfa1_01900000-0000-7000-8000-000000000004"}
         with tempfile.TemporaryDirectory() as temp, patch("video_client.check_mcp_tools", return_value=inventory), patch("video_client.call_mcp_tool") as call:
             config = test_video_client_fal.VideoClientFalTests().config(temp)
             call.side_effect = [{"can_submit": True}, {"can_submit": True}, {"task_id": task_id}]
@@ -49,7 +51,7 @@ class MotionTransferClientTest(unittest.TestCase):
                 self.assertEqual(preflight.args[2]["operation"], "motion_transfer")
             self.assertEqual(call.call_args.args[1], "video.motion_transfer")
             self.assertNotIn("operation", call.call_args.args[2])
-            call.side_effect = [{"status": "warming"}, {"status": "succeeded"}, result]
+            call.side_effect = [{"task_id": task_id, "status": "warming"}, {"task_id": task_id, "status": "succeeded"}, result]
             with patch("video_client.time.sleep"):
                 self.assertEqual(resume_mcp(config, task_id, 1, 10), result)
             args.idempotency_key = "motion-b"

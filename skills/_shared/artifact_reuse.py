@@ -102,7 +102,7 @@ def save_receipt(path, value):
     return path, sidecar(path)
 
 
-def download_pair(path, value, fetch):
+def download_pair(path, value, fetch, *, validate=None):
     """fetch(stream) writes trusted original bytes. A retry can repair JSON alone."""
     path, info = Path(path), receipt(value)
     check(not path.is_symlink(), "unsafe media path")
@@ -118,10 +118,14 @@ def download_pair(path, value, fetch):
                 f.seek(0)
                 check(matches(info, fingerprint(f)), "download checksum mismatch")
                 f.close()
+                if validate:
+                    validate(tmp)
                 _publish_new(tmp, path)
             finally:
                 f.close()
                 tmp.unlink(missing_ok=True)
+    elif validate:
+        validate(path)
     return save_receipt(path, info)
 
 
@@ -272,7 +276,7 @@ def resolve(call, project_id=None, *, world_draft_id=None, path=None, artifact_i
 
 
 def download(call, get, path, artifact_id, *, project_id=None, revision_id=None,
-             world_draft_id=None, world_draft_revision_id=None, expected=None):
+             world_draft_id=None, world_draft_revision_id=None, expected=None, validate=None):
     """get(relative_path, stream, size) uses the authenticated host, without redirects."""
     scope = _scope(project_id, world_draft_id)
     if project_id is not None:
@@ -304,5 +308,5 @@ def download(call, get, path, artifact_id, *, project_id=None, revision_id=None,
         get(target, stream, info["size"])
 
     with _serialize(["download", os.path.normcase(str(Path(path).resolve()))]):
-        original, meta = download_pair(path, info, fetch)
+        original, meta = download_pair(path, info, fetch, validate=validate)
     return dict(info, path=original, sidecar=meta)

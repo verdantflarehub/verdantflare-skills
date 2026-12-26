@@ -15,7 +15,7 @@ class CharacterSwapClientTest(unittest.TestCase):
         inventory = h3_local_inventory()
         inventory["tools"].append("video.character_swap")
         args = make_parser().parse_args(["character-swap", "--project-id", "dev", "--idempotency-key", "test-l5",
-            "--source-artifact-id", "art_" + "b"*32, "--character-image-artifact-id", "art_" + "a"*32,
+            "--source-artifact-id", "vfa1_01900000-0000-7000-8000-000000000011", "--character-image-artifact-id", "vfa1_01900000-0000-7000-8000-000000000010",
             "--prompt", "Woman replaces Man", "--character-lora-version", "v1", "--preflight-only"])
         with tempfile.TemporaryDirectory() as temp, patch("video_client.check_mcp_tools", return_value=inventory), patch("video_client.call_mcp_tool") as call:
             cfg = test_video_client_fal.VideoClientFalTests().config(temp)

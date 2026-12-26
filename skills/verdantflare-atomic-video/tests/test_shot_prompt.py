@@ -8,6 +8,11 @@ from shot_prompt import compile_request
 from validate_h3_prompt import validate
 
 
+def fixed(key):
+    import hashlib
+    return "vfa1_01900000-0000-7000-8000-" + hashlib.sha256(key.encode()).hexdigest()[:12]
+
+
 class ShotPromptTests(unittest.TestCase):
     def setUp(self):
         binding = {"camera_id": "C2", "space_sha256": "a" * 64}
@@ -23,14 +28,19 @@ class ShotPromptTests(unittest.TestCase):
         self.index = dict(version=3, shots={"S01": self.entry}, book_sha256="e" * 64)
         self.shot = dict(book_sha256="e" * 64, id="S01", beats=["手停在袖边。"],
                          summary="船舱双人对话", sound="雨水声", music="N/A")
-        self.rows = [dict(key=k, artifact_id=k, sha256=v["sha256"]) for k, v in self.refs.items()]
+        self.rows = [dict(key=k, artifact_id=fixed(k), sha256=v["sha256"]) for k, v in self.refs.items()]
         self.request = dict(route="h3-fasth3", model="minimax-h3-ref2va", quality_profile="fasth3-nvfp4",
-                            references={"images": [{"artifact_id": k, "purpose": k} for k in self.refs]})
-        self.quote = {"reference_mapping": [{"artifact_id": k, "tag": f"<Picture {i}>"}
+                            references={"images": [{"artifact_id": fixed(k), "purpose": k} for k in self.refs]})
+        self.quote = {"reference_mapping": [{"artifact_id": fixed(k), "tag": f"<Picture {i}>"}
                                             for i, k in enumerate(self.refs, 1)]}
 
     def compile(self):
         return compile_request(self.shot, self.request, self.quote, self.rows, self.index)
+
+    def test_reject_native_input(self):
+        self.rows[0]["artifact_id"] = "art_old"
+        with self.assertRaisesRegex(ValueError, "fixed Artifact"):
+            self.compile()
 
     def fal(self):
         self.request.update(route="fal", model="bytedance-seedance-2.0-reference-to-video", budget_limit="0.10")
@@ -38,9 +48,9 @@ class ShotPromptTests(unittest.TestCase):
 
     def test_prop_state_enters_correct_slot_on_both_routes(self):
         self.refs["seal"] = dict(role="prop", sha256="f" * 64)
-        self.rows.append(dict(key="seal", artifact_id="seal", sha256="f" * 64))
-        self.request["references"]["images"].append(dict(artifact_id="seal", purpose="prop"))
-        self.quote["reference_mapping"].append(dict(artifact_id="seal", tag="<Picture 3>"))
+        self.rows.append(dict(key="seal", artifact_id=fixed("seal"), sha256="f" * 64))
+        self.request["references"]["images"].append(dict(artifact_id=fixed("seal"), purpose="prop"))
+        self.quote["reference_mapping"].append(dict(artifact_id=fixed("seal"), tag="<Picture 3>"))
         self.entry["prop_continuity"] = {"seal": "左掌托住印，右手空着"}
         for route in ("h3", "fal"):
             if route == "fal":
@@ -104,9 +114,9 @@ class ShotPromptTests(unittest.TestCase):
 
     def test_costume_turnaround_is_bound_to_one_character_on_both_routes(self):
         self.refs["board"] = dict(role="body_board", character_id="女儿", sha256="f" * 64)
-        self.rows.append(dict(key="board", artifact_id="board", sha256="f" * 64))
-        self.request["references"]["images"].append(dict(artifact_id="board", purpose="body_board"))
-        self.quote["reference_mapping"].append(dict(artifact_id="board", tag="<Picture 3>"))
+        self.rows.append(dict(key="board", artifact_id=fixed("board"), sha256="f" * 64))
+        self.request["references"]["images"].append(dict(artifact_id=fixed("board"), purpose="body_board"))
+        self.quote["reference_mapping"].append(dict(artifact_id=fixed("board"), tag="<Picture 3>"))
         for tag in ("<Picture 3>", "@Image3"):
             if tag == "@Image3":
                 self.fal()
@@ -120,9 +130,9 @@ class ShotPromptTests(unittest.TestCase):
         self.refs["face"] = dict(role="identity", character_id="女儿", sha256="f" * 64)
         self.refs["seal"] = dict(role="prop", sha256="0" * 64)
         for index, key in enumerate(("face", "seal"), 3):
-            self.rows.append(dict(key=key, artifact_id=key, sha256=self.refs[key]["sha256"]))
-            self.request["references"]["images"].append(dict(artifact_id=key, purpose=stale))
-            self.quote["reference_mapping"].append(dict(artifact_id=key, tag=f"<Picture {index}>", purpose=stale))
+            self.rows.append(dict(key=key, artifact_id=fixed(key), sha256=self.refs[key]["sha256"]))
+            self.request["references"]["images"].append(dict(artifact_id=fixed(key), purpose=stale))
+            self.quote["reference_mapping"].append(dict(artifact_id=fixed(key), tag=f"<Picture {index}>", purpose=stale))
         self.shot["reference_notes"] = {"seal": "交印由插入镜覆盖，本镜印在下框外。"}
         for route in ("h3", "fal"):
             with self.subTest(route=route):
@@ -137,9 +147,9 @@ class ShotPromptTests(unittest.TestCase):
 
     def test_reference_note_follows_reviewed_input_across_channels(self):
         self.refs["board"] = dict(role="body_board", character_id="女儿", sha256="f" * 64)
-        self.rows.append(dict(key="board", artifact_id="board", sha256="f" * 64))
-        self.request["references"]["images"].append(dict(artifact_id="board", purpose="body_board"))
-        self.quote["reference_mapping"].append(dict(artifact_id="board", tag="<Picture 3>"))
+        self.rows.append(dict(key="board", artifact_id=fixed("board"), sha256="f" * 64))
+        self.request["references"]["images"].append(dict(artifact_id=fixed("board"), purpose="body_board"))
+        self.quote["reference_mapping"].append(dict(artifact_id=fixed("board"), tag="<Picture 3>"))
         note = "上排锁脸，下排人台只取衣层与袖口。"
         self.shot["reference_notes"] = {"board": note}
         for tag in ("<Picture 3>", "@Image3"):
@@ -160,8 +170,8 @@ class ShotPromptTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "opening frame"):
             self.compile()
         ident = "opening"
-        self.request["references"]["images"].insert(0, {"artifact_id": ident, "purpose": "first_frame"})
-        self.rows.append(dict(key=ident, artifact_id=ident, sha256="f" * 64))
+        self.request["references"]["images"].insert(0, {"artifact_id": fixed(ident), "purpose": "first_frame"})
+        self.rows.append(dict(key=ident, artifact_id=fixed(ident), sha256="f" * 64))
         self.shot["first_frame_sha256"] = "f" * 64
         self.quote["reference_mapping"] = [dict(artifact_id=slot["artifact_id"], tag=f"<Picture {i}>")
                                            for i, slot in enumerate(self.request["references"]["images"], 1)]
@@ -169,7 +179,7 @@ class ShotPromptTests(unittest.TestCase):
         self.assertIn("第零帧", compiled["prompt"])
         self.assertEqual(compiled["image_guidance"], "first_frame")
         self.assertEqual(compiled["references"]["images"][0],
-                         {"artifact_id": ident, "purpose": "写实起幅参考"})
+                         {"artifact_id": fixed(ident), "purpose": "写实起幅参考"})
         from channel_contract import validate_capability
         compiled["mode"] = "reference_to_video"
         compiled["references"].setdefault("videos", [])
@@ -271,10 +281,10 @@ class ShotPromptTests(unittest.TestCase):
         self.request['audio_guidance'] = 'timeline'
         with self.assertRaisesRegex(ValueError, 'original audio timeline'):
             self.compile()
-        self.rows.append(dict(key='line', artifact_id='line', sha256='a' * 64))
-        self.request['references']['audios'] = [dict(artifact_id='line', purpose='同期报信')]
+        self.rows.append(dict(key='line', artifact_id=fixed('line'), sha256='a' * 64))
+        self.request['references']['audios'] = [dict(artifact_id=fixed('line'), purpose='同期报信')]
         self.shot['reference_notes'] = dict(line='同期报信')
-        self.quote['reference_mapping'].append(dict(artifact_id='line', tag='<Audio 1>'))
+        self.quote['reference_mapping'].append(dict(artifact_id=fixed('line'), tag='<Audio 1>'))
         self.assertIn('同期报信', self.compile()['prompt'])
         self.fal()
         del self.request['audio_guidance']

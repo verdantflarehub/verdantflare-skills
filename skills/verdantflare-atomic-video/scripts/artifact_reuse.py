@@ -11,3 +11,5 @@ save_receipt = _shared.save_receipt
 download_pair = _shared.download_pair
 read_sidecar = _shared.read_sidecar
 import_write_id = _shared.import_write_id
+download = _shared.download
+UUID7 = _shared.UUID7

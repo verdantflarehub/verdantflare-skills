@@ -144,7 +144,7 @@ class Regenerate2kClientTests(unittest.TestCase):
                     "--idempotency-key",
                     "regen-001",
                     "--source-artifact-id",
-                    "art_" + "1" * 32,
+                    "vfa1_01900000-0000-7000-8000-000000000001",
                 ]
             )
             with self.assertRaisesRegex(ClientError, "open_h3_2k_ic"):
@@ -198,7 +198,7 @@ class Regenerate2kClientTests(unittest.TestCase):
 
     def test_standalone_regenerate_2k_request_snapshot_preflight_and_idempotency_conflict(self):
         inventory = h3_local_inventory()
-        src_id = "art_" + "2" * 32
+        src_id = "vfa1_01900000-0000-7000-8000-000000000002"
         task_id = "video_task_" + "b" * 32
         with tempfile.TemporaryDirectory() as root, mock.patch(
             "video_client.check_mcp_tools", return_value=inventory
@@ -302,9 +302,12 @@ class Regenerate2kClientTests(unittest.TestCase):
 
             mp4_bytes = b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom"
             m3_sha = hashlib.sha256(mp4_bytes).hexdigest()
+            project = "01900000-0000-7000-8000-000000000001"
+            rev = project[:-1] + "2"
+            m3_id = "vfa1_" + project[:-1] + "3"
             succeeded_result = {
                 "video_task_id": task_id,
-                "project_id": "demo",
+                "project_id": project,
                 "status": "succeeded",
                 "artifact_id": m1_id,
                 "media": {"sha256": "0" * 64, "size": 16},
@@ -319,20 +322,21 @@ class Regenerate2kClientTests(unittest.TestCase):
                         "status": "succeeded",
                         "artifact_id": m3_id,
                         "media": {"sha256": m3_sha, "size": len(mp4_bytes)},
-                        "download_path": f"/artifacts/{m3_id}/content",
                     },
                 },
             }
 
-            def fake_native_download(_cfg, doc, dest: Path):
-                self.assertEqual(doc["artifact_id"], m3_id)
-                dest.write_bytes(mp4_bytes)
-
+            hit = dict(status="hit", artifact_id=m3_id, mime="video/mp4", size=len(mp4_bytes), sha256=m3_sha,
+                       content_path=f"/v2/artifacts/{m3_id[5:]}/content?store_id={project}&artifact_id={rev}"
+                                    f"&project_id={project}&project_revision_id={rev}")
             target_mp4 = Path(root) / "m3_final.mp4"
-            with mock.patch("video_client._download_native_result", side_effect=fake_native_download), mock.patch(
-                "video_client._validate_downloaded_video"
-            ):
-                downloaded = download_mcp_result(self.fixture.config(root), succeeded_result, str(target_mp4))
+            with (mock.patch("video_client.check_mcp_tools", return_value={"tools": ["artifact.read"]}),
+                  mock.patch("video_client._call_inventory_tool", return_value=hit) as read,
+                  mock.patch("video_client._artifact_get", side_effect=lambda c,t,f,n: f.write(mp4_bytes)),
+                  mock.patch("video_client._validate_downloaded_video")):
+                downloaded = download_mcp_result(self.fixture.config(root), succeeded_result, str(target_mp4),
+                                                 revision_id=rev)
+                self.assertEqual(read.call_args.args[3]["artifact_id"], m3_id)
             self.assertEqual(downloaded["download"]["artifact_id"], m3_id)
             self.assertEqual(target_mp4.read_bytes(), mp4_bytes)
 

@@ -30,7 +30,7 @@ Python 环境需提供 PyYAML 和 Pillow。独立单镜从视频客户端或拍�
 python scripts/video_client.py grok-shot Shot.yaml --project PROJECT --root .gdrive --first-frame output/test/demo/frame.png --receipt import.json
 ```
 
-默认离线预览。图生用当前项目的 Video 导入回执，核对首帧用途、摘要与实际比例。原图另用 identity_ref 保存。文生省略图片和回执。若 ready 为假，先按 blocked 修复。追加 --online 获取服务预览摘要，确认源稿、素材、模型、费用和授权后，在原命令追加 --submit-preview PREVIEW_SHA256 --attempt UNIQUE_KEY --allow-one-charge。使用在线预览的 preview_sha256。剧集投送在 arguments 外通过 grok_approval 提供 attempt 和 service_sha256。恢复时只用原键和原任务号。不要把回执或本机路径拼入提示词。
+默认离线预览。图生用当前项目的 Artifact 固定版本回执，核对首帧用途、摘要与实际比例。原图另用 identity_ref 保存。文生省略图片和回执。若 ready 为假，先按 blocked 修复。追加 --online 获取服务预览摘要，确认源稿、素材、模型、费用和授权后，在原命令追加 --submit-preview PREVIEW_SHA256 --attempt UNIQUE_KEY --allow-one-charge。使用在线预览的 preview_sha256。剧集投送在 arguments 外通过 grok_approval 提供 attempt 和 service_sha256。恢复时只用原键和原任务号。不要把回执或本机路径拼入提示词。
 
 ## 4. 任务 Title
 

@@ -1,5 +1,6 @@
 """Offline Grok Shot.yaml preview and explicit Studio submission."""
 import argparse
+import artifact_reuse
 import hashlib
 import json
 import math
@@ -163,12 +164,13 @@ def compile_yaml(path, *, root, project, model, first_frame=None, receipt=None, 
                             "first_frame is not a verified centered crop")
                     report["crop_box"] = box
         if receipt:
-            art = receipt["artifact"]
-            require(receipt["project_id"] == art["project_id"] == project and art["sha256"] == checksum
-                    and receipt["purpose"] == "first_frame","first_frame receipt mismatch")
+            art = artifact_reuse.receipt(receipt)
+            require(art["sha256"] == checksum and art["size"] == path.stat().st_size
+                    and receipt.get("project_id", project) == project
+                    and receipt.get("purpose", "first_frame") == "first_frame", "first_frame receipt mismatch")
             req["references"]["images"].append(dict(artifact_id=art["artifact_id"],purpose="first_frame"))
         if ratio != req["aspect_ratio"] or not receipt:
-            report.update(ready=False, blocked="adapt first_frame or supply matching project import receipt")
+            report.update(ready=False, blocked="adapt first_frame or supply matching fixed Artifact receipt")
     else:
         require(receipt is None, "unexpected image receipt")
     report["preview_sha256"] = stamp(report)
