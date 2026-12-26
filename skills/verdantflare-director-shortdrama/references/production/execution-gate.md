@@ -83,6 +83,6 @@ selection包含固定basis_sha256。入口检查上游／任务来源、选段�
 
 新影视镜头的 basis.units 条目填写 shot_id、book_sha256、scene_index（相对于 basis 文件的 path 和 sha256）及 camera.id。采用从已审包导出的第三版 shot-references.json，book_sha256 指向相应审核正文。review_requirements.actors 按镜头列入画角色，空镜写空对象。人物的 original_identity、approved_look 与分镜对应。生成单元的名字可与镜号不同。
 
-导入条目的 key 用索引内资产键。每项必需图片的 receipt 用相对于 packet 的 path 和 sha256 指向 Image／Video 原生导入回执（artifact 对象），或 Video 客户端保存的项目、video_artifact_id 和 sha256 映射。图片必须占用真正的画面输入槽。保留原工具要求的幂等键、预算、模型、提示词和输入顺序。全套请求最多可容纳的参考数从本次渠道能力和预检取得；减少图片时先在审核包内改成可读的单人三视板。
+导入条目的 key 用索引内资产键。每项必需图片的 receipt 用相对于 packet 的 path 和 sha256 指向 Image／Video 原生导入回执（artifact 对象），或 Video 客户端保存的项目、video_artifact_id 和 sha256 映射。图片必须占用真正的画面输入槽。保留原工具要求的幂等键、模型、提示词和输入顺序。按实际工具向 `image.budget` 或 `video.budget` 提交 `tool` 与业务 `arguments`，按来源和单位分别报告消耗、未知项以及平台 `points`（未定价为 null）。已有批准覆盖该规格和次数时直接沿用，用户拒绝时停止新建任务。报价与批准记录独立保存，冻结请求、执行和重试均不携带费用上限、积分或批准参数。全套请求最多可容纳的参考数从本次渠道能力和预检取得；减少图片时先在审核包内改成可读的单人三视板。
 
 用 `production_gate.py check` 预查，随后在相同参数上将命令换成 `submit-video` 或 `submit-image`，并附 `--client <对应客户端脚本> --journal <本单元记录.json>`。Image 冻结请求采用 `{"name":"image.edit","arguments":{...}}` 或 image.create 信封；先走受控 Image 导入。Video 沿用既有 preflight 与 create。图像纯资产制备继续走图像技能，已有任务查原 journal。新视频选用时，visual_review.checks 中每人的“角色名/wardrobe”给 reference_views（正侧背源图摘要，键为 front、side、back），space 给 camera_frames（审核机位画框摘要序列），同时提交实际候选帧的观察与证据。
