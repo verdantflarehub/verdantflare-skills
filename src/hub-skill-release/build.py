@@ -212,10 +212,11 @@ def build(root, recipe_name, release_id, *, allow_dirty=False, retained_archive=
         retained_source['entrypoint_patched_skill_ids'] = sorted(replacements)
     lint_skills(root, (set(skills) - set(inherited)) | replacements)
     files, packages, all_payloads = {}, [], {}
-    public = recipe_name == 'src/hub-skill-release/recipes/public.json'
+    public = recipe_name in public_projection.PROJECTED_RECIPES
     if public:
         source('src/hub-skill-release/public_projection.py')
-        source(public_projection.VIDEO_PROJECTOR)
+        if recipe_name == 'src/hub-skill-release/recipes/public.json':
+            source(public_projection.VIDEO_PROJECTOR)
     for sid, item in sorted(skills.items()):
         if sid in inherited and sid not in replacements:
             package, manifest, artifact = inherited[sid]

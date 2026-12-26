@@ -190,8 +190,8 @@ def build(root, recipe_name, skill_id, version, locks, *, allow_dirty=False, dep
         captured[name] = data
         return data
 
-    public = recipe_name == 'src/hub-skill-release/recipes/public.json'
-    director = public and skill_id == 'verdantflare-director-local'
+    public = recipe_name in public_projection.PROJECTED_RECIPES
+    director = recipe_name == 'src/hub-skill-release/recipes/public.json' and skill_id == 'verdantflare-director-local'
     # The composite entry is v4 only. Never add its generated files to a v3 snapshot.
     recipe = strict_json(source('src/director-local/recipe.json' if director else recipe_name))
     common.require(isinstance(recipe, dict) and set(recipe) == {'skills'} and isinstance(recipe['skills'], list), 'invalid recipe')

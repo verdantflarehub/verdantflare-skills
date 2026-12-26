@@ -38,6 +38,10 @@ LINK = re.compile(r'(\]\()(<[^>\n]+>|[^\s)]+)(\))')
 
 
 SOURCE_NAMES = json.loads(Path(__file__).with_name('source_names.json').read_text(encoding='utf-8'))
+PROJECTED_RECIPES = frozenset({
+    'src/hub-skill-release/recipes/public.json',
+    'src/hub-skill-release/recipes/artifact.json',
+})
 
 
 def source_id(sid):

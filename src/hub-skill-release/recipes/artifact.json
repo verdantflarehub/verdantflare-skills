@@ -3,7 +3,20 @@
     {
       "id": "verdantflare-artifact",
       "requires": [],
-      "files": ["SKILL.md", "agents/openai.yaml", "references/01.transfer.entrypoint.md"]
+      "files": [
+        "SKILL.md",
+        "agents/openai.yaml",
+        "references/01.transfer.entrypoint.md",
+        "scripts/artifact_reuse.py",
+        "scripts/artifact_transfer.py",
+        "references/common-connection.md",
+        "references/common-crew-learning.md",
+        "references/common-crew-task.md",
+        "references/common-crew-transfer.md",
+        "references/common-artifact-reuse.md",
+        "references/common-project-world.md",
+        "references/common-workspace.md"
+      ]
     }
   ]
 }
