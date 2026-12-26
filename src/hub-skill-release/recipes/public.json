@@ -479,7 +479,8 @@
         "references/content-rating-rubric.md",
         "scripts/morph_voice_reference.py",
         "scripts/artifact_reuse.py",
-        "scripts/prepare_voice_profile.py"
+        "scripts/prepare_voice_profile.py",
+        "scripts/take_handoff.py"
       ]
     },
     {

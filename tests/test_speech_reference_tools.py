@@ -35,6 +35,15 @@ def ref():
                     [f"00000000-0000-7000-8000-{i:012d}" for i in range(1, 4)]))
 
 
+def sidecar(data):
+    return dict(artifact_id="vfa1_" + ref()["version_id"], size=len(data), sha256=hashlib.sha256(data).hexdigest())
+
+
+def prepare_scoped(data, caps, voice, label):
+    return prepare(data, sidecar(data), caps, voice, label,
+                   project_id=ref()["store_id"], revision_id=ref()["artifact_id"])
+
+
 def current_capabilities():
     return {"service_version": "0.2.0", "engines": [{"engine": "indextts2", "ready": True,
             "model_manifest_sha256": "a" * 64,
@@ -54,14 +63,14 @@ class ReferenceTests(unittest.TestCase):
         receipt = {"artifact_id": "vfa1_" + legacy["version_id"], "sha256": hashlib.sha256(data).hexdigest(),
                    "size": len(data)}
         scope = dict(project_id=legacy["store_id"], revision_id=legacy["artifact_id"])
-        old, _ = prepare(data, legacy, capabilities(), "voice-b", "Test")
+        with self.assertRaises(ValueError):
+            prepare(data, legacy, capabilities(), "voice-b", "Test", **scope)
         draft, intake = prepare(data, receipt, capabilities(), "voice-b", "Test", **scope)
         self.assertEqual(draft.pop("pending_voice_binding"), scope)
         self.assertEqual(intake["registration"], "pending_studio_binding")
         self.assertFalse(intake["remote_membership_verified"])
         self.assertEqual(draft["reference"].pop("artifact_id"), "vfa1_" + legacy["version_id"])
-        draft["reference"]["content_ref"] = legacy
-        self.assertEqual(old, draft)
+        self.assertNotIn("content_ref", draft["reference"])
         for invalid in (dict(receipt, size=1), dict(receipt, sha256="0"*64), dict(receipt, artifact_id="native")):
             with self.assertRaises(ValueError):
                 prepare(data, invalid, capabilities(), "voice-b", "Test", **scope)
@@ -92,23 +101,23 @@ class ReferenceTests(unittest.TestCase):
     def test_current_engines_result_uses_selected_model_limits_and_version(self):
         caps = current_capabilities()
         original = copy.deepcopy(caps)
-        profile, intake = prepare(wav(seconds=3), ref(), caps, "voice-b", "Test")
+        profile, intake = prepare_scoped(wav(seconds=3), caps, "voice-b", "Test")
         self.assertEqual(profile["model_manifest_sha256"], "a" * 64)
         self.assertEqual(intake["service_version"], "0.2.0")
         self.assertTrue(intake["ready_at_discovery"])
         self.assertFalse(intake["remote_membership_verified"])
         self.assertEqual(caps, original)
         caps["engines"][0]["ready"] = False
-        self.assertFalse(prepare(wav(seconds=3), ref(), caps, "voice-b", "Test")[1]["ready_at_discovery"])
+        self.assertFalse(prepare_scoped(wav(seconds=3), caps, "voice-b", "Test")[1]["ready_at_discovery"])
 
     def test_current_limits_reject_short_duration_rate_and_size(self):
         caps = current_capabilities()
         for data in (wav(), wav(seconds=3, rate=22050)):
             with self.assertRaisesRegex(ValueError, "current capability limits"):
-                prepare(data, ref(), caps, "test", "Test")
+                prepare_scoped(data, caps, "test", "Test")
         caps["engines"][0]["reference_audio"]["max_bytes"] = 100
         with self.assertRaisesRegex(ValueError, "current capability limits"):
-            prepare(wav(seconds=3), ref(), caps, "test", "Test")
+            prepare_scoped(wav(seconds=3), caps, "test", "Test")
 
     def test_current_ambiguous_missing_and_malformed_engines_rejected(self):
         engine = current_capabilities()["engines"][0]
@@ -123,24 +132,24 @@ class ReferenceTests(unittest.TestCase):
             candidate = current_capabilities();candidate["engines"][0]["reference_audio"][key] = value;cases.append(candidate)
         for caps in cases:
             with self.subTest(caps=caps), self.assertRaises(ValueError):
-                prepare(wav(seconds=3), ref(), caps, "test", "Test")
+                prepare_scoped(wav(seconds=3), caps, "test", "Test")
 
     def test_cli_accepts_current_result_without_inference(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "reference.wav").write_bytes(wav(seconds=3))
-            (root / "ref.json").write_text(json.dumps(ref()))
+            (root / "reference.wav.json").write_text(json.dumps(sidecar((root / "reference.wav").read_bytes())))
             (root / "caps.json").write_text(json.dumps(current_capabilities()))
-            command = [sys.executable, str(SCRIPTS / "prepare_voice_profile.py"), "--reference", str(root / "reference.wav"), "--content-ref", str(root / "ref.json"), "--capabilities", str(root / "caps.json"), "--voice-id", "test", "--label", "Test", "--out", str(root / "out")]
+            command = [sys.executable, str(SCRIPTS / "prepare_voice_profile.py"), "--reference", str(root / "reference.wav"), "--project-id", ref()["store_id"], "--revision-id", ref()["artifact_id"], "--capabilities", str(root / "caps.json"), "--voice-id", "test", "--label", "Test", "--out", str(root / "out")]
             result = subprocess.run(command, capture_output=True)
             self.assertEqual(result.returncode, 0, result.stdout)
             self.assertEqual(json.loads((root / "out/profile.json").read_text())["candidate_state"], "candidate")
 
     def test_candidate_profile_has_only_contract_fields_and_actual_digest(self):
         data = wav()
-        profile, intake = prepare(data, ref(), capabilities(), "voice-b", "旁白B")
+        profile, intake = prepare_scoped(data, capabilities(), "voice-b", "旁白B")
         self.assertEqual(profile["reference"]["sha256"], hashlib.sha256(data).hexdigest())
-        self.assertEqual(set(profile), {"schema_version", "voice_id", "label", "engine", "model_manifest_sha256", "reference", "candidate_state", "listening_review"})
+        self.assertEqual(set(profile), {"pending_voice_binding", "schema_version", "voice_id", "label", "engine", "model_manifest_sha256", "reference", "candidate_state", "listening_review"})
         self.assertEqual((profile["candidate_state"], profile["listening_review"]), ("candidate", "pending"))
         self.assertFalse(intake["remote_membership_verified"])
         self.assertIsNone(intake["transcript"])
@@ -165,16 +174,16 @@ class ReferenceTests(unittest.TestCase):
             inspect_reference(bytes(data))
 
     def test_rejects_wrong_ids_and_missing_model_digest(self):
-        for voice, reference, caps in (("../other", ref(), capabilities()), ("ok", {"artifact_id": "fake"}, capabilities()), ("ok", ref(), {})):
+        for voice, reference, caps in (("../other", sidecar(wav()), capabilities()), ("ok", {"artifact_id": "fake"}, capabilities()), ("ok", sidecar(wav()), {})):
             with self.assertRaises(ValueError):
-                prepare(wav(), reference, caps, voice, "test")
+                prepare(wav(), reference, caps, voice, "test", project_id=ref()["store_id"], revision_id=ref()["artifact_id"])
 
     def test_current_limits_and_clipping_are_not_hidden(self):
         caps = capabilities()
         caps["reference_seconds"]["min"] = 2
         with self.assertRaises(ValueError):
-            prepare(wav(), ref(), caps, "test", "test")
-        _, intake = prepare(wav(sample=32767), ref(), capabilities(), "test", "test")
+            prepare_scoped(wav(), caps, "test", "test")
+        _, intake = prepare_scoped(wav(sample=32767), capabilities(), "test", "test")
         self.assertGreater(intake["reference"]["clipped_samples"], 0)
         self.assertIn("reference_contains_full_scale_samples", intake["warnings"])
 
@@ -182,9 +191,9 @@ class ReferenceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "reference.wav").write_bytes(wav())
-            (root / "ref.json").write_text(json.dumps(ref()))
+            (root / "reference.wav.json").write_text(json.dumps(sidecar((root / "reference.wav").read_bytes())))
             (root / "caps.json").write_text(json.dumps(capabilities()))
-            command = [sys.executable, str(SCRIPTS / "prepare_voice_profile.py"), "--reference", str(root / "reference.wav"), "--content-ref", str(root / "ref.json"), "--capabilities", str(root / "caps.json"), "--voice-id", "test", "--label", "Test", "--out", str(root / "out")]
+            command = [sys.executable, str(SCRIPTS / "prepare_voice_profile.py"), "--reference", str(root / "reference.wav"), "--project-id", ref()["store_id"], "--revision-id", ref()["artifact_id"], "--capabilities", str(root / "caps.json"), "--voice-id", "test", "--label", "Test", "--out", str(root / "out")]
             self.assertEqual(subprocess.run(command, capture_output=True).returncode, 0)
             before = (root / "out/profile.json").read_bytes()
             self.assertEqual(subprocess.run(command, capture_output=True).returncode, 1)
