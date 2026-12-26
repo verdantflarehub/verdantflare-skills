@@ -2,6 +2,7 @@ import contextlib
 import io
 import json
 from pathlib import Path
+from types import SimpleNamespace
 import sys
 import tempfile
 import unittest
@@ -30,6 +31,38 @@ class BudgetQueryTests(unittest.TestCase):
             self.assertEqual(json.loads(output.getvalue()), quote)
             call.assert_called_once()
             self.assertEqual(call.call_args.args[-2:], ("image.budget", {"tool": tool, "arguments": payload}))
+
+            call.reset_mock()
+            call.return_value = dict(quote, status="free")
+            with self.assertRaisesRegex(client.ImageClientError, "Invalid image.budget reply"):
+                client.cmd_budget(SimpleNamespace(tool=tool, arguments_file=str(path)))
+            call.assert_called_once()
+            self.assertEqual(call.call_args.args[-2:], ("image.budget", {"tool": tool, "arguments": payload}))
+            self.assertEqual(json.loads(output.getvalue()), quote)
+
+    def test_budget_receipt_consistency(self):
+        tool = "image.create"
+        usd = dict(source="a", amount="0.010", unit="USD")
+        zero = dict(source="b", amount="0", unit="credits")
+        missing = dict(source="c", amount=None, unit="credits")
+        quote = dict(tool=tool, estimated_at="2026-12-26T00:00:00.123456789Z",
+                     basis={"count": 1}, status="estimated", items=[usd, zero], points=None, reason=None)
+        for changes in ({}, dict(points="1.5"), dict(status="free", items=[]),
+                        dict(status="partial", items=[zero, missing], reason="no_rate"),
+                        dict(status="unknown", items=[missing], reason="no_rate")):
+            with self.subTest(changes=changes):
+                self.assertTrue(client.valid_budget_reply({**quote, **changes}, tool))
+        for changes in (dict(tool="other.create"), dict(platform_points="1"), dict(points=1),
+                        dict(points="-1"), dict(status="free"), dict(status="partial", reason="no_rate"),
+                        dict(status="partial", items=[zero, missing]), dict(status="unknown", items=[missing]),
+                        dict(status="unknown", reason="no_rate"), dict(items=[]), dict(items=[missing]),
+                        dict(items=[dict(usd, amount=1.1)]), dict(items=[dict(usd, unit=None)]),
+                        dict(items=[dict(usd, amount="1e2")]), dict(items=[dict(usd, source=" ")]),
+                        dict(items=[dict(usd, budget_limit="5")]), dict(basis={"count": True}),
+                        dict(basis={"count": 1, "prompt": "private"}), dict(reason=" "),
+                        dict(estimated_at="2026-02-30T00:00:00Z")):
+            with self.subTest(changes=changes):
+                self.assertFalse(client.valid_budget_reply({**quote, **changes}, tool))
 
     def test_reject_even_null_control(self):
         for key in ("budget_limit", "budget_unit", "price_ceiling", "points"):

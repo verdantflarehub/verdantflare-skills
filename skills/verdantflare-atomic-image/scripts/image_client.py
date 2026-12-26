@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import hashlib
 import json
@@ -1182,6 +1183,57 @@ def reject_controls(values):
         raise ImageClientError("unsupported_parameter: " + sorted(removed)[0] + ". Use image.budget before approval.")
 
 
+def valid_budget_reply(result, tool):
+    """Validate the public mcp-budget-v1 receipt before displaying it for approval."""
+    def decimal(value):
+        return isinstance(value, str) and re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", value) is not None
+
+    def text(value):
+        return isinstance(value, str) and bool(value.strip())
+
+    if not isinstance(result, dict) or set(result) != {
+        "tool", "estimated_at", "status", "basis", "items", "reason", "points"
+    } or result["tool"] != tool:
+        return False
+    if not re.fullmatch(r"[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+", tool) or tool.endswith(".budget"):
+        return False
+    stamp = result["estimated_at"]
+    utc = r"[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?Z"
+    if not isinstance(stamp, str) or not re.fullmatch(utc, stamp):
+        return False
+    try:
+        dt.datetime.fromisoformat(stamp[:19])
+    except ValueError:
+        return False
+    basis = result["basis"]
+    if not isinstance(basis, dict) or type(basis.get("count")) is not int or basis["count"] < 1:
+        return False
+    if set(basis) & {"prompt", "negative_prompt", "account_id", "channel_account_id", "token", "api_key", "password"}:
+        return False
+    if result["points"] is not None and not decimal(result["points"]):
+        return False
+    reason, items, status = result["reason"], result["items"], result["status"]
+    if not isinstance(items, list) or (reason is not None and not text(reason)):
+        return False
+    known = 0
+    for item in items:
+        if not isinstance(item, dict) or set(item) != {"source", "unit", "amount"}:
+            return False
+        if any(item[key] is not None and not text(item[key]) for key in ("source", "unit")):
+            return False
+        if item["amount"] is not None:
+            if item["unit"] is None or not decimal(item["amount"]):
+                return False
+            known += 1
+    if status == "free":
+        return not items
+    if status == "estimated":
+        return known == len(items) > 0
+    if status == "partial":
+        return reason is not None and 0 < known < len(items)
+    return status == "unknown" and reason is not None and known == 0 and bool(items)
+
+
 def cmd_budget(args):
     try:
         values = json.loads(Path(args.arguments_file).read_text(encoding="utf-8-sig"))
@@ -1195,9 +1247,7 @@ def cmd_budget(args):
     if not is_mcp_endpoint(base_url):
         raise ImageClientError("Image MCP required")
     result = call_mcp_tool(base_url, token, "image.budget", envelope)
-    if (not isinstance(result, dict) or result.get("tool") != args.tool
-            or result.get("status") not in ("estimated", "partial", "unknown", "free")
-            or not {"estimated_at", "basis", "items", "reason", "points"} <= result.keys()):
+    if not valid_budget_reply(result, args.tool):
         raise ImageClientError("Invalid image.budget reply")
     print(json.dumps(result, ensure_ascii=False))
     return 0
