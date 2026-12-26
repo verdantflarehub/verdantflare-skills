@@ -718,13 +718,15 @@ class Package(unittest.TestCase):
                 intent = dict(id="S1", book_sha256=index["book_sha256"], first_frame_sha256="f"*64,
                               summary="单项练习", sound="原场声音", music="N/A",
                               acting_event_id="move", beats=[opening, change])
-                rows = [dict(key="start", artifact_id="start", sha256="f"*64)]
-                rows += [dict(key=k, artifact_id=k, sha256=v["sha256"]) for k, v in refs.items()]
-                slots = [dict(artifact_id=row["key"], purpose="first_frame" if i == 0 else row["key"])
+                rows = [dict(key="start", sha256="f"*64)]
+                rows += [dict(key=k, sha256=v["sha256"]) for k, v in refs.items()]
+                for number, row in enumerate(rows, 1):
+                    row["artifact_id"] = f"vfa1_01900000-0000-7000-8000-{number:012d}"
+                slots = [dict(artifact_id=row["artifact_id"], purpose="first_frame" if i == 0 else row["key"])
                          for i, row in enumerate(rows)]
                 template = dict(route="h3-singularity", model="minimax-h3-ref2va", quality_profile="du-0",
                                 mode="reference_to_video", image_guidance="first_frame", references=dict(images=slots))
-                mapping = dict(reference_mapping=[dict(artifact_id=row["key"], tag=f"<Picture {i}>")
+                mapping = dict(reference_mapping=[dict(artifact_id=row["artifact_id"], tag=f"<Picture {i}>")
                                                   for i, row in enumerate(rows, 1)])
                 args = []
                 for i, obj in enumerate((intent, template, mapping, rows, index)):
@@ -1590,52 +1592,24 @@ class Package(unittest.TestCase):
         aid = "vfa1_" + ref["version_id"]
         spec = dict(image_task_id="imgtask-"+"a"*16, project_id=ref["store_id"], revision_id=ref["artifact_id"],
                     sha256="b"*64, aspect_ratio="16:9", prompt="still", idempotency_key="shot", duration_seconds=5)
-        selection = dict(project_id=spec["project_id"], image_task_id=spec["image_task_id"],
-                         sha256=spec["sha256"], size=42, filename="still.png")
-        w, h = remote.delivery.canvas("16:9")
-        original = dict(artifact_id="art-"+"a"*16, sha256=spec["sha256"], size_bytes=42,
-                        width=w, height=h, media_type="image/png")
-        image = dict(original, outputs=[original], task_id=spec["image_task_id"], project_id=spec["project_id"],
-                     filename="still.png", metadata=dict(engine=vf.ENGINE, model=vf.IMAGE_MODEL,
-                     task_id=spec["image_task_id"]), station_receipt=dict(artifact_id=aid, size=42, sha256=spec["sha256"]))
-        native = dict(project_id=spec["project_id"], operation="video.import", artifact_id="art_"+"d"*32,
-                      media_type="image/png", size=42, sha256=spec["sha256"])
-        status = dict(selection, status="committed", source_verification="station_artifact", purpose="reference",
-                      source_content_ref=ref, import_id="imp_"+"c"*32, artifact=native,
-                      media=dict(type="image", width=w, height=h))
+        spec.update(artifact_id=aid, shot_id="S1")
         calls = []
-        def call(name, args):
+        receipt = dict(artifact_id=aid, sha256=spec["sha256"], size=42)
+        image = dict(outputs=[receipt], project_id=spec["project_id"], task_id=spec["image_task_id"])
+        def call(name, arguments):
             calls.append(name)
-            if name == "video.import_prepare":
-                self.assertEqual(args["artifact_id"], aid)
-                self.assertNotIn("source_content_ref", args)
-                return dict(status, artifact_id=aid)
-            return {"image.result": image, "video.import_status": status,
-                    "image.archive_for_video":dict(selection, status="archived", artifact_id=aid)}[name]
-
-        schemas = {k: {"properties": dict.fromkeys(fields)} for k, fields in vf.HANDOFF.items()}
-        remote.transfer(spec, call, schemas, folder, True)
-        handoff = folder / "image-handoff.json"
-        current = json.loads(handoff.read_bytes())
-        self.assertEqual(current["artifact_id"], aid)
-        self.assertNotIn("source_content_ref", current)
-        self.assertEqual(calls, ["image.result", "video.import_prepare", "video.import_status"])
-        legacy = self.base / "legacy-media"
-        legacy.mkdir()
-        del current["artifact_id"]
-        vf.save(legacy / handoff.name, dict(current, source_content_ref=ref))
-        for root in (folder, legacy):
-            before = (root / handoff.name).read_bytes()
-            calls.clear()
-            remote.transfer(spec, call, {}, root, False)
-            self.assertEqual(calls, ["image.result", "video.import_status"])
-            self.assertEqual((root / handoff.name).read_bytes(), before)
-            with self.assertRaises(ValueError):
-                remote.transfer(dict(spec, revision_id="changed"), call, {}, root, False)
-        image.pop("station_receipt")
-        calls.clear()
-        remote.transfer(spec, call, schemas, self.base / "first-archive", True)
-        self.assertEqual(calls.count("image.archive_for_video"), 1)
+            return {"artifact.lookup": dict(receipt, status="hit", mime="image/png"), "image.result": image}[name]
+        with patch.object(sys, "path", list(map(str, paths)) + sys.path):
+            req = remote.frame_request(spec, call)
+            self.assertEqual(req["references"]["images"], [dict(artifact_id=aid, purpose="first_frame")])
+            self.assertEqual(calls, ["artifact.lookup", "image.result"])
+            for change in (dict(archive_required=True), dict(project_id="other"), dict(outputs=[]),
+                           dict(outputs=[dict(receipt, size=43)])):
+                with patch.dict(image,change), self.assertRaises(ValueError):
+                    remote.frame_request(spec,call)
+            for change in (dict(last_frame=aid), dict(last_frame_id=""), dict(references=[aid, aid])):
+                with self.assertRaises(ValueError):
+                    remote.prepare(dict(spec, **change),lambda *_: self.fail("unsupported dispatch"),{},{})
 
     def test_end_to_end_goal_fails_closed_before_creation(self):
         import argparse
@@ -1648,14 +1622,12 @@ class Package(unittest.TestCase):
             self.assertIn("edit.render",check["missing"])
             self.assertEqual(vf.readiness("edit",vf.EDIT|vf.PROJECT)["state"],"blocked")
             self.assertEqual(vf.readiness("shot",tools,video=True)["state"],"blocked")
-            complete = dict(tools, **{"video.import_status":{}})
+            complete = dict(tools, **{"artifact.lookup":{}})
             route = {"route":vf.ROUTE}
             self.assertEqual(vf.readiness("shot",complete,video=route)["state"],"available")
-            self.assertEqual(vf.readiness("new-shot",complete,engine,route)["state"],"blocked")
-            complete.update({n:{"properties":dict.fromkeys(keys,{})} for n,keys in vf.HANDOFF.items()})
             self.assertEqual(vf.readiness("new-shot",complete,engine,route)["state"],"available")
             self.assertEqual(vf.readiness("new-shot",complete,engine,None)["state"],"blocked")
-            del complete["video.import_prepare"]["properties"]["artifact_id"]
+            del complete["artifact.lookup"]
             self.assertEqual(vf.readiness("new-shot",complete,engine,route)["state"],"blocked")
             request=self.base/"still.json"
             body=dict(project_id="p",engine=vf.ENGINE,model=vf.IMAGE_MODEL,idempotency_key="k")
@@ -1728,21 +1700,34 @@ class Package(unittest.TestCase):
             import vf
             api=Mock()
             api._mcp_json_request.return_value={"tools":[{"name":n} for n in ["project.open","studio.discover_tools"]]}
-            names=sorted(vf.VIDEO_TOOLS | {"video.import_status"})
+            names=sorted(vf.VIDEO_TOOLS)
             api.call_mcp_tool.side_effect=[dict(tools=[dict(name=names[0])],next_offset=1),
-                dict(tools=[dict(name=n) for n in names[1:]])]
-            tools=vf.inventory(api,None,["video"])
-            self.assertEqual(api.call_mcp_tool.call_args.args[-1]["offset"],1)
+                dict(tools=[dict(name=n) for n in names[1:]]),dict(tools=[dict(name="artifact.lookup")])]
+            tools=vf.inventory(api,None,["video","artifact"])
+            self.assertEqual(api.call_mcp_tool.call_args_list[1].args[-1]["offset"],1)
             caps=dict(route=vf.ROUTE,model=vf.MODEL,configured=True,operator_managed=True,
                       readiness="scaled_to_zero",wake_on_task=True,quality_profiles=[vf.PROFILE])
             route=vf.h3(dict(routes=[caps]))
             self.assertEqual(vf.readiness("shot",tools,video=route)["state"],"available")
-            for k in names+["project.open"]:
+            for k in names+["project.open","artifact.lookup"]:
                 self.assertIn(k,vf.readiness("shot",set(tools)-{k},video=route)["missing"])
             for bad in ({"paid":True},{"wake_on_task":False},{"readiness":"stopped"},{"enabled":False}):
                 self.assertIsNone(vf.h3(dict(routes=[dict(caps,**bad)])))
             api.call_mcp_tool.side_effect=[dict(tools=[],next_offset=0)]
             with self.assertRaises(ValueError):vf.inventory(api,None,["video"])
+
+    def test_explicit_tail_stops_before_discovery(self):
+        with tempfile.TemporaryDirectory() as folder:
+            shot = Path(folder) / "shot.json"
+            fixed = "vfa1_01900000-0000-7000-8000-000000000001"
+            for prompt, extra in (("按这两张图做首尾帧", {}),
+                                  ("用选定的原图开场，第二张图收尾", {"image_task_id": "imgtask-001"})):
+                data = dict(prompt=prompt, artifact_id=fixed, last_frame_id=fixed[:-1]+"2", **extra)
+                shot.write_text(json.dumps(data))
+                for operation in ("shot-prepare", "shot-submit"):
+                    self.assertIn("不支持指定尾帧", self.invoke(operation, folder, ok=False))
+                    self.assertEqual(json.loads(shot.read_text()), data)
+                self.assertEqual(list(Path(folder).iterdir()), [shot])
 
     def test_remote_take(self):
         import argparse
@@ -1759,23 +1744,25 @@ class Package(unittest.TestCase):
             sha="b"*64
             cue="她抬眼望向门口"
             prompt="她低头看书。"+cue+"。视线停在门上。"
-            spec=dict(project_id="P",revision_id="R",shot_id="S1",sha256=sha,import_id="imp_a",
+            project="01900000-0000-7000-8000-000000000001"
+            revision=project[:-1]+"2"
+            aid="vfa1_"+project[:-1]+"3"
+            spec=dict(project_id=project,revision_id=revision,shot_id="S1",sha256=sha,artifact_id=aid,
                       idempotency_key="test-1",duration_seconds=6,aspect_ratio="16:9",prompt=prompt)
             save("shot",spec)
             api=Mock()
             media=dict(type="image",width=1344,height=768)
-            art=dict(project_id="P",operation="video.import",artifact_id="art_a",sha256=sha,size=12,media_type="image/png")
-            src=dict(project_id="P",import_id="imp_a",artifact=art,sha256=sha,size=12,media=media,status="committed")
-            req=remote.frame_request(spec,src)
-            mapping=[dict(tag="<Picture 1>",role="images",artifact_id="art_a",purpose="first frame")]
-            head=dict(project_id="P",can_write=True,revision_id="R")
+            src=dict(status="hit",artifact_id=aid,sha256=sha,size=12,mime="image/png")
+            req=remote.frame_request(spec,lambda *_: src)
+            mapping=[dict(tag="<Picture 1>",role="images",artifact_id=aid,purpose="first_frame")]
+            head=dict(project_id=project,can_write=True,revision_id=revision)
             quote=dict(input_digest="sha256:"+"1"*64,image_guidance="first_frame",prompt=prompt,status="validated",
                 reference_mapping=mapping,reference_media=dict(images=[media]),resolved_output=dict(frames=158,width=1344,height=768))
-            tools={k:{"properties":dict.fromkeys(req,{})} for k in vf.VIDEO_TOOLS|{"video.import_status","project.open"}}
-            results={"project.open":head,"video.import_status":src,"video.preflight":quote,
+            tools={k:{"properties":dict.fromkeys(req,{})} for k in vf.VIDEO_TOOLS|{"artifact.lookup","project.open"}}
+            results={"project.open":head,"artifact.lookup":src,"video.preflight":quote,
                 "video.capabilities":dict(routes=[dict(route=vf.ROUTE,model=vf.MODEL,quality_profiles=[vf.PROFILE],
                     configured=True,operator_managed=True,readiness="ready")])}
-            accepted=dict(task_id="task",request_id="test-1",project_id="P",route=vf.ROUTE,
+            accepted=dict(task_id="task",request_id="test-1",project_id=project,route=vf.ROUTE,
                           image_guidance="first_frame",reference_mapping=mapping,status="queued")
             sent=[]
             def call(config,tool,data):
@@ -1788,7 +1775,7 @@ class Package(unittest.TestCase):
             with patch.object(remote.vf,"config",return_value=None),patch.object(remote.vf,"inventory",return_value=tools):
                 b=remote.run(a,manifest,api)
                 self.assertEqual(b["state"],"needs_review")
-                for target,key,invalid in [(src,"status","prepared"),(src,"project_id","X"),(art,"sha256","c"*64),
+                for target,key,invalid in [(src,"status","prepared"),(src,"project_id","X"),(src,"sha256","c"*64),
                        (head,"can_write",False),(head,"revision_id","x"),(quote,"prompt","different"),
                        (quote,"can_submit",False),(mapping[0],"artifact_id","art_b")]:
                     with patch.dict(target,{key:invalid}), self.assertRaises(ValueError):
@@ -1818,7 +1805,7 @@ class Package(unittest.TestCase):
                         save("semantics",sem)
                         remote.run(a,manifest,api)
                 save("semantics",sem)
-                with patch.dict(art,artifact_id="art_b"),patch.dict(mapping[0],artifact_id="art_b"),self.assertRaisesRegex(ValueError,"签发"):
+                with patch.dict(src,artifact_id="art_b"),patch.dict(mapping[0],artifact_id="art_b"),self.assertRaises(ValueError):
                     remote.run(a,manifest,api)
                 self.assertFalse(sent)
                 a.command="shot-check"
@@ -1832,9 +1819,9 @@ class Package(unittest.TestCase):
                         (dest/(name+".json")).write_bytes((folder/(name+".json")).read_bytes())
                     host=dict(schemas=tools)
                     pre={k:v for k,v in req.items() if k!="idempotency_key"}
-                    for name,args in [("project.open",dict(project_id="P",require_write=True)),
+                    for name,args in [("project.open",dict(project_id=project,require_write=True)),
                             ("video.capabilities",{}),("video.preflight",pre),
-                            ("video.import_status",dict(project_id="P",import_id="imp_a"))]:
+                            ("artifact.lookup",dict(project_id=project,artifact_id=aid))]:
                         host[name]=dict(arguments=args,result=results[name])
                     (dest/"host.json").write_text(json.dumps(host))
                     handoff=remote.run(argparse.Namespace(folder=dest,command="shot-submit",host=True),manifest,api)

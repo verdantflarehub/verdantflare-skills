@@ -51,12 +51,15 @@ def store(path, obj):
 
 def movie(result, journal):
     task = journal["task_id"]
-    art = result["artifact_id"]
+    art = result.get("artifact_id") or result.get("output_artifact_id")
     require(result["status"] == "succeeded" and result["project_id"] == journal["request"]["project_id"]
             and result["route"] == "h3-singularity" and result["video_task_id"] == task
-            and result.get("output_artifact_id", art) == art and re.fullmatch("art[-_][A-Za-z0-9_-]+", art),
+            and result.get("output_artifact_id", art) == art and result.get("task_id") == task,
             "视频任务、项目或产物不匹配")
-    return receipt(result)
+    return receipt(dict(result, artifact_id=art))
+
+
+FIXED = re.compile(r"vfa1_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
 
 
 def receipt(result):
@@ -69,6 +72,8 @@ def receipt(result):
                 for x in row.values()), "invalid Studio identifiers")
     require(row.get("project_id") and row.get("task_id") and row.get("artifact_id"),
             "缺少 VF 项目、任务或素材编号")
+    require(FIXED.fullmatch(row["artifact_id"]) and row.get("output_artifact_id", row["artifact_id"]) == row["artifact_id"],
+            "等待固定版本归档，按原任务恢复")
     return dict(row, media_location="vf", playback_verified=False, delivered=False)
 
 
@@ -92,7 +97,13 @@ def collect(call, folder, kind):
     require(result["project_id"] == start["project_id"] and result["task_id"] == task, "产物归属不匹配")
     if video:
         return movie(result, source)
-    meta = result["metadata"]
+    slots = result.get("outputs", [result])
+    require(len(slots) == 1 and not result.get("archive_required") and not result.get("can_recover"),
+            "请核对原任务的候选图及归档状态")
+    meta = slots[0]
+    require(meta.get("delivery") != "original_only" and meta.get("artifact_id")
+            and result.get("artifact_id", meta["artifact_id"]) == meta["artifact_id"], "原图未归档")
+    result = dict(result, artifact_id=meta["artifact_id"], sha256=meta.get("sha256"))
     require((meta["width"], meta["height"]) == canvas(get(folder/"frame-request.json")["aspect_ratio"]),
             "首帧像素与 H3 不匹配，禁止投送")
     return dict(receipt(result), width=meta["width"], height=meta["height"])

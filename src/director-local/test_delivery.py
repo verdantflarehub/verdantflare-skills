@@ -32,7 +32,7 @@ class Delivery(unittest.TestCase):
 
     def test_original_task_is_metadata_only(self):
         result = dict(status="succeeded",project_id="p",route="h3-singularity",task_id="v",
-                      video_task_id="v",artifact_id="art_1",download_path="https://example.invalid/forbidden",
+                      video_task_id="v",artifact_id="vfa1_01900000-0000-7000-8000-000000000001",download_path="https://example.invalid/forbidden",
                       thumbnail="data:image/png;base64,FAKE")
         journal = dict(task_id="v",request=dict(project_id="p"))
         (self.base/"journal.json").write_text(json.dumps(journal))
@@ -41,6 +41,9 @@ class Delivery(unittest.TestCase):
             d.movie(dict(result,project_id="other"),journal)
         with self.assertRaises(ValueError):
             d.movie(dict(result,video_task_id="other"),journal)
+        for change in (dict(artifact_id="art_1"), dict(output_artifact_id="art_2"), dict(task_id="wrong")):
+            with self.assertRaises(ValueError):
+                d.movie(dict(result, **change), journal)
         calls=[]
         def call(name, args):
             calls.append(name)
@@ -49,7 +52,7 @@ class Delivery(unittest.TestCase):
         receipt=d.collect(call,self.base,"video")
         self.assertEqual(calls,["video.status","video.result"])
         self.assertFalse(receipt["delivered"] or receipt["playback_verified"])
-        self.assertEqual(receipt["artifact_id"], "art_1")
+        self.assertEqual(receipt["artifact_id"], "vfa1_01900000-0000-7000-8000-000000000001")
         self.assertFalse({"download_path","thumbnail","local_sha256"} & receipt.keys())
         self.assertFalse(list(self.base.glob("*.mp4")))
         self.assertFalse(hasattr(d,"request") or hasattr(d,"deliver"))

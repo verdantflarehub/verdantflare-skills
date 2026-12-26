@@ -27,7 +27,7 @@ project.list project.open project.create project.commit project.commit_status
 project.crew_task project.crew_task_list project.crew_task_opinions project.use_asset
 project.review_open project.review_append project.review_status artifact.read
 image.capabilities image.status image.result image.rate_content image.create image.edit
-video.import_status video.capabilities video.preflight video.status video.result video.list video.rate_content
+artifact.lookup video.capabilities video.preflight video.status video.result video.list video.rate_content
 """.split())
 # Only the metadata and creative work is local. Edit names are discovery
 # hints, not permission to submit an unimplemented server protocol.
@@ -36,18 +36,6 @@ IMAGE = set("image.capabilities image.status image.result image.rate_content".sp
 VIDEO_TOOLS = set("video.capabilities video.preflight video.create video.status video.result video.rate_content".split())
 PROJECT = set("project.open project.list project.commit project.commit_status artifact.read".split())
 GOALS = ("film", "edit", "shot", "new-shot", "image")
-HANDOFF = {
-    "image.archive_for_video":{"project_id","task_id","expected_sha256"},
-    "video.import_prepare":{"project_id","image_task_id","sha256","size","filename",
-                            "artifact_id","purpose","idempotency_key"},
-}
-
-
-def discover_handoff(client, config, tools):
-    for name in HANDOFF:
-        if name in tools and not tools[name]:
-            tools[name] = inventory(client, config, exact=name).get(name, {})
-
 RETIRED = {"frame", "ingest", "deliver"}
 LOCAL_GATE = {"check", "fingerprints", "shoot"}
 
@@ -59,16 +47,11 @@ def readiness(goal, tools, image=None, video=None, operation="image.create"):
         required.update(EDIT)
         gaps.append("尚未接通 VF 剪辑工程、声轨、成片归档与播放核验")
     if goal in ("film", "shot", "new-shot"):
-        required.update(VIDEO_TOOLS, ["video.import_status"])
+        required.update(VIDEO_TOOLS, ["artifact.lookup"])
         if not video:
             gaps.append("未确认免费 H3 能力")
         if goal in ("shot","new-shot") and video and not isinstance(video,dict):
             gaps.append("缺少实际线路回执")
-    if goal=="new-shot":
-        required.update(HANDOFF)
-        for name, fields in HANDOFF.items():
-            if name in tools and not fields <= set(tools[name].get("properties",{})):
-                gaps.append(name+" 缺少同项目原图交接参数")
     if goal in ("film", "image", "new-shot"):
         required.update(IMAGE, [operation])
         if not image:
@@ -402,9 +385,8 @@ def run(args):
         fresh=retry_read(lambda:v.call_mcp_tool(c,"project.list",destination.QUERY))
         destination.check_create(fresh,a)
     if args.command=="doctor":
-        domains={"new-shot":["image","video"],"shot":["video"],"image":["image"],"film":["video","image","edit"],"edit":["edit"]}
+        domains={"new-shot":["image","video","artifact"],"shot":["video","artifact"],"image":["image"],"film":["video","image","edit","artifact"],"edit":["edit"]}
         tools=inventory(v,c,domains[goal])
-        if goal=="new-shot":discover_handoff(v,c,tools)
         im=moss(retry_read(lambda:v.call_mcp_tool(c,"image.capabilities",{}))) if goal in ("film","image","new-shot") and "image.capabilities" in tools else None
         route=h3(retry_read(lambda:v.call_mcp_tool(c,"video.capabilities",{}))) if goal in ("film","shot","new-shot") and "video.capabilities" in tools else None
         locations=None
@@ -413,7 +395,7 @@ def run(args):
         guidance = destination.DENIED if locations and not (
             locations["creation_groups"] or locations["can_create_personal"]) else None
         return dict(readiness(goal,tools,im,route),
-          scope="existing_video_import_only" if goal=="shot" else goal,
+          scope="fixed_frame" if goal=="shot" else goal,
           submission_authorized=False,destinations=locations,creation_guidance=guidance,tools=len(tools),image=im and im["model"],
           video=route and {k:route.get(k) for k in ["route","quality_profiles","wake_on_task","readiness","duration_seconds"]},
           generated=False)
@@ -423,10 +405,9 @@ def run(args):
         require(args.tool in tools,"Studio 工具未发现")
         return tools[args.tool]
     if args.tool in ("image.create","image.edit"):
-        tools=inventory(v,c,["image","video"] if goal=="new-shot" else ["image"])
+        tools=inventory(v,c,["image","video","artifact"] if goal=="new-shot" else ["image"])
         route=None
         if goal=="new-shot":
-            discover_handoff(v,c,tools)
             if "video.capabilities" in tools:route=h3(invoke("video.capabilities",{}))
         im=moss(invoke("image.capabilities",{})) if "image.capabilities" in tools else None
         check=readiness(goal,tools,im,route,operation=args.tool)
