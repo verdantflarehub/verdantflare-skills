@@ -207,6 +207,38 @@ def _mcp_opener() -> urllib.request.OpenerDirector:
     return urllib.request.build_opener(_MCPNoRedirectHandler())
 
 
+def _unique_budget_fields(pairs):
+    value = dict(pairs)
+    if len(value) != len(pairs):
+        raise ProtocolError("Duplicate budget field")
+    return value
+
+
+def _check_budget_content(result):
+    """Never select one of two conflicting receipts for approval."""
+    def canonical(value):
+        if not isinstance(value, dict):
+            raise ValueError
+        return json.dumps(value, sort_keys=True, allow_nan=False)
+
+    try:
+        expected = canonical(result["structuredContent"]) if "structuredContent" in result else None
+        blocks = result.get("content", [])
+        if not isinstance(blocks, list):
+            raise ValueError
+        for block in blocks:
+            if not isinstance(block, dict) or block.get("type") != "text" or not isinstance(block.get("text"), str):
+                raise ValueError
+            actual = canonical(json.loads(block["text"], object_pairs_hook=_unique_budget_fields))
+            if expected is not None and actual != expected:
+                raise ValueError
+            expected = actual
+        if expected is None:
+            raise ValueError
+    except (ValueError, TypeError, RecursionError):
+        raise ProtocolError("Invalid or conflicting budget receipts") from None
+
+
 def _mcp_json_request(config: MCPConfig, method: str, params: dict[str, Any]) -> dict[str, Any]:
     request_id = hashlib.sha256(os.urandom(32)).hexdigest()[:24]
     payload = json.dumps(
@@ -245,7 +277,11 @@ def _mcp_json_request(config: MCPConfig, method: str, params: dict[str, Any]) ->
     if len(raw) > 2 * 1024 * 1024:
         raise ClientError("Video MCP response exceeds 2 MiB")
     try:
-        body = json.loads(raw.decode("utf-8"))
+        target = params.get("name")
+        if target == "studio.invoke_tool":
+            target = params["arguments"]["name"]
+        hook = _unique_budget_fields if method == "tools/call" and target == "video.budget" else None
+        body = json.loads(raw.decode("utf-8"), object_pairs_hook=hook)
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise ClientError("Video MCP returned invalid JSON") from exc
     if not isinstance(body, dict) or body.get("id") != request_id:
@@ -267,6 +303,8 @@ def call_mcp_tool(config: MCPConfig, name: str, arguments: dict[str, Any], *, vi
         else {"name": name, "arguments": arguments}
     )
     result = _mcp_json_request(config, "tools/call", params)
+    if name == "video.budget" and not result.get("isError"):
+        _check_budget_content(result)
     structured = result.get("structuredContent")
     content = result.get("content")
     textual = None

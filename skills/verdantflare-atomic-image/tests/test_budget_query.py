@@ -13,6 +13,24 @@ import image_client as client
 
 
 class BudgetQueryTests(unittest.TestCase):
+    def test_budget_receipt_agreement(self):
+        receipt = {"basis": {"count": 1}, "items": [{"amount": "1.00"}]}
+        good = json.dumps(receipt, sort_keys=True)
+        for text in (good, good.replace("1.00", "2.00"), good.replace("1}", "true}"),
+                     '{"items": [], "items": []}', "private", "null"):
+            reply = {"structuredContent": receipt, "content": [
+                {"type": "text", "text": good}, {"type": "text", "text": text}]}
+            with patch.object(client.Studio, "rpc", return_value=reply) as rpc:
+                studio = object.__new__(client.ImageStudio)
+                invoke = lambda: studio._tool("studio.invoke_tool", {"name": "image.budget", "arguments": {}})
+                if text == good:
+                    self.assertEqual(invoke(), receipt)
+                else:
+                    with self.assertRaises(client.ImageClientError) as caught:
+                        invoke()
+                    self.assertNotIn("private", str(caught.exception))
+                rpc.assert_called_once()
+
     def test_quote_route_in_image_inventory(self):
         self.assertIn("image.budget", client.ImageStudio.tools)
         self.assertNotIn("image.budget", client.Studio.tools)

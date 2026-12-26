@@ -93,10 +93,52 @@ def is_mcp_endpoint(base_url: str) -> bool:
     return parsed.path.rstrip("/").endswith("/mcp")
 
 
+def _unique_budget_fields(pairs):
+    value = dict(pairs)
+    if len(value) != len(pairs):
+        raise ImageClientError("Duplicate budget field")
+    return value
+
+
+def _check_budget_content(result):
+    """Never select one of two conflicting receipts for approval."""
+    def canonical(value):
+        if not isinstance(value, dict):
+            raise ValueError
+        return json.dumps(value, sort_keys=True, allow_nan=False)
+
+    try:
+        expected = canonical(result["structuredContent"]) if "structuredContent" in result else None
+        blocks = result.get("content", [])
+        if not isinstance(blocks, list):
+            raise ValueError
+        for block in blocks:
+            if not isinstance(block, dict) or block.get("type") != "text" or not isinstance(block.get("text"), str):
+                raise ValueError
+            actual = canonical(json.loads(block["text"], object_pairs_hook=_unique_budget_fields))
+            if expected is not None and actual != expected:
+                raise ValueError
+            expected = actual
+        if expected is None:
+            raise ValueError
+    except (ValueError, TypeError, RecursionError):
+        raise ImageClientError("Invalid or conflicting budget receipts") from None
+
+
 class ImageStudio(Studio):
     tools = Studio.tools + ("image.budget", "image.create", "image.edit", "image.inpaint", "image.create_set",
                             "image.status", "image.result", "image.wait", "image.capabilities",
                             "image.rate_content", "image.list")
+
+    def rpc(self, method, params):
+        result = super().rpc(method, params)
+        if method == "tools/call":
+            name = params["name"]
+            if name == "studio.invoke_tool":
+                name = params["arguments"]["name"]
+            if name == "image.budget" and not result.get("isError"):
+                _check_budget_content(result)
+        return result
 
 
 def call_mcp_tool(base_url, token, name, arguments, timeout=60.0):

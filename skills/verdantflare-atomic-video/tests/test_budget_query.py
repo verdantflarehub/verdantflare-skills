@@ -13,6 +13,23 @@ import video_client as client
 
 
 class BudgetQueryTests(unittest.TestCase):
+    def test_budget_receipt_agreement(self):
+        receipt = {"basis": {"count": 1}, "items": [{"amount": "1.00"}]}
+        good = json.dumps(receipt, sort_keys=True)
+        for text in (good, good.replace("1.00", "2.00"), good.replace("1}", "true}"),
+                     '{"items": [], "items": []}', "private", "null"):
+            reply = {"structuredContent": receipt, "content": [
+                {"type": "text", "text": good}, {"type": "text", "text": text}]}
+            with patch.object(client, "_mcp_json_request", return_value=reply) as rpc:
+                invoke = lambda: client.call_mcp_tool(None, "video.budget", {}, via_gateway=True)
+                if text == good:
+                    self.assertEqual(invoke(), receipt)
+                else:
+                    with self.assertRaises(client.ProtocolError) as caught:
+                        invoke()
+                    self.assertNotIn("private", str(caught.exception))
+                rpc.assert_called_once()
+
     def test_cli_only_queries_budget(self):
         with tempfile.TemporaryDirectory() as tmp, contextlib.ExitStack() as stack:
             path = Path(tmp) / "request.json"
