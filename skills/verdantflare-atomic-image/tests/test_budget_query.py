@@ -44,6 +44,18 @@ class BudgetQueryTests(unittest.TestCase):
             self.assertEqual(call.call_args.args[-2:], ("image.budget", {"tool": tool, "arguments": payload}))
             self.assertEqual(json.loads(output.getvalue()), quote)
 
+            for key in ("prompt", "negative_prompt", "account_id", "channel_account_id", "api_key",
+                        "password", "token", "access_token", "refresh_token", "authorization", "platform_points"):
+                with self.subTest(key=key):
+                    call.reset_mock()
+                    call.return_value = dict(quote, basis={"count": 1, "workflow": {"specifications": [[{key: "private"}]]}})
+                    with self.assertRaisesRegex(client.ImageClientError, "Invalid image.budget reply"):
+                        client.cmd_budget(SimpleNamespace(tool=tool, arguments_file=str(path)))
+                    call.assert_called_once()
+                    self.assertEqual(json.loads(output.getvalue()), quote)
+            public = {"count": 1, "workflow": {"specifications": [{"steps": 12, "batch_size": 2}]}}
+            self.assertTrue(client.valid_budget_reply(dict(quote, basis=public), tool))
+
     def test_budget_receipt_consistency(self):
         tool = "image.create"
         usd = dict(source="a", amount="0.010", unit="USD")

@@ -2203,8 +2203,17 @@ def valid_budget_reply(result, tool):
     basis = result["basis"]
     if not isinstance(basis, dict) or type(basis.get("count")) is not int or basis["count"] < 1:
         return False
-    if set(basis) & {"prompt", "negative_prompt", "account_id", "channel_account_id", "token", "api_key", "password"}:
-        return False
+    private_fields = {"prompt", "negative_prompt", "account_id", "channel_account_id", "token",
+                      "api_key", "password", "access_token", "refresh_token", "authorization", "platform_points"}
+    pending = [basis]
+    while pending:
+        value = pending.pop()
+        if isinstance(value, dict):
+            if not private_fields.isdisjoint(value):
+                return False
+            pending.extend(value.values())
+        elif isinstance(value, list):
+            pending.extend(value)
     if result["points"] is not None and not decimal(result["points"]):
         return False
     reason, items, status = result["reason"], result["items"], result["status"]
