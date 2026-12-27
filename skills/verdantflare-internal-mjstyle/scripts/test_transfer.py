@@ -7,7 +7,7 @@ from pathlib import Path
 
 import yaml
 
-from transfer import compile_batch, reconcile
+from transfer import compile_batch, digest, reconcile, verify_receipts
 
 
 class Transfer(unittest.TestCase):
@@ -47,6 +47,28 @@ class Transfer(unittest.TestCase):
         self.assertEqual(self.jobs, self.compile())
         self.assertEqual(len(set(j["request_key"] for j in self.jobs.values())), 2)
         reconcile(self.jobs, self.rows[::-1], self.root)
+        self.assertEqual(verify_receipts(self.recipe, self.root, self.root, self.rows), self.jobs)
+
+    def test_reject_execution_controls_before_freezing_jobs(self):
+        for field in ("budget_limit", "budget_unit", "price_ceiling", "total_budget", "budget_per_call",
+                      "points", "platform_points", "budget", "quote_id", "approval", "approved",
+                      "approval_id", "budget_approved"):
+            with self.subTest(field=field):
+                recipe = dict(self.recipe, execution={**self.recipe["execution"], field: None})
+                with self.assertRaisesRegex(ValueError, "^unsupported_parameter: " + field + "$"):
+                    compile_batch(recipe, self.root, self.root)
+
+    def test_legacy_receipts_keep_original_keys_without_exporting_jobs(self):
+        recipe = dict(self.recipe, execution=dict(self.recipe["execution"], budget_limit="0.5"))
+        rows = []
+        for row in self.rows:
+            job = dict(self.jobs[row["shot"]], settings=recipe["execution"], recipe_sha256=digest(recipe))
+            del job["request_key"]
+            rows.append(dict(row, request_key="mjstyle-" + digest(job)[:32]))
+        self.assertEqual(verify_receipts(recipe, self.root, self.root, rows[::-1]),
+                         {"verified_shots": self.keys, "reconciliation_only": True})
+        with self.assertRaisesRegex(ValueError, "Receipt mismatch"):
+            verify_receipts(recipe, self.root, self.root, self.rows)
 
     def test_missing_or_wrong_receipts(self):
         for row in [dict(status="pending"), dict(prompt="other"), dict(request_key="other"),

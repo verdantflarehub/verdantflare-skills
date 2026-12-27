@@ -18,7 +18,21 @@ def read(path):
     return yaml.safe_load(path.read_text(encoding="utf-8-sig"))
 
 
+REMOVED_CONTROLS = {
+    "budget_limit", "budget_unit", "price_ceiling", "total_budget", "budget_per_call",
+    "points", "platform_points", "budget", "quote_id", "approval", "approved",
+    "approval_id", "budget_approved",
+}
+
+
 def compile_batch(recipe, folder, assets):
+    removed = REMOVED_CONTROLS.intersection(recipe["execution"])
+    if removed:
+        raise ValueError("unsupported_parameter: " + min(removed))
+    return _build_jobs(recipe, folder, assets)
+
+
+def _build_jobs(recipe, folder, assets):
     root = assets.resolve()
     style = read(folder / "Style.yaml")
     if "speed" in recipe["execution"]:
@@ -81,13 +95,25 @@ def reconcile(jobs, receipts, assets):
         raise ValueError("Missing shots: " + ", ".join(remaining))
 
 
+def verify_receipts(recipe, folder, assets, receipts):
+    # The original settings participate in both hashes. Never emit a legacy
+    # batch as executable jobs or silently strip fields and change its keys.
+    jobs = _build_jobs(recipe, folder, assets)
+    reconcile(jobs, receipts, assets)
+    if REMOVED_CONTROLS.intersection(recipe["execution"]):
+        return {"verified_shots": list(jobs), "reconciliation_only": True}
+    return jobs
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("recipe", "folder", "assets"):
         parser.add_argument(name, type=Path)
     parser.add_argument("--receipts", type=Path)
     args = parser.parse_args()
-    jobs = compile_batch(json.loads(args.recipe.read_text(encoding="utf-8")), args.folder, args.assets)
+    recipe = json.loads(args.recipe.read_text(encoding="utf-8"))
     if args.receipts:
-        reconcile(jobs, json.loads(args.receipts.read_text(encoding="utf-8")), args.assets)
-    print(json.dumps(jobs, ensure_ascii=False, indent=2))
+        result = verify_receipts(recipe, args.folder, args.assets, json.loads(args.receipts.read_text(encoding="utf-8")))
+    else:
+        result = compile_batch(recipe, args.folder, args.assets)
+    print(json.dumps(result, ensure_ascii=False, indent=2))
