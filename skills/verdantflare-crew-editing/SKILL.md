@@ -50,7 +50,7 @@ description: 剪辑与后期专员，负责段落剪辑与换镜。在项目导�
 - [辨认时长](references/methods/03.rhythm/01.read.md)
 - [收势留镜](references/methods/03.rhythm/02.hold.md)
 - [节奏变速](references/methods/03.rhythm/03.pace.md)
-- [跳切省略](references/methods/03.rhythm/04.jump.md)
+- [跳切省略](references/methods/03.rhythm/04.jump.md)　口播讲错重说，省哪一遍才不改原意？
 - [平行剪辑](references/methods/03.rhythm/05.parallel.md)
 
 **声画与转场**
@@ -65,8 +65,8 @@ description: 剪辑与后期专员，负责段落剪辑与换镜。在项目导�
 
 - [条次取舍](references/methods/05.revision/01.select.md)
 - [源时换算](references/methods/05.revision/02.clock.md)
-- [等长换镜](references/methods/05.revision/03.swap.md)
-- [局部对照](references/methods/05.revision/04.compare.md)　没说话的停顿能不能剪？先圈不可丢的反应。
+- [等长换镜](references/methods/05.revision/03.swap.md)　剪点锁着，换条次后交哪些变化给装配？
+- [局部对照](references/methods/05.revision/04.compare.md)　只想缩短空档，先圈不可丢的呼吸与反应。
 - [清晰度定位](references/methods/05.revision/05.clarity.md)
 
 ## 3. 工具与命令

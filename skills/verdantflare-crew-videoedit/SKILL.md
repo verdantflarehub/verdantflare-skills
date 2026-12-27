@@ -45,7 +45,7 @@ metadata:
 **交付复建**
 
 - [分轨重组](references/methods/03.delivery/01.stem.md)
-- [工程重开](references/methods/03.delivery/02.rebuild.md)
+- [工程重开](references/methods/03.delivery/02.rebuild.md)　换源后哪些旧结果还能用？导出对版时怎样核对中段画面与声音？
 - [宣发选段](references/methods/03.delivery/03.promo.md)
 
 ## 3. 工具与命令

@@ -11,8 +11,8 @@
     {"id": "crew.videoedit.edge", "entry": "01.timeline.entrypoint.md", "stage": "review", "aliases": ["像贴纸", "合成白边", "接缝露馅", "边缘不融合"], "exclude": ["原物阴影", "贴片位置错误"]},
     {"id": "crew.videoedit.shadow", "entry": "01.timeline.entrypoint.md", "stage": "review", "aliases": ["旧影子", "残影没擦掉", "替换后留影", "原物投影"], "exclude": ["前景遮挡", "现场打光"]},
     {"id": "crew.videoedit.pointer", "entry": "01.timeline.entrypoint.md", "stage": "review", "aliases": ["箭头指错", "标签跟错", "标注跟到别人身上", "箭头指向", "标记跟随对象", "引线跑偏", "标注换人"], "exclude": ["固定字幕", "实物贴图"]},
-    {"id": "crew.videoedit.stem", "entry": "01.timeline.entrypoint.md", "stage": "review", "aliases": ["分轨交付", "音轨分开导出", "垫乐与人声分离", "重新混合", "分轨叠加"], "exclude": ["只调演员音量", "只导出成片"]},
-    {"id": "crew.videoedit.rebuild", "entry": "01.timeline.entrypoint.md", "stage": "review", "aliases": ["工程打不开", "换电脑重现", "缺依赖", "重新导出不一致"], "exclude": ["成片播放失败", "代理回套"]},
+    {"id": "crew.videoedit.stem", "entry": "01.timeline.entrypoint.md", "stage": "review", "aliases": ["分轨交付", "音轨分开导出", "垫乐与人声分离", "重新混合", "分轨叠加"], "exclude": ["只调演员音量", "只导出成片", "不重新导出"]},
+    {"id": "crew.videoedit.rebuild", "entry": "01.timeline.entrypoint.md", "stage": "review", "aliases": ["工程打不开", "换电脑重现", "缺依赖", "重新导出不一致", "旧预览", "换源后", "版本依赖", "沿用旧混音", "导出对版", "中段错位", "导出后中段", "导出不同步", "导出的声画"], "exclude": ["成片播放失败", "代理回套", "不重新导出", "只翻译", "变速漏帧", "分轨叠加", "仅查封装"]},
     {"id": "crew.videoedit.promo", "entry": "01.timeline.entrypoint.md", "stage": "review", "aliases": ["预告断章取义", "宣传短剪", "原意被改了"], "exclude": ["新写宣传词", "普通重剪"]}
   ]
 }
