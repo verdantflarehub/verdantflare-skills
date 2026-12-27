@@ -2,6 +2,8 @@
 
 ## 1. 当前依据
 
+样例中的 `vfa1_<…>` 仅为占位符。执行前按素材用途替换整个字符串，使用 Artifact 返回的完整固定号。不得自行拼接、用母带号代替切片号或把角色版本号当成素材号。上一镜末帧用于连续性记录，单首帧起拍不要求本镜尾帧。
+
 - [公共规范](00.common.rules.md)：目录结构、B-S-F-GU 命名与 World 解析规则。
 - [公共验收与审核门](00.common.acceptance.md)：冻结与渲染任务确认门禁。
 
@@ -84,7 +86,7 @@
 {
   "mv_id": "mv_20260831_001",
   "music_asset_version_id": "music_version_001",
-  "master_artifact_id": "artifact_master_001",
+  "master_artifact_id": "vfa1_<批准母带的UUIDv7>",
   "master_duration_ms": 200000,
   "timeline_version": 1,
   "status": "draft",
@@ -129,26 +131,26 @@
     "images": [
       {
         "asset_version_id": "appearance_version_003",
-        "artifact_id": "artifact_portrait_front",
+        "artifact_id": "vfa1_<已审定妆图的UUIDv7>",
         "purpose": "identity"
       }
     ],
     "videos": [
       {
-        "artifact_id": "artifact_motion_reference_021",
+        "artifact_id": "vfa1_<动作参考视频的UUIDv7>",
         "purpose": "performance"
       }
     ],
     "audios": [
       {
-        "artifact_id": "artifact_master_excerpt_42000_54000",
+        "artifact_id": "vfa1_<母带片段的UUIDv7>",
         "purpose": "rhythm_and_performance"
       }
     ]
   },
   "continuity": {
     "state_id": "continuity_chorus_a",
-    "previous_tail_frame_artifact_id": "artifact_gen_006_tail"
+    "previous_tail_frame_artifact_id": "vfa1_<上一镜末帧的UUIDv7>"
   },
   "candidate_count": 1
 }
