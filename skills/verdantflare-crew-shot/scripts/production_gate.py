@@ -793,17 +793,20 @@ def recover_existing(packet, basis_sha256, journal, adapter, basis=None):
         require(binding == old['crew_binding'], 'journal_crew_round_mismatch')
     acknowledged = receipt_task_id(old.get('response', {}))
     if acknowledged:
-        require(old.get('task_id') in (None, acknowledged), 'journal_receipt_task_mismatch')
+        require(old.get('task_id') in (None, acknowledged)
+                and all(old['response'].get(k, acknowledged) == acknowledged
+                        for k in ('task_id', 'video_task_id')), 'journal_receipt_task_mismatch')
         old['task_id'] = acknowledged
     result = adapter.recover(old)
     if binding is not None:
         result['crew_binding'] = binding
-    if old.get('reference_mapping_sha256'):
+    if old.get('reference_mapping_sha256') and result.get('state') == 'recovered':
         receipt = old.get('response', {})
         current = result.get('recovery')
-        if result.get('state') == 'recovered' and isinstance(current, dict) and 'reference_mapping' in current:
+        if isinstance(current, dict) and 'reference_mapping' in current:
             receipt = current
-        error = reference_receipt_error(old, receipt)
+        error = (reference_receipt_error(old, receipt) if receipt
+                 else 'accepted_reference_mapping_unconfirmed')
         if error:
             result.update(state='reconciliation_required', reference_receipt_error=error)
     return result
@@ -1052,7 +1055,7 @@ class MCPAdapter:
         return self.client.call_mcp_tool(self.config, self.inventory['create_tool'], saved.get('arguments', saved))
 
     def find_recorded_attempt(self, record):
-        """Resolve a lost create receipt using the service's frozen input digest."""
+        """Locate a lost receipt without replaying the frozen request."""
         digest = record.get('preflight_input_digest')
         if not isinstance(digest, str) or not re.fullmatch(r'sha256:[0-9a-f]{64}', digest):
             return None
@@ -1063,6 +1066,21 @@ class MCPAdapter:
         key = request.get('idempotency_key')
         if not scope['project_id'] or not key:
             return None
+        if local_h3(request):
+            # Operator tasks do not necessarily appear in the local Video list.
+            lookup = {'project_id': scope['project_id'], 'idempotency_key': key}
+            inventory = self.client.check_mcp_tools(self.config, read_only=True)
+            if 'video.status' not in inventory['tools']:
+                return None
+            hit = self.client._call_inventory_tool(self.config, inventory, 'video.status', lookup)
+            task = receipt_task_id(hit)
+            if (not task or hit.get('error') or not hit.get('status')
+                    or hit.get('task_id') != task or hit.get('video_task_id') != task
+                    or any(hit.get(k) != v for k, v in lookup.items())
+                    or hit.get('request_id', key) != key
+                    or hit.get('input_digest', digest) != digest):
+                return None
+            return task
         offset = 0
         while True:
             page = self.call('video.list', {**scope, 'limit': 100, 'offset': offset})
@@ -1088,10 +1106,27 @@ class MCPAdapter:
             status = self.client.mcp_status(self.config, task_id)
         except self.client.MCPToolError as exc:
             status = {'error': exc.error}
+        except self.client.ClientError:
+            return {**pending, 'task_id': record.get('task_id')}
         if not status.get('status'):
             return {**pending, 'task_id': task_id, 'recovery': status}
         returned_id = status.get('video_task_id') or status.get('task_id')
         require(returned_id == task_id, 'recovery_task_mismatch')
+        saved = record.get('request', {})
+        request = saved.get('arguments', saved)
+        if local_h3(request):
+            expected = {'project_id': request['project_id'], 'request_id': request['idempotency_key'],
+                        'route': request['route']}
+            if 'image_guidance' in request:
+                expected['image_guidance'] = request['image_guidance']
+            if (any(status.get(k) != v for k, v in expected.items())
+                    or status.get('idempotency_key', expected['request_id']) != expected['request_id']
+                    or 'input_digest' in status and status['input_digest'] != record.get('preflight_input_digest')):
+                return {**pending, 'task_id': record.get('task_id'),
+                        'reference_receipt_error': 'recovery_submission_mismatch'}
+            if not record.get('task_id') and not record.get('reference_mapping_sha256'):
+                return {**pending, 'task_id': task_id, 'recovery': status,
+                        'reference_receipt_error': 'accepted_reference_mapping_unconfirmed'}
         return {'state': 'recovered', 'task_id': task_id, 'recovery': status}
 
 
