@@ -679,5 +679,36 @@ class GateTests(unittest.TestCase):
             self.adopt()
 
 
+class RecoveryCommandTests(unittest.TestCase):
+    def test_cli_reads_only_original_task(self):
+        from contextlib import redirect_stdout
+        from unittest.mock import Mock, patch
+        import io
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'journal.json'
+            argv = ['gate', 'submit-video', '--packet', 'unused', '--basis', 'unused',
+                    '--basis-sha256', 'old', '--client', 'unused', '--journal', str(path)]
+            adapter = gate.MCPAdapter.__new__(gate.MCPAdapter)
+            adapter.config, adapter.client = {}, Mock()
+            adapter.client.mcp_status.return_value = {'video_task_id': 'old', 'status': 'running'}
+            for old, code in (({'task_id':'old'}, 0), ({}, 2)):
+                path.write_text(json.dumps(old))
+                output = io.StringIO()
+                with patch.object(sys, 'argv', argv), patch.object(gate, 'MCPAdapter', return_value=adapter), redirect_stdout(output):
+                    self.assertEqual(gate.main(), code)
+                self.assertEqual(json.loads(output.getvalue())['state'], 'recovered' if old else 'reconciliation_required')
+                self.assertEqual(json.loads(path.read_text()), old)
+            adapter.client.mcp_status.assert_called_once_with({}, 'old')
+            adapter.client.call_mcp_tool.assert_not_called()
+
+    def test_wrong_or_unavailable_original(self):
+        old = {'task_id':'old'}
+        with self.assertRaises(gate.GateError):
+            gate.recover_status(old, lambda _: {'task_id':'other','status':'done'}, 'task_id')
+        def unavailable(task):
+            raise OSError('private')
+        self.assertEqual(gate.recover_status(old, unavailable, 'task_id')['state'], 'reconciliation_required')
+
+
 if __name__ == '__main__':
     unittest.main()

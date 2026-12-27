@@ -12,6 +12,46 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import production_gate as gate
 
 
+class ShotBudgetTests(unittest.TestCase):
+    def test_read_only_packet_quotes(self):
+        for target in ('image.create', 'image.edit', 'video.create'):
+            args = dict(project_id='project1', idempotency_key='take1', prompt='private')
+            saved = dict(name=target, arguments=args)
+            if target == 'video.create':
+                args['title'] = 'private'
+                saved = dict(tool=target, arguments=args)
+            checked = dict(request=saved, request_sha256=gate.refs.request_digest(saved))
+            receipt = dict(tool=target, status='unknown', items=[], basis={}, points=None,
+                           reason='rate_unknown', estimated_at='2026-12-27T00:00:00Z')
+            business = dict(project_id='project1', prompt='private')
+            with patch.object(gate, 'ImageMCPAdapter') as image, patch.object(gate, 'MCPAdapter') as video:
+                image.return_value.call.return_value = receipt
+                image.return_value.client.valid_budget_reply.return_value = True
+                video.return_value.client.query_budget.return_value = receipt
+                self.assertEqual(gate.shot_budget(checked, 'client'), receipt)
+                if target == 'video.create':
+                    image.assert_not_called()
+                    video.return_value.client.query_budget.assert_called_once_with(
+                        video.return_value.config, target, business)
+                else:
+                    video.assert_not_called()
+                    image.return_value.call.assert_called_once_with(
+                        'image.budget', {'tool': target, 'arguments': business})
+                    image.return_value.client.valid_budget_reply.assert_called_once_with(receipt, target)
+                for adapter in (image.return_value, video.return_value):
+                    adapter.preflight.assert_not_called()
+                    adapter.create.assert_not_called()
+            self.assertEqual(gate.refs.request_digest(saved), checked['request_sha256'])
+
+    def test_quote_rejects_stale_or_controlled_request_before_network(self):
+        with patch.object(gate, 'MCPAdapter') as video:
+            for saved in ({'project_id': 'p'}, {'project_id': 'p', 'points': None},
+                          {'arguments': {'project_id': 'p', 'budget_limit': None}}):
+                with self.assertRaises(gate.GateError):
+                    gate.shot_budget(dict(request=saved, request_sha256='stale'), 'client')
+            video.assert_not_called()
+
+
 class SubmissionControlTests(unittest.TestCase):
     def test_controls_rejected_before_discovery(self):
         for cls in (gate.ImageMCPAdapter, gate.MCPAdapter):

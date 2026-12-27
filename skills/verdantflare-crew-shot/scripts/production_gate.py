@@ -1059,12 +1059,35 @@ class MCPAdapter:
         return {'state': 'recovered', 'task_id': task_id, 'recovery': status}
 
 
+def shot_budget(checked, client):
+    """Quote the checked business request without preflight, admission or a journal."""
+    saved = checked['request']
+    reject_submission_controls(saved)
+    args = saved.get('arguments', saved)
+    require(isinstance(args, dict) and args.get('project_id'), 'project_required')
+    require(refs.request_digest(saved) == checked['request_sha256'], 'request_changed')
+    target = saved.get('name', saved.get('tool', 'video.create'))
+    require(saved.get('tool', target) == target, 'create_tool_changed')
+    values = {k: v for k, v in args.items() if k != 'idempotency_key'}
+    if target in {'image.create', 'image.edit'}:
+        require(saved.get('name') == target and 'arguments' in saved, 'image_tool_required')
+        adapter = ImageMCPAdapter(client)
+        receipt = adapter.call('image.budget', {'tool': target, 'arguments': values})
+        require(adapter.client.valid_budget_reply(receipt, target), 'invalid_budget_reply')
+    else:
+        require(target == 'video.create', 'video_tool_required')
+        values.pop('title', None)
+        adapter = MCPAdapter(client)
+        receipt = adapter.client.query_budget(adapter.config, target, values)
+    return receipt
+
+
 def main():
     if sys.argv[1:2] == ['grok-shot']:
         import video_client
         return video_client.grok_shot.cli(video_client)
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=['fingerprints', 'check', 'submit-image', 'submit-video'])
+    parser.add_argument('command', choices=['fingerprints', 'check', 'budget', 'submit-image', 'submit-video'])
     parser.add_argument('--packet', type=Path, required=True)
     parser.add_argument('--basis', type=Path, required=True)
     parser.add_argument('--basis-sha256', required=True)
@@ -1076,6 +1099,16 @@ def main():
             _, _, unit, inputs, fingerprints = load_inputs(args.packet, args.basis, args.basis_sha256)
             request = inputs['request'].get('arguments', inputs['request'])
             result = fingerprint_report(unit, inputs['semantics'].get('checks', {}), fingerprints, request)
+        elif args.command == 'budget':
+            if not args.client or args.journal:
+                parser.error('budget requires --client and does not use --journal')
+            checked = check(args.packet, args.basis, args.basis_sha256)
+            try:
+                result = shot_budget(checked, args.client)
+            except GateError:
+                raise
+            except Exception:
+                raise GateError('budget_query_failed') from None
         elif args.command == 'check':
             result = check(args.packet, args.basis, args.basis_sha256)
             result.pop('request')

@@ -379,9 +379,23 @@ class ImageMCPAdapter:
         return self.call(saved['name'], saved['arguments'])
 
     def recover(self, record):
-        if record.get('task_id'):
-            return self.call('image.status', {'task_id': record['task_id']})
-        return {'state': 'reconciliation_required', 'request_sha256': record.get('request_sha256')}
+        return recover_status(record, lambda task: self.call('image.status', {'task_id': task}), 'task_id')
+
+
+def recover_status(record, lookup, field):
+    task = record.get('task_id')
+    pending = {'state': 'reconciliation_required', 'request_sha256': record.get('request_sha256')}
+    if not task:
+        return pending
+    pending['task_id'] = task
+    try:
+        status = lookup(task)
+    except Exception:
+        return pending
+    if not isinstance(status, dict) or not status.get('status'):
+        return pending
+    require((status.get(field) or status.get('task_id')) == task, 'recovery_task_mismatch')
+    return {'state': 'recovered', 'task_id': task, 'status': status['status'], 'recovery': status}
 
 
 class MCPAdapter:
@@ -442,9 +456,7 @@ class MCPAdapter:
         return self.client.call_mcp_tool(self.config, self.inventory['create_tool'], saved.get('arguments', saved))
 
     def recover(self, record):
-        if record.get('task_id'):
-            return {'recovery': self.client.mcp_status(self.config, record['task_id']), 'journal': record}
-        return {'state': 'reconciliation_required', 'request_sha256': record.get('request_sha256')}
+        return recover_status(record, lambda task: self.client.mcp_status(self.config, task), 'video_task_id')
 
 
 def adopted_interval(report, unit, observed, candidate_sha):
@@ -626,7 +638,9 @@ def main():
     except (KeyError, TypeError, ValueError, OSError) as exc:
         result = {'record_check_passed': False, 'error': str(exc) if isinstance(exc, GateError) else type(exc).__name__}
     print(json.dumps(result, ensure_ascii=False, indent=2))
-    return 0 if result['record_check_passed'] else 1
+    if result.get('state') == 'reconciliation_required':
+        return 2
+    return 1 if result.get('record_check_passed') is False else 0
 
 
 if __name__ == '__main__':
