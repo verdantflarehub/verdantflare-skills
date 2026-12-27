@@ -99,7 +99,10 @@ class BudgetQueryTests(unittest.TestCase):
             with self.subTest(changes=changes):
                 self.assertTrue(client.valid_budget_reply({**quote, **changes}, tool))
         for changes in (dict(tool="other.create"), dict(platform_points="1"), dict(points=1),
-                        dict(points="-1"), dict(status="free"), dict(status="partial", reason="no_rate"),
+                        dict(points="-1"), dict(status="free"),
+                        dict(status="free", items=[], points="0"),
+                        dict(status="free", items=[], points="2"),
+                        dict(status="free", items=[], reason="rate_unknown"), dict(status="partial", reason="no_rate"),
                         dict(status="partial", items=[zero, missing]), dict(status="unknown", items=[missing]),
                         dict(status="unknown", reason="no_rate"), dict(items=[]), dict(items=[missing]),
                         dict(items=[dict(usd, amount=1.1)]), dict(items=[dict(usd, unit=None)]),

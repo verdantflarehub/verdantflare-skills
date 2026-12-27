@@ -1290,7 +1290,7 @@ def valid_budget_reply(result, tool):
                 return False
             known += 1
     if status == "free":
-        return not items
+        return not items and reason is None and result["points"] is None
     if status == "estimated":
         return known == len(items) > 0
     if status == "partial":
