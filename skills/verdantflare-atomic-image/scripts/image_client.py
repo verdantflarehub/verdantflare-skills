@@ -121,6 +121,13 @@ def _check_budget_content(result):
             expected = actual
         if expected is None:
             raise ValueError
+        # Some providers mirror the same quote alongside the MCP blocks.
+        fields = {"tool", "estimated_at", "basis", "items", "status", "points", "reason"}
+        flat = {k: result[k] for k in fields.intersection(result)}
+        if flat and canonical(flat) != expected:
+            raise ValueError
+        if "data" in result and canonical(result["data"]) != expected:
+            raise ValueError
     except (ValueError, TypeError, RecursionError):
         raise ImageClientError("Invalid or conflicting budget receipts") from None
 
@@ -1262,7 +1269,7 @@ def valid_budget_reply(result, tool):
     while pending:
         value = pending.pop()
         if isinstance(value, dict):
-            if not private_fields.isdisjoint(value):
+            if any(not isinstance(key, str) or key.lower() in private_fields for key in value):
                 return False
             pending.extend(value.values())
         elif isinstance(value, list):

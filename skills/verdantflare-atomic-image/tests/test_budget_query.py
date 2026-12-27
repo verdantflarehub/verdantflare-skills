@@ -35,6 +35,17 @@ class BudgetQueryTests(unittest.TestCase):
         self.assertIn("image.budget", client.ImageStudio.tools)
         self.assertNotIn("image.budget", client.Studio.tools)
 
+    def test_mirrored_quote_must_agree(self):
+        quote = {"tool": "image.create", "status": "free", "items": [], "points": None,
+                 "reason": None, "basis": {"count": 1}, "estimated_at": "2026-12-27T00:00:00Z"}
+        reply = {"structuredContent": quote, "isError": False, "_meta": {"trace": "ok"}}
+        client._check_budget_content({**reply, **quote, "data": quote})
+        for extra in ({"points": "2"}, dict(quote, status="estimated"),
+                      {"data": dict(quote, reason="private")}, {"data": None}):
+            with self.subTest(extra=extra), self.assertRaises(client.ImageClientError) as caught:
+                client._check_budget_content({**reply, **extra})
+            self.assertNotIn("private", str(caught.exception))
+
     def test_cli_only_queries_budget(self):
         with tempfile.TemporaryDirectory() as tmp, contextlib.ExitStack() as stack:
             path = Path(tmp) / "request.json"
@@ -63,7 +74,8 @@ class BudgetQueryTests(unittest.TestCase):
             self.assertEqual(json.loads(output.getvalue()), quote)
 
             for key in ("prompt", "negative_prompt", "account_id", "channel_account_id", "api_key",
-                        "password", "token", "access_token", "refresh_token", "authorization", "platform_points"):
+                        "password", "token", "access_token", "refresh_token", "authorization", "platform_points",
+                        "Authorization", "API_KEY", "Prompt", "Platform_Points"):
                 with self.subTest(key=key):
                     call.reset_mock()
                     call.return_value = dict(quote, basis={"count": 1, "workflow": {"specifications": [[{key: "private"}]]}})
