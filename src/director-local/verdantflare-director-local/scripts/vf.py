@@ -370,6 +370,9 @@ def run(args):
             try:
                 return v.call_mcp_tool(c, name, params)
             except RuntimeError as exc:
+                if (name == "video.status" and "idempotency_key" in params
+                        and isinstance(exc, v.MCPToolError) and not exc.error.get("retryable")):
+                    raise ValueError("原提交未能唯一确认，保留原投送记录，禁止重投") from exc
                 msg = str(exc).replace("Video MCP returned HTTP ", "HTTP ")
                 if msg.startswith("HTTP ") and msg[5:].isdigit():
                     raise RuntimeError(name+" "+msg) from exc

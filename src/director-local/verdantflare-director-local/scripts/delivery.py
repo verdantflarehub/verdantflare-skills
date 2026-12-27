@@ -79,13 +79,30 @@ def receipt(result):
 
 def collect(call, folder, kind):
     video = kind == "video"
-    source = get(folder/("journal.json" if video else "image-task.json"))
+    start = get(folder/"start.json")
+    journal = folder/"journal.json"
+    recover = video and not journal.exists()
+    if video:
+        require(not journal.is_symlink(), "拒绝链接文件")
+    if recover:
+        import remote_shot
+        require((folder/"attempt.json").is_file(), "缺少原投送记录")
+        source = remote_shot.recover_task(call, folder, start["project_id"])
+    else:
+        source = get(journal if video else folder/"image-task.json")
+    if video:
+        require(source["request"]["project_id"] == start["project_id"], "原任务与项目不符")
     task = source["task_id"]
     args = {"video_task_id" if video else "task_id": task}
-    start = get(folder/"start.json")
     for _ in range(240):
         status = call(kind+".status", args)
         require(status.get("task_id", task) == task, "任务号不匹配")
+        if recover:
+            require(status.get("task_id") == status.get("video_task_id") == task
+                    and status.get("project_id") == start["project_id"]
+                    and status.get("request_id") == source["request"]["idempotency_key"]
+                    and status.get("image_guidance") == "first_frame" and not status.get("error"),
+                    "原任务回执不匹配，停止恢复")
         if status["status"] in ("completed", "succeeded"):
             break
         require(status["status"] not in ("cancelled","canceled","failed","error","rejected","expired"),

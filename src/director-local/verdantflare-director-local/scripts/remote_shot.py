@@ -37,12 +37,37 @@ def frame_request(spec, call):
                 and len(selected) == 1 and selected[0].get("sha256") == info["sha256"]
                 and selected[0].get("size_bytes", selected[0].get("size")) == info["size"]
                 and selected[0].get("delivery") != "original_only", "原图与选定版本不符，请回查原任务")
+    return shot_request(spec)
+
+
+def shot_request(spec):
+    fixed = spec["artifact_id"]
     req = {k: spec[k] for k in ("project_id", "prompt", "idempotency_key", "duration_seconds", "aspect_ratio")}
     req.update(route=vf.ROUTE, model=vf.MODEL, quality_profile=vf.PROFILE,
                mode="reference_to_video", image_guidance="first_frame",
                references={"images":[dict(artifact_id=fixed, purpose="first_frame")]})
     vf.guard("video.preflight", req)
     return req
+
+
+def recover_task(call, folder, project):
+    """Resolve an unconfirmed dispatch without submitting or manufacturing a journal."""
+    import artifact_reuse
+    require(not any((folder/name).is_symlink() for name in ("shot.json", "attempt.json")), "拒绝链接文件")
+    spec = read(folder/"shot.json")
+    attempt = read(folder/"attempt.json")
+    validate_intent(spec)
+    key = spec["idempotency_key"]
+    require(re.fullmatch(artifact_reuse.UUID7, project) and spec["project_id"] == project
+            and delivery.FIXED.fullmatch(spec["artifact_id"]) and attempt["request"] == shot_request(spec),
+            "原项目或单镜请求已改变，停止恢复")
+    found = call("video.status", dict(project_id=project, idempotency_key=key))
+    task = found.get("task_id")
+    require(not found.get("error") and found.get("project_id") == project
+            and found.get("idempotency_key") == key and text(task)
+            and re.fullmatch(r"[a-zA-Z0-9_.:-]{1,180}", task) and found.get("video_task_id") == task,
+            "未确认原任务，保留投送记录，禁止重投")
+    return dict(task_id=task, request=attempt["request"])
 
 
 def validate_intent(spec):

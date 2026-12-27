@@ -2,7 +2,7 @@
 name: verdantflare-director-local
 description: VF AI 导演。仅使用 VF 服务端制作。用户用一两句话想拍短片、连续短剧、广告、故事或返修镜头时，负责从创意到剧本、分镜图片、视频和 VF Studio 交片。只写剧本或只要图片时停在指定成果。限 VF 自托管免费路线。
 metadata:
-  version: "0.1.11"
+  version: "0.1.12"
 ---
 
 # VF AI 导演
