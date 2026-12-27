@@ -318,6 +318,32 @@ class AppUpdateTests(unittest.TestCase):
             self.assertEqual(rc, 0)
             st.view.assert_not_called()
 
+    def test_channel_history_requires_comparable_counts(self):
+        base = {'app': 'apimart', 'category': 'channel', 'installationId': 'inst-1',
+                'activity': {'scope': 'installation', 'submitted_count': 600}}
+        def check(before, after, expected, counts):
+            result = A.compare(before, after)
+            self.assertIs(result['history_kept'], expected)
+            self.assertEqual(result['submitted_counts'], counts)
+
+        for n, expected in [(606, False), (600, True), (0, True)]:
+            check(dict(base, activity={'submitted_count': n}), base, expected, [n, 600])
+        for value in (None, -1, True, '600', 600.0):
+            invalid = dict(base, activity={'submitted_count': value})
+            check(invalid, base, False, [None, 600])
+            check(base, invalid, False, [600, None])
+        check(dict(base, activity={}), base, False, [None, 600])
+        for key in ('app', 'installationId'):
+            check(dict(base, **{key: 'other'}), base, False, [600, 600])
+        check(dict(base, activity={'scope': 'account', 'submitted_count': 600}), base, False, [600, 600])
+        for status in ('skipped', 'not_applicable'):
+            skipped = dict(base, activity={'status': status})
+            check(skipped, base, None, [None, 600])
+            check(base, skipped, None, [600, None])
+        error = dict(base, activity={'status': 'probe_unavailable', 'submitted_count': 600})
+        check(error, base, False, [600, 600])
+        check(skipped, error, False, [None, 600])
+
     def test_compare_old_to_new_and_four_categories(self):
         # Old-schema before (no schemaVersion/installationId) -> new-schema after
         before_ch = {

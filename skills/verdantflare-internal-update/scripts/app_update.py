@@ -1019,7 +1019,7 @@ def _registry_status(reg):
 COMPARE_INFORMATIONAL = (
     'category', 'replicas', 'restarts', 'zero_replicas',
     'activity_declared', 'activity_status', 'registry_status',
-    'in_flight_after', 'registry_generation', 'registry_capability_entries',
+    'in_flight_after', 'submitted_counts', 'registry_generation', 'registry_capability_entries',
     'video_submittable', 'world_analysis_models', 'mcp_tools_count', 'studio_service_state',
     'navigation_diagnostic', 'navigation_children_count',
 )
@@ -1064,11 +1064,25 @@ def compare(before, after):
     if category == 'channel':
         gen = lambda r: max((i.get('generation') or 0 for i in r.get('instances') or []), default=None)
         urls = lambda r: sorted({i.get('execution_url') for i in r.get('instances') or []})
-        act_status_a = _activity_status(act_a)
-        if act_status_a in ('not_applicable', 'skipped'):
+        activities = (act_b, act_a)
+        statuses = [_activity_status(a) for a in activities]
+        counts = [a.get('submitted_count') if isinstance(a, dict) else None for a in activities]
+        # Older snapshots omit installationId and scope. Compare those fields
+        # when present on both sides, but never invent a missing baseline.
+        if any(before.get(k) and after.get(k) and before[k] != after[k]
+               for k in ('app', 'installationId')):
+            history_kept = False
+        elif any(s in ('probe_unavailable', 'error') for s in statuses):
+            history_kept = False
+        elif any(s in ('not_applicable', 'skipped') for s in statuses):
             history_kept = None
         else:
-            history_kept = act_a.get('submitted_count') is not None and act_a.get('submitted_count', 0) >= act_b.get('submitted_count', 0)
+            history_kept = (
+                all(s == 'ok' for s in statuses)
+                and all(type(n) is int and n >= 0 for n in counts)
+                and (not act_b.get('scope') or not act_a.get('scope') or act_b['scope'] == act_a['scope'])
+                and counts[1] >= counts[0]
+            )
         reg_status_a = reg_a.get('status')
         result |= {
             'registry_enabled': reg_status_a.get('state') == 'enabled' if isinstance(reg_status_a, dict) else None,
@@ -1079,7 +1093,8 @@ def compare(before, after):
             'video_submittable': [(before.get('consumers') or {}).get('video_submittable'), (after.get('consumers') or {}).get('video_submittable')],
             'execution_url_unchanged': urls(reg_b) == urls(reg_a) if 'instances' in reg_a and 'instances' in reg_b else None,
             'history_kept': history_kept,
-            'in_flight_after': act_a.get('active_count'),
+            'submitted_counts': [n if type(n) is int and n >= 0 else None for n in counts],
+            'in_flight_after': act_a.get('active_count') if isinstance(act_a, dict) else None,
             'consumers_unchanged': before.get('consumers') == after.get('consumers'),
         }
         wa_b = (before.get('consumers') or {}).get('world_analysis')
