@@ -67,6 +67,7 @@ class SkillCatalogTests(unittest.TestCase):
 
     def test_routes_and_appendices(self):
         # Legacy base files and links outside the table can pass the general linter.
+        study_sections = ["1. 问题分类", "2. 输入与出处", "3. 研读流程", "4. 验证规则与例外", "5. 交付与验收"]
         for entry in entries():
             with self.subTest(skill=entry.relative_to(ROOT)):
                 refs = entry.parent / "references"
@@ -82,12 +83,21 @@ class SkillCatalogTests(unittest.TestCase):
                     tokens = parse(path)
                     sections = [lint.plain_inline(tokens[i + 1]) for i, t in enumerate(tokens)
                                 if t.type == "heading_open" and t.tag == "h2"]
+                    if entry.parent.name.startswith("verdantflare-exam-"):
+                        self.assertEqual(sections, study_sections, path.name)
+                        continue
                     self.assertEqual(len(sections), len(lint.ENTRYPOINT_SECTIONS), path.name)
                     for title, (key, _) in zip(sections, lint.ENTRYPOINT_SECTIONS):
                         self.assertIn(key, title, path.name)
                 references = set(refs.rglob("*.md"))
                 unreachable = references - local_references(entry, references)
                 self.assertFalse(unreachable, sorted(p.relative_to(refs) for p in unreachable))
+
+    def test_study_archive_registry(self):
+        paths = lint.linked_paths(parse(SKILLS / "EXAM.md"))
+        registered = [p for p in paths if p.endswith("/SKILL.md")]
+        actual = [p.relative_to(SKILLS).as_posix() for p in SKILLS.glob("verdantflare-exam-*/SKILL.md")]
+        self.assertCountEqual(registered, actual)
 
     def test_global_media_skills_are_required(self):
         catalog = (SKILLS / "GLOBAL-SKILLS.md").read_text(encoding="utf-8")

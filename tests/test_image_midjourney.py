@@ -43,10 +43,10 @@ class MidjourneyClientTests(unittest.TestCase):
             with self.subTest(flag=flag), self.assertRaisesRegex(image_client.ImageClientError, "Studio"):
                 image_client._normalize_mj_prompt_and_flags("rain " + flag, "midjourney-v8.2", False, False)
 
-    def submit(self, engine, model, budget=None):
+    def submit(self, engine, model):
         args = argparse.Namespace(prompt="square", engine=engine, model=model, aspect_ratio="1:1", resolution=None,
             quality=None, background="auto", project_id=self.PROJECT_ID,
-            idempotency_key="test", wait=False, output="", budget_limit=budget, channel_account_id="default")
+            idempotency_key="test", wait=False, output="", channel_account_id="default")
         with patch.object(image_client, "load_config", return_value=("https://studio.invalid/mcp", "fixture")), patch.object(image_client, "call_mcp_tool", return_value={"task_id": "test", "status": "queued"}) as call:
             self.assertEqual(image_client.cmd_generate(args), 0)
         return call.call_args.args[3]
@@ -120,13 +120,22 @@ class MidjourneyClientTests(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 build(src, dest, None, custom=raw)
 
-    def test_explicit_membership_and_gpu_budget(self):
-        args = self.submit("midjourney", "midjourney-v8.2", "1.5")
+    def test_explicit_membership_channel(self):
+        args = self.submit("midjourney", "midjourney-v8.2")
         self.assertEqual(args["engine"], "midjourney")
         self.assertEqual(args["channel_account_id"], "default")
-        self.assertEqual((args["budget_limit"], args["budget_unit"]), ("1.5", "gpu_minutes"))
         self.assertNotIn("resolution", args)
         self.assertNotIn("speed", args)
+
+    def test_generate_rejects_obsolete_budget_controls_before_submission(self):
+        for key, value in (("budget_limit", "1.5"), ("budget_limit", None), ("budget_unit", "gpu_minutes")):
+            args = argparse.Namespace(engine="midjourney", model="midjourney-v8.2", **{key: value})
+            with (self.subTest(key=key, value=value), patch.object(image_client, "load_config") as config,
+                  patch.object(image_client, "call_mcp_tool") as call):
+                with self.assertRaisesRegex(image_client.ImageClientError, rf"unsupported_parameter: {key}.*image\.budget"):
+                    image_client.cmd_generate(args)
+                config.assert_not_called()
+                call.assert_not_called()
 
     def test_default_models_keep_apimart(self):
         for model in ("midjourney-v9", "midjourney-v8.2", "midjourney-niji-8"):
@@ -137,6 +146,7 @@ class MidjourneyClientTests(unittest.TestCase):
     def test_membership_does_not_invent_currency_budget(self):
         args = self.submit("midjourney", "midjourney-v8.2")
         self.assertNotIn("budget_limit", args)
+        self.assertNotIn("budget_unit", args)
 
     def test_cli_mj_v82_four_ref_edit_and_full_params(self):
         argv = [
