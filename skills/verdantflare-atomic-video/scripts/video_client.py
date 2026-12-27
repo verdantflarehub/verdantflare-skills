@@ -325,6 +325,21 @@ def call_mcp_tool(config: MCPConfig, name: str, arguments: dict[str, Any], *, vi
     if error:
         if isinstance(structured, dict) and isinstance(textual, dict) and _rpc_error(textual) != error:
             raise ProtocolError("Video MCP structured and text errors disagree")
+        if (name in ("video.create", "video.generate") and arguments.get("route") == "h3-singularity"
+                and arguments.get("image_guidance") == "first_frame" and error.get("code") == "submission_unconfirmed"):
+            # Studio keeps recovery identifiers beside the error. They are not an acceptance receipt.
+            task = value.get("task_id")
+            key = arguments.get("idempotency_key")
+            if (not isinstance(task, str) or not MCP_TASK_ID_PATTERN.fullmatch(task) or not key
+                    or error.get("task_id", task) != task or error.get("video_task_id", task) != task
+                    or error.get("request_id", key) != key
+                    or any(row.get("task_id") != task or row.get("request_id") != key
+                           or row.get("video_task_id", task) != task
+                           or row.get("project_id", arguments.get("project_id")) != arguments.get("project_id")
+                           for row in (value, textual) if isinstance(row, dict))):
+                raise ProtocolError("H3 submission recovery identifiers disagree")
+            raise MCPToolError({"code": "submission_unconfirmed", "accepted": None, "task_id": task,
+                                "message": "Submission unconfirmed. Check the original task before retrying."})
         if result.get("isError"):
             raise MCPToolError(error)
         return {**value, "error": safe_mcp_error(error)}
@@ -702,6 +717,11 @@ def generate_mcp(config: MCPConfig, args: argparse.Namespace) -> dict[str, Any]:
         previous = json.loads(path.read_text(encoding="utf-8"))
         if previous.get("request") != request:
             raise ClientError("idempotency key already belongs to different inputs")
+        if h3_start and previous.get("state") == "submission_unknown":
+            error = previous.get("error")
+            if (isinstance(error, dict) and error.get("code") == "submission_unconfirmed"
+                    and error.get("task_id")):
+                raise MCPToolError(error)
         if previous.get("video_task_id"):
             return {**previous["response"], "attempt_path": str(path), **shot_diagnostics}
         raise ClientError("Submission is unresolved; retain the original attempt and reconcile it before retrying")
