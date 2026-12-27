@@ -509,6 +509,34 @@ def verify_reference(config, inventory, project_id, ident, kind):
     return artifact_reuse.resolve(lookup, project_id, artifact_id=ident)
 
 
+def _check_h3_start(request, reply, *, preflight):
+    image = request["references"]["images"][0]
+    expected = [{**image, "role": "images", "tag": "<Picture 1>"}]
+    if (reply.get("error") or reply.get("error_code") or reply.get("image_guidance") != "first_frame"
+            or reply.get("reference_mapping") != expected
+            or reply.get("route", request["route"] if preflight else None) != request["route"]
+            or reply.get("project_id", request["project_id"] if preflight else None) != request["project_id"]):
+        raise ClientError("H3 changed the first frame or its binding")
+    if preflight:
+        digest = reply.get("input_digest")
+        output = reply.get("resolved_output")
+        media = reply.get("reference_media")
+        images = media.get("images") if isinstance(media, dict) else None
+        if (reply.get("status") != "validated" or reply.get("can_submit", True) is not True
+                or reply.get("paid") or reply.get("requires_channel_account") or reply.get("blocked_reason")
+                or not isinstance(reply.get("prompt"), str) or reply["prompt"].strip() != request["prompt"]
+                or not isinstance(output, dict)
+                or any(type(output.get(k)) is not int or output[k] <= 0 for k in ("width", "height", "frames"))
+                or not isinstance(images, list) or len(images) != 1 or not isinstance(images[0], dict)
+                or any(images[0].get(k) != output[k] for k in ("width", "height"))
+                or not isinstance(digest, str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", digest)):
+            raise ClientError("H3 first frame preflight did not confirm admission")
+    elif (reply.get("request_id") != request["idempotency_key"]
+          or reply.get("status") not in ("queued", "warming", "running", "succeeded")
+          or not reply.get("task_id") or reply.get("video_task_id", reply["task_id"]) != reply["task_id"]):
+        raise ClientError("H3 first frame submission was not confirmed")
+
+
 def generate_mcp(config: MCPConfig, args: argparse.Namespace) -> dict[str, Any]:
     reject_controls(vars(args))
     if any((args.image, args.image_url, args.video, args.video_url, args.audio, args.audio_url)):
@@ -571,6 +599,12 @@ def generate_mcp(config: MCPConfig, args: argparse.Namespace) -> dict[str, Any]:
     mode = getattr(args, "mode", None)
     frame_mode = "first_last_frame_to_video"
     roles = [image["purpose"] for image in references["images"]]
+    h3_start = (route == "h3-singularity" and roles == ["first_frame"]
+                and not references["videos"] and not references["audios"]
+                and mode in (None, "image_to_video", "reference_to_video"))
+    if h3_start:
+        mode = "reference_to_video"
+        request["image_guidance"] = "first_frame"
     if mode is None and "last_frame" in roles:
         mode = frame_mode
     if mode == frame_mode:
@@ -694,6 +728,8 @@ def generate_mcp(config: MCPConfig, args: argparse.Namespace) -> dict[str, Any]:
             error = quote.get("error") or {"code": reason, "message": quote.get("message") or str(reason),
                                             "source": route, "retryable": False, "accepted": False}
             raise MCPToolError(error if isinstance(error, dict) else {"code": "preflight_blocked", "message": str(error), "accepted": False})
+        if h3_start:
+            _check_h3_start(request, quote, preflight=True)
         if route == "grok":
             try:
                 expected = getattr(args, "grok_terms", None)
@@ -712,6 +748,8 @@ def generate_mcp(config: MCPConfig, args: argparse.Namespace) -> dict[str, Any]:
     _save_mcp_attempt(path, attempt)
     try:
         result = _call_inventory_tool(config, inventory, inventory["create_tool"], {**request, **naming})
+        if h3_start:
+            _check_h3_start(request, result, preflight=False)
         if getattr(args, 'title', None) is not None and not inventory.get('create_supports_title'):
             result = {**result, 'title_warning': 'host_does_not_support_title; requested title was not saved'}
     except Exception as exc:

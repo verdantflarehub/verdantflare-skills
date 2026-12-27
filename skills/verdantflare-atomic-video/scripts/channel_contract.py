@@ -163,7 +163,11 @@ def validate_capability(request: dict, selected: dict) -> None:
     if mode == "image_to_video" and (references["videos"] or references["audios"] or len(references["images"]) != 1 or
             references["images"][0]["purpose"] != "first_frame"):
         raise ValueError("image_to_video requires exactly one first_frame image")
-    if mode == "reference_to_video" and (not total or any(item["purpose"] in {"first_frame", "last_frame"} for item in references["images"])):
+    if request.get("image_guidance") == "first_frame":
+        if (request.get("route") != "h3-singularity" or mode != "reference_to_video"
+                or total != 1 or len(references["images"]) != 1 or references["images"][0]["purpose"] != "first_frame"):
+            raise ValueError("H3 start guidance requires one first_frame image")
+    elif mode == "reference_to_video" and (not total or any(item["purpose"] in {"first_frame", "last_frame"} for item in references["images"])):
         raise ValueError("reference_to_video requires reference inputs without first_frame/last_frame semantics")
     if mode == "video_editing" and (len(references["videos"]) != 1 or references["audios"]):
         raise ValueError("video_editing requires exactly one source video reference and no audio references")
