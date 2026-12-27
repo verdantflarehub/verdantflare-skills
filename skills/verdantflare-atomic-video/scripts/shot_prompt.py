@@ -144,8 +144,11 @@ def compile_request(shot, template, preflight, imports, scene_index):
     """Compile a new request from a reviewed scene and the channel's actual imported inputs."""
     envelope = copy.deepcopy(template)
     request = envelope.get("arguments", envelope)
-    if request.keys() & {"budget_limit", "budget_unit", "price_ceiling", "total_budget", "budget_per_call", "points", "platform_points"}:
-        raise ValueError("unsupported_parameter: use video.budget")
+    removed = (request.keys() | envelope.keys()) & {"budget_limit", "budget_unit", "price_ceiling", "total_budget", "budget_per_call",
+                "points", "platform_points", "budget", "quote_id", "approval", "approved",
+                "approval_id", "budget_approved"}
+    if removed:
+        raise ValueError("unsupported_parameter: " + sorted(removed)[0] + ". Use video.budget")
     route = (request["route"], request["model"])
     profile = {"h3-fasth3": "fasth3-nvfp4", "h3-singularity": "du-0"}.get(request["route"])
     h3 = profile is not None and request["model"] == "minimax-h3-ref2va"
@@ -277,9 +280,16 @@ def compile_request(shot, template, preflight, imports, scene_index):
             position = i + 1
             tag = (h3_tag(kind, native, position, slot, mapping, used_tags)
                    if h3 else f"@{native}{position}")
+            opening_role = (is_opening and request["route"] == "h3-singularity"
+                            and slot["purpose"] == "first_frame"
+                            and len(request["references"]["images"]) == 1
+                            and not request["references"].get("audios"))
             slot["purpose"], definition = reference_purpose(
                 purpose_by_key.get(key, native + " reference"), expected.get(key, {}).get("character_id"),
                 visible, offscreen, notes.get(key, ""), is_opening)
+            if opening_role:
+                # Keep the preflight role on the wire and the description in the prompt.
+                slot["purpose"] = "first_frame"
             definitions.append(f"{tag} {definition}")
             retentions.append(f"{tag} {retention}")
     missing_notes = notes.keys() - used_keys

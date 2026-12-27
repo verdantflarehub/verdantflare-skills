@@ -143,6 +143,10 @@ class ImageStudio(Studio):
 
 def call_mcp_tool(base_url, token, name, arguments, timeout=60.0):
     """Discover an exact route before submission. Never replay a failed submission."""
+    if name.startswith("image.") and isinstance(arguments, dict):
+        reject_controls(arguments)
+        if name == "image.budget" and isinstance(arguments.get("arguments"), dict):
+            reject_controls(arguments["arguments"])
     try:
         studio = ImageStudio(connection=(base_url, token), timeout=timeout)
         if name in Studio.tools:
@@ -1220,7 +1224,9 @@ def cmd_download(args: argparse.Namespace) -> int:
 
 
 def reject_controls(values):
-    removed = set(values) & {"budget_limit", "budget_unit", "price_ceiling", "total_budget", "budget_per_call", "points", "platform_points"}
+    removed = set(values) & {"budget_limit", "budget_unit", "price_ceiling", "total_budget", "budget_per_call",
+                "points", "platform_points", "budget", "quote_id", "approval", "approved",
+                "approval_id", "budget_approved"}
     if removed:
         raise ImageClientError("unsupported_parameter: " + sorted(removed)[0] + ". Use image.budget before approval.")
 

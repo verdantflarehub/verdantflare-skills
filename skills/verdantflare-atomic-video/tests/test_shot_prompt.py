@@ -184,7 +184,16 @@ class ShotPromptTests(unittest.TestCase):
         compiled["mode"] = "reference_to_video"
         compiled["references"].setdefault("videos", [])
         compiled["references"].setdefault("audios", [])
-        validate_capability(compiled, {"modes": ["reference_to_video"]})
+        with self.assertRaisesRegex(ValueError, "one first_frame image"):
+            validate_capability(compiled, {"modes": ["reference_to_video"]})
+        self.request.update(route="h3-singularity", quality_profile="du-0", mode="reference_to_video")
+        self.request["references"] = dict(images=self.request["references"]["images"][:1], videos=[], audios=[])
+        self.shot["review_only"] = self.refs
+        self.quote["reference_mapping"] = self.quote["reference_mapping"][:1]
+        single = self.compile()
+        self.assertEqual(single["references"], self.request["references"])
+        self.assertIn("第零帧", single["prompt"])
+        validate_capability(single, {"modes": ["reference_to_video"]})
         self.fal()
         with self.assertRaisesRegex(ValueError, "parameters"):
             self.compile()
@@ -290,6 +299,14 @@ class ShotPromptTests(unittest.TestCase):
         del self.request['audio_guidance']
         with self.assertRaisesRegex(ValueError, 'original audio timeline'):
             self.compile()
+
+    def test_reject_approval_fields_in_envelope_and_request(self):
+        self.fal()
+        for key in ("approval_id", "approval", "approved", "budget_approved", "budget", "quote_id"):
+            for template in ({"arguments": self.request, key: None},
+                             {"arguments": {**self.request, key: None}}):
+                with self.assertRaisesRegex(ValueError, "unsupported_parameter: " + key):
+                    compile_request(self.shot, template, self.quote, self.rows, self.index)
 
     def test_fal_rejects_execution_limits(self):
         self.fal()

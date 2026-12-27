@@ -99,6 +99,12 @@ class BudgetQueryTests(unittest.TestCase):
                 self.assertFalse(client.valid_budget_reply({**quote, **changes}, tool))
 
     def test_reject_even_null_control(self):
-        for key in ("budget_limit", "budget_unit", "price_ceiling", "points"):
+        for key in ("budget_limit", "budget_unit", "price_ceiling", "total_budget", "budget_per_call", "points",
+                    "platform_points", "budget", "quote_id", "approval",
+                    "approved", "approval_id", "budget_approved"):
             with self.assertRaisesRegex(client.ImageClientError, "unsupported_parameter"):
                 client.reject_controls({key: None})
+            for tool, args in [("image.create", {key: None}),
+                               ("image.budget", {"tool": "image.create", "arguments": {key: None}})]:
+                with self.assertRaisesRegex(client.ImageClientError, "unsupported_parameter: " + key):
+                    client.call_mcp_tool(None, None, tool, args)

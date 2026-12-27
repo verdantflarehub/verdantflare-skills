@@ -327,6 +327,17 @@ def submit(packet, basis, basis_sha256, journal, adapter):
     return record
 
 
+def reject_submission_controls(saved):
+    fields = set(saved)
+    if isinstance(saved.get('arguments'), dict):
+        fields.update(saved['arguments'])
+    removed = fields & {"budget_limit", "budget_unit", "price_ceiling", "total_budget", "budget_per_call",
+                "points", "platform_points", "budget", "quote_id", "approval", "approved",
+                "approval_id", "budget_approved"}
+    if removed:
+        raise GateError('unsupported_parameter: ' + sorted(removed)[0])
+
+
 class ImageMCPAdapter:
     """Submit the already imported inputs of a reviewed shot through Studio Image."""
     def __init__(self, image_client_path):
@@ -342,6 +353,7 @@ class ImageMCPAdapter:
 
     def preflight(self, saved):
         self.admitted_digest = None
+        reject_submission_controls(saved)
         args = saved['arguments']
         require(saved.get('name') in {'image.create', 'image.edit'} and 'references' not in args,
                 'image_tool_required')
@@ -359,7 +371,6 @@ class ImageMCPAdapter:
         count = len(args.get('reference_artifact_ids', [])) + int(bool(args.get('source_artifact_id')))
         if maximum is not None:
             require(count <= maximum, 'image_reference_capacity_exceeded')
-        require(not set(args) & {"budget_limit", "budget_unit", "price_ceiling", "total_budget", "budget_per_call", "points", "platform_points"}, 'unsupported_parameter')
         self.admitted_digest = refs.request_digest(saved)
 
     def create(self, saved):
@@ -391,6 +402,7 @@ class MCPAdapter:
 
     def preflight(self, saved):
         self.admitted_digest = None
+        reject_submission_controls(saved)
         c = self.client
         self.inventory = c.check_mcp_tools(self.config)
         args = saved.get('arguments', saved)

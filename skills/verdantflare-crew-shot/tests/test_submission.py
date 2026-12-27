@@ -12,6 +12,19 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import production_gate as gate
 
 
+class SubmissionControlTests(unittest.TestCase):
+    def test_controls_rejected_before_discovery(self):
+        for cls in (gate.ImageMCPAdapter, gate.MCPAdapter):
+            adapter = cls.__new__(cls)
+            for field in ("budget_limit", "budget_unit", "price_ceiling", "total_budget", "budget_per_call", "points",
+                          "platform_points", "budget", "quote_id", "approval",
+                          "approved", "approval_id", "budget_approved"):
+                for saved in ({field: None}, {"arguments": {field: None}}):
+                    with self.assertRaisesRegex(gate.GateError, "unsupported_parameter: " + field):
+                        adapter.preflight(saved)
+                    self.assertIsNone(adapter.admitted_digest)
+
+
 class SubmissionTests(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()

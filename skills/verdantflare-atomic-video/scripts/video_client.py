@@ -297,6 +297,10 @@ def _mcp_json_request(config: MCPConfig, method: str, params: dict[str, Any]) ->
 
 
 def call_mcp_tool(config: MCPConfig, name: str, arguments: dict[str, Any], *, via_gateway: bool = False) -> dict[str, Any]:
+    if name.startswith("video.") and isinstance(arguments, dict):
+        reject_controls(arguments)
+        if name == "video.budget" and isinstance(arguments.get("arguments"), dict):
+            reject_controls(arguments["arguments"])
     params = (
         {"name": "studio.invoke_tool", "arguments": {"name": name, "arguments": arguments}}
         if via_gateway
@@ -2281,7 +2285,9 @@ def compile_shot(args):
 
 
 def reject_controls(values):
-    removed = set(values) & {"budget_limit", "budget_unit", "price_ceiling", "total_budget", "budget_per_call", "points", "platform_points"}
+    removed = set(values) & {"budget_limit", "budget_unit", "price_ceiling", "total_budget", "budget_per_call",
+                "points", "platform_points", "budget", "quote_id", "approval", "approved",
+                "approval_id", "budget_approved"}
     if removed:
         raise ClientError("unsupported_parameter: " + sorted(removed)[0] + ". Use video.budget before approval.")
 
