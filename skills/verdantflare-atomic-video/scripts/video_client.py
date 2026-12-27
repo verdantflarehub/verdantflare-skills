@@ -1101,19 +1101,31 @@ def resume_mcp(config: MCPConfig, task_id: str, poll_interval: float, timeout: f
         current = mcp_status(config, task_id)
         state = current.get("status")
         delivery = current.get("delivery")
-        if delivery:
+        if delivery is not None:
+            if not isinstance(delivery, dict):
+                raise ProtocolError("Invalid Video delivery status")
             delivery_state = delivery.get("status")
-            if delivery_state in {"succeeded", "failed"}:
-                resolved = mcp_result(config, task_id) if state == "succeeded" else current
-                if isinstance(resolved.get("delivery"), dict):
-                    guidance = _delivery_recovery_guidance(resolved["delivery"])
-                    if guidance is not None:
-                        return {**resolved, "recovery_guidance": guidance}
-                return resolved
-            if delivery_state not in {"queued", "running"}:
+            if delivery_state == "failed":
+                guidance = _delivery_recovery_guidance(delivery)
+                return {**current, "needs_attention": True,
+                        **({"recovery_guidance": guidance} if guidance else {})}
+            if delivery_state not in {"queued", "running", "succeeded"}:
                 raise ClientError("video.status returned an unknown delivery state")
-        elif state == "succeeded":
-            return mcp_result(config, task_id)
+        if state == "succeeded" and (delivery is None or delivery["status"] == "succeeded"):
+            final = _fixed_id(delivery.get("final_artifact_id")) if delivery is not None else None
+            resolved = mcp_result(config, task_id)
+            if resolved.get("status") != "succeeded" or any(
+                current.get(key) and current[key] != resolved.get(key) for key in ("project_id", "order_id")
+            ):
+                raise ProtocolError("Video result does not match the completed task")
+            if final is not None:
+                receipt = resolved.get("delivery")
+                if (not isinstance(receipt, dict) or receipt.get("status") != "succeeded"
+                        or receipt.get("final_artifact_id") != final
+                        or not isinstance(receipt.get("result"), dict)
+                        or receipt["result"].get("artifact_id") != final):
+                    raise ProtocolError("Missing or changed final Video delivery")
+            return resolved
         if state in {"failed", "cancelled"}:
             return current
         err_code = current.get("error", {}).get("code") if isinstance(current.get("error"), dict) else None
