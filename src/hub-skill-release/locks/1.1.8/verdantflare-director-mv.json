@@ -1,0 +1,22 @@
+[
+  {
+    "skill_id": "verdantflare-crew-character",
+    "package_version": "1.1.8",
+    "sha256": "f1c8a2b18434c4f15f91b0e99846adb3dbace82e3eaf6835727bd06b7c4beb37"
+  },
+  {
+    "skill_id": "verdantflare-atomic-image",
+    "package_version": "1.1.6",
+    "sha256": "1231e95a55d158df540276f90de2fad83df8c197831c17ec40be272aa67686d0"
+  },
+  {
+    "skill_id": "verdantflare-atomic-video",
+    "package_version": "1.1.9",
+    "sha256": "41a552f274f0384b19250337661ce684da7f7e23fcac140133e3b66010f36c5f"
+  },
+  {
+    "skill_id": "verdantflare-atomic-music",
+    "package_version": "1.1.4",
+    "sha256": "3cbab15f91d56dd87329701d97fdcce43f30821b79779adeeec7c129129535ec"
+  }
+]
