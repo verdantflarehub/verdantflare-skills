@@ -300,10 +300,24 @@ def check_shot_inputs(shot, request, imports, base, review_only=None):
             video_slots.setdefault(entry['artifact_id'], set()).add(group)
     # The import list already matches the request slots. Opening frames, dialogue
     # and motion references also need the service receipt for their actual bytes.
+    versions = []
     for record in imports:
         key = record['key']
         if 'receipt' in record:
             receipt = strict_load(verified(record['receipt'], base))
+            if isinstance(receipt, dict) and set(receipt) == {'artifact_id', 'sha256', 'size'}:
+                ident = receipt['artifact_id']
+                require(isinstance(ident, str) and ident == record['artifact_id']
+                        and re.fullmatch(r'vfa1_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}', ident)
+                        and isinstance(receipt['sha256'], str) and re.fullmatch('[0-9a-f]{64}', receipt['sha256'])
+                        and receipt['sha256'] == record['sha256']
+                        and type(receipt['size']) is int and receipt['size'] > 0,
+                        'shot_fixed_receipt_mismatch:' + key)
+                kinds = video_slots.get(ident, set()) if 'references' in request else {'images'}
+                require(len(kinds) == 1 and kinds <= {'images', 'videos', 'audios'},
+                        'shot_media_slot_mismatch:' + key)
+                versions.append((next(iter(kinds)), receipt))
+                continue
             if 'import_id' in receipt:
                 require(receipt.get('status') == 'committed', 'shot_import_not_committed:' + key)
             candidates = [receipt.get('artifact', receipt)]
@@ -329,6 +343,22 @@ def check_shot_inputs(shot, request, imports, base, review_only=None):
                 kind = media_type.partition('/')[0]
                 require(video_slots.get(record['artifact_id']) == {kind + 's'},
                         'shot_import_media_slot_mismatch:' + key)
+    # Old evidence remains readable offline, but cannot authorize a new submission.
+    return versions if len(versions) == len(imports) else None
+
+
+def verify_shot_versions(adapter, project, versions):
+    require(versions is not None, 'shot_fixed_receipts_required')
+    for group, receipt in versions:
+        def lookup(name, params):
+            hit = adapter.call(name, params)
+            require(isinstance(hit, dict) and isinstance(hit.get('mime'), str)
+                    and hit['mime'].startswith(group[:-1] + '/'), 'shot_media_slot_mismatch')
+            return hit
+
+        current = adapter.client.artifact_reuse.resolve(
+            lookup, project, artifact_id=receipt['artifact_id'])
+        require(current == receipt, 'shot_fixed_version_changed')
 
 
 def check_rule_reads(request, unit, semantics):
@@ -649,7 +679,7 @@ def check(packet_path, basis_path, basis_sha256):
                 verified(source, basis_root)
             require({row['key'] for row in d['imports']} ==
                     {row['key'] for row in unit['required_references']}, 'unsigned_first_frame_input')
-    check_shot_inputs(shot, request, d['imports'], base, review_only)
+    versions = check_shot_inputs(shot, request, d['imports'], base, review_only)
     audit = refs.validate(d['imports'], d['audit'], base, target)
     require(not audit['errors'], 'reference_provenance_check:' + '|'.join(audit['errors']))
     provenance = {r['key']: r for r in d['audit']['references']}
@@ -684,6 +714,7 @@ def check(packet_path, basis_path, basis_sha256):
     mapping = check_compiled_prompt(request, unit, basis_root, shot, d['imports'], d.get('prompt_preflight'))
     return {'unit': packet['unit'], 'crew_binding': unit.get('crew_task'), 'prompt_mapping': mapping, 'record_check_passed': True, 'visual_quality_verified': False,
             'expected_digest': d['prompt_preflight']['input_digest'] if mapping is not None else None,
+            'fixed_versions': versions,
             'review_record': {'sessions': unit['sessions'], 'semantics_sha256': packet['semantics']['sha256'],
                               'rule_reads': d['semantics']['rule_reads'],
                               'execution': d['semantics'].get('execution')},
@@ -814,6 +845,8 @@ def submit(packet, basis, basis_sha256, journal, adapter):
     frozen_hash = refs.request_digest(frozen)
     project = frozen.get('arguments', frozen)['project_id']
     check_crew_clock(checked['crew_binding'], project, adapter)
+    if isinstance(adapter, (ImageMCPAdapter, MCPAdapter)):
+        verify_shot_versions(adapter, project, checked['fixed_versions'])
     service = adapter.preflight(copy.deepcopy(frozen))
     if checked.get('expected_digest'):
         require(service.get('input_digest') == checked['expected_digest'], 'preflight_input_digest_changed')
@@ -822,6 +855,7 @@ def submit(packet, basis, basis_sha256, journal, adapter):
                 'prompt_service_mapping_changed')
     again = check(packet, basis, basis_sha256)
     require(again['fingerprints'] == checked['fingerprints'] and
+            again.get('fixed_versions') == checked.get('fixed_versions') and
             again.get('review_record') == checked.get('review_record') and
             again['request_sha256'] == frozen_hash, 'input_changed_during_preflight')
     record = {'state': 'submission_unknown', 'request': frozen, 'request_sha256': frozen_hash,
@@ -845,6 +879,8 @@ def submit(packet, basis, basis_sha256, journal, adapter):
             stream.flush()
             os.fsync(stream.fileno())
         # Recheck after service preflight, full input validation and staging.
+        if isinstance(adapter, (ImageMCPAdapter, MCPAdapter)):
+            verify_shot_versions(adapter, project, again['fixed_versions'])
         check_crew_clock(again['crew_binding'], project, adapter)
         try:
             os.link(temp, journal)
