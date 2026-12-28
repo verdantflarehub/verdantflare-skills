@@ -93,12 +93,20 @@ class BudgetQueryTests(unittest.TestCase):
         missing = dict(source="c", amount=None, unit="credits")
         quote = dict(tool=tool, estimated_at="2026-12-26T00:00:00.123456789Z",
                      basis={"count": 1}, status="estimated", items=[usd, zero], points=None, reason=None)
-        for changes in ({}, dict(points="1.5"), dict(status="free", items=[]),
+        remainder = dict(zero, amount=None)
+        for changes in (dict(status="partial", items=[zero, remainder], reason="no_rate"),
+                        dict(status="partial", items=[remainder, zero], reason="no_rate"),
+                        dict(items=[zero, dict(zero, source="c")]),
+                        dict(items=[zero, dict(zero, unit="USD")]),
+                        {}, dict(points="1.5"), dict(status="free", items=[]),
                         dict(status="partial", items=[zero, missing], reason="no_rate"),
                         dict(status="unknown", items=[missing], reason="no_rate")):
             with self.subTest(changes=changes):
                 self.assertTrue(client.valid_budget_reply({**quote, **changes}, tool))
-        for changes in (dict(tool="other.create"), dict(platform_points="1"), dict(points=1),
+        for changes in (dict(items=[zero, dict(zero, amount="1")]),
+                        dict(status="unknown", items=[missing, missing], reason="no_rate"),
+                        dict(status="partial", items=[zero, zero, remainder], reason="no_rate"),
+                        dict(tool="other.create"), dict(platform_points="1"), dict(points=1),
                         dict(points="-1"), dict(status="free"),
                         dict(status="free", items=[], points="0"),
                         dict(status="free", items=[], points="2"),

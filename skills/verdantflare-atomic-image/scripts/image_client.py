@@ -1279,12 +1279,19 @@ def valid_budget_reply(result, tool):
     reason, items, status = result["reason"], result["items"], result["status"]
     if not isinstance(items, list) or (reason is not None and not text(reason)):
         return False
+    seen = set()
     known = 0
     for item in items:
         if not isinstance(item, dict) or set(item) != {"source", "unit", "amount"}:
             return False
         if any(item[key] is not None and not text(item[key]) for key in ("source", "unit")):
             return False
+        if item["source"] is not None and item["unit"] is not None:
+            # A subtotal and its unpriced remainder may share a native unit.
+            key = (item["source"], item["unit"], item["amount"] is None)
+            if key in seen:
+                return False
+            seen.add(key)
         if item["amount"] is not None:
             if item["unit"] is None or not decimal(item["amount"]):
                 return False
