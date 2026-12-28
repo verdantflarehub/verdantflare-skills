@@ -1355,13 +1355,13 @@ def valid_budget_reply(result, tool):
     basis = result["basis"]
     if not isinstance(basis, dict) or type(basis.get("count")) is not int or basis["count"] < 1:
         return False
-    private_fields = {"prompt", "negative_prompt", "account_id", "channel_account_id", "token",
-                      "api_key", "password", "access_token", "refresh_token", "authorization", "platform_points"}
+    private_fields = {"prompt", "negativeprompt", "accountid", "channelaccountid", "token",
+                      "apikey", "password", "accesstoken", "refreshtoken", "authorization", "platformpoints"}
     pending = [basis]
     while pending:
         value = pending.pop()
         if isinstance(value, dict):
-            if any(not isinstance(key, str) or key.lower() in private_fields for key in value):
+            if any(not isinstance(key, str) or key.lower().replace("_", "").replace("-", "") in private_fields for key in value):
                 return False
             pending.extend(value.values())
         elif isinstance(value, list):

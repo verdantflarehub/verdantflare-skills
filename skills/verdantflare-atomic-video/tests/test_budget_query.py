@@ -122,7 +122,8 @@ class BudgetQueryTests(unittest.TestCase):
 
             for key in ("prompt", "negative_prompt", "account_id", "channel_account_id", "api_key",
                         "password", "token", "access_token", "refresh_token", "authorization", "platform_points",
-                        "Authorization", "API_KEY", "Prompt", "Platform_Points"):
+                        "Authorization", "API_KEY", "Prompt", "Platform_Points",
+                        "channelAccountId", "apiKey", "access-token", "negativePrompt", "platformPoints", "refreshToken", "Account-ID"):
                 with self.subTest(key=key):
                     call.reset_mock()
                     call.return_value = dict(quote, basis={"count": 1, "workflow": {"specifications": [[{key: "private"}]]}})
@@ -130,7 +131,7 @@ class BudgetQueryTests(unittest.TestCase):
                         client.cmd_budget(SimpleNamespace(tool=tool, arguments_file=str(path)))
                     call.assert_called_once()
                     self.assertEqual(json.loads(output.getvalue()), quote)
-            public = {"count": 1, "workflow": {"specifications": [{"steps": 12, "batch_size": 2}]}}
+            public = {"count": 1, "workflow": {"specifications": [{"steps": 12, "batch_size": 2, "input_tokens": 32, "token_count": 4, "reference_count": 1}]}}
             self.assertTrue(client.valid_budget_reply(dict(quote, basis=public), tool))
 
     def test_budget_receipt_consistency(self):
