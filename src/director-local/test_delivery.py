@@ -89,8 +89,8 @@ class Delivery(unittest.TestCase):
         order = dict(project="P",task="S01",title="test",generation=1,reviewer="director",
                      purpose="production",revision="r",skill="verdantflare-crew-shot")
         def dispatch():
-            p=subprocess.run([sys.executable,"-B",root/"assets/shared/crew_session.py"],
-                             input=json.dumps(dict(order=order)),text=True,capture_output=True)
+            p=subprocess.run([sys.executable,"-X","utf8","-B",root/"assets/shared/crew_session.py"],
+                             input=json.dumps(dict(order=order)),encoding="utf-8",capture_output=True)
             return json.loads(p.stdout)["action"]
         self.assertEqual(dispatch(),"new")
         (root/"assets/roles/crew-shot/role.md").write_text("# replaced")

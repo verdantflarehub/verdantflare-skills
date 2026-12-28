@@ -13,14 +13,16 @@ AUDIO = {"original.wav", "editing.wav"}
 def plan(action, doc):
     result = doc["result"]
     project, revision, task = doc["project_id"], doc["revision_id"], doc["task_id"]
-    require(UUID7.fullmatch(project) and UUID7.fullmatch(revision) and task
+    require(all(isinstance(key, str) and UUID7.fullmatch(key) for key in (project, revision, task))
             and result["project_id"] == project and result["task_id"] == task
             and result["status"] == "succeeded", "recover original task")
     name = doc["name"]
     require(name in AUDIO and doc["consent_valid"] is True, "check consent and audio slot")
     purpose = doc["purpose"]
     require(isinstance(purpose, str) and purpose.strip() and len(purpose) <= 256
-            and not re.search(r"[\x00-\x1f\x7f]", purpose), "invalid purpose")
+            and not re.search(r"[\x00-\x1f\x7f]", purpose)
+            and not re.search(r"(?i)(?:https?|file)://|data:\s*(?:audio/|image/|video/|[^,\s]*;base64,)", purpose),
+            "invalid purpose")
     matches = [item for item in result["outputs"] if item["name"] == name]
     require(len(matches) == 1 and matches[0]["mime"] in ("audio/wav", "audio/x-wav"),
             "missing or ambiguous audio")

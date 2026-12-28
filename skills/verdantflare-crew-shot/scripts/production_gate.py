@@ -579,6 +579,11 @@ def check_h3_preflight(request, quote):
             and isinstance(output, dict)
             and all(type(output.get(k)) is int and output[k] > 0 for k in ('frames', 'width', 'height'))
             and quote.get('image_guidance') == request.get('image_guidance'), error)
+    if request.get('image_guidance') == 'first_frame' and 'reference_media' in quote:
+        images = quote['reference_media'].get('images') if isinstance(quote['reference_media'], dict) else None
+        require(isinstance(images, list) and images and isinstance(images[0], dict)
+                and all(images[0].get(k) == output[k] for k in ('width', 'height')),
+                'first_frame_canvas_mismatch')
     if 'runtime_readiness' in quote:
         require(quote['runtime_readiness'] == 'operator_managed'
                 and quote.get('operator_app_id') == 'video-engine-cluster'
@@ -848,7 +853,7 @@ def submit(packet, basis, basis_sha256, journal, adapter):
     frozen_hash = refs.request_digest(frozen)
     project = frozen.get('arguments', frozen)['project_id']
     check_crew_clock(checked['crew_binding'], project, adapter)
-    if isinstance(adapter, (ImageMCPAdapter, MCPAdapter)):
+    if isinstance(adapter, _StationMediaAdapter):
         verify_shot_versions(adapter, project, checked['fixed_versions'])
     service = adapter.preflight(copy.deepcopy(frozen))
     if checked.get('expected_digest'):
@@ -882,7 +887,7 @@ def submit(packet, basis, basis_sha256, journal, adapter):
             stream.flush()
             os.fsync(stream.fileno())
         # Recheck after service preflight, full input validation and staging.
-        if isinstance(adapter, (ImageMCPAdapter, MCPAdapter)):
+        if isinstance(adapter, _StationMediaAdapter):
             verify_shot_versions(adapter, project, again['fixed_versions'])
         check_crew_clock(again['crew_binding'], project, adapter)
         try:
@@ -900,7 +905,9 @@ def submit(packet, basis, basis_sha256, journal, adapter):
     task_id = receipt_task_id(response)
     if task_id:
         record['task_id'] = task_id
-        if 'reference_mapping_sha256' in record:
+        if any(response.get(k, task_id) != task_id for k in ('task_id', 'video_task_id')):
+            record.update(state='reconciliation_required', reference_receipt_error='journal_receipt_task_mismatch')
+        elif 'reference_mapping_sha256' in record:
             error = reference_receipt_error(record, response)
             if error:
                 record.update(state='reconciliation_required', reference_receipt_error=error)
@@ -921,7 +928,11 @@ def reject_submission_controls(saved):
         raise GateError('unsupported_parameter: ' + sorted(removed)[0])
 
 
-class ImageMCPAdapter:
+class _StationMediaAdapter:
+    """Both Station clients must re-resolve fixed versions before admission and before dispatch."""
+
+
+class ImageMCPAdapter(_StationMediaAdapter):
     """Submit the already imported inputs of a reviewed shot through Studio Image."""
     def __init__(self, image_client_path):
         spec = importlib.util.spec_from_file_location('_film_image_client', image_client_path)
@@ -996,7 +1007,7 @@ def check_timeline_audio(quote):
     require(abs(samples * 24 - frames * rate) <= 24, error)
 
 
-class MCPAdapter:
+class MCPAdapter(_StationMediaAdapter):
     """Load the installed Video client explicitly; no copy of its service API."""
     def __init__(self, video_client_path):
         path = Path(video_client_path).resolve()
@@ -1111,7 +1122,8 @@ class MCPAdapter:
         if not status.get('status'):
             return {**pending, 'task_id': task_id, 'recovery': status}
         returned_id = status.get('video_task_id') or status.get('task_id')
-        require(returned_id == task_id, 'recovery_task_mismatch')
+        require(returned_id == task_id and all(status.get(k, task_id) == task_id
+                for k in ('task_id', 'video_task_id')), 'recovery_task_mismatch')
         saved = record.get('request', {})
         request = saved.get('arguments', saved)
         if local_h3(request):
@@ -1158,7 +1170,7 @@ def main():
         import video_client
         return video_client.grok_shot.cli(video_client)
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=['fingerprints', 'check', 'budget', 'submit-image', 'submit-video'])
+    parser.add_argument('command', choices=['fingerprints', 'check', 'budget', 'submit-image', 'submit-video', 'recover-video'])
     parser.add_argument('--packet', type=Path, required=True)
     parser.add_argument('--basis', type=Path, required=True)
     parser.add_argument('--basis-sha256', required=True)
@@ -1188,7 +1200,12 @@ def main():
             if not args.client or not args.journal:
                 parser.error('submission requires --client and --journal')
             adapter = ImageMCPAdapter(args.client) if args.command == 'submit-image' else MCPAdapter(args.client)
-            result = submit(args.packet, args.basis, args.basis_sha256, args.journal, adapter)
+            if args.command == 'recover-video':
+                # No fall-through to submit, even if the journal is absent or disappears.
+                require(args.journal.is_file(), 'original_journal_required')
+                result = recover_existing(args.packet, args.basis_sha256, args.journal, adapter, args.basis)
+            else:
+                result = submit(args.packet, args.basis, args.basis_sha256, args.journal, adapter)
             result = {k: result[k] for k in ('state', 'task_id', 'crew_binding', 'request_sha256', 'recovery', 'status', 'reference_receipt_error') if k in result}
             if result.get('state') in {'reconciliation_required', 'submission_unknown'}:
                 print(json.dumps(result, ensure_ascii=False, indent=2))

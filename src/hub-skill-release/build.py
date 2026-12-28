@@ -19,7 +19,7 @@ ID = re.compile(r'[a-z0-9][a-z0-9-]{1,62}')
 RELEASE = re.compile(r'[a-z0-9][a-z0-9.-]{0,63}')
 MAX_FILE = 4 * 1024 * 1024
 MAX_ARCHIVE = 32 * 1024 * 1024
-MAX_ENTRIES = 512
+MAX_ENTRIES = 1024
 MAX_EXPANDED = 64 * 1024 * 1024
 # Repository skill-structure gate (verdantflare-meta-skill); its dependencies must be installed.
 LINTER = 'skills/verdantflare-meta-skill/scripts/lint_skill.py'

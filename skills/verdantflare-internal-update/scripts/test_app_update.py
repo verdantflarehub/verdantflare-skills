@@ -179,21 +179,8 @@ class AppUpdateTests(unittest.TestCase):
         self.assertEqual((body['actionId'], body['expectedBindingRevision'], body['idempotencyKey']),
                          ('upgrade', card['bindingRevision'], 'upgrade-rid-1'))
 
-    def test_force_blocker_and_prepare(self):
-        base = {'cardKey': 'installation:x', 'bindingRevision': 'sha256:' + 'd' * 64, 'operation': {'status': 'failed'},
-                'actions': [{'id': 'upgrade', 'enabled': True}]}
-        self.assertEqual(A.force_blocker(base), 'FORCE_ACTION_ABSENT')
-        forced = base | {'actions': base['actions'] + [{'id': 'force_upgrade', 'enabled': True}]}
-        self.assertIsNone(A.force_blocker(forced))
-        self.assertEqual(A.card_summary(forced)['force_action'], 'enabled')
-        self.assertEqual(A.force_blocker(forced | {'operation': {'status': 'running'}}), 'OPERATION_IN_PROGRESS')
-        self.assertEqual(A.force_blocker(base | {'actions': [{'id': 'force_upgrade', 'enabled': False, 'reasonCode': 'R'}]}),
-                         'FORCE_ACTION_DISABLED:R')
-        body = A.prepare_body(forced, 'rid', force=True)
-        self.assertEqual((body['actionId'], body['idempotencyKey']), ('force_upgrade', 'force-upgrade-rid'))
-
     def test_pin_release_before_any_install_or_upgrade_submission(self):
-        for action in ('install', 'upgrade'):
+        for action in ('install',):
             card = {'appId': 'image-mcp', 'cardKey': 'image', 'bindingRevision': DIGEST,
                     'installedVersion': '0.2.130' if action == 'upgrade' else None,
                     'candidateVersion': '0.2.131', 'actions': [{'id': action, 'enabled': True}]}
@@ -226,97 +213,11 @@ class AppUpdateTests(unittest.TestCase):
                             return 202, {'operation_id': 'op-1'}
                         return 200, {'status': 'succeeded'}
                     studio.request.side_effect = respond
-                    call = A.studio_install if action == 'install' else A.studio_upgrade
+                    call = A.studio_install
                     with contextlib.redirect_stdout(io.StringIO()):
                         rc = call({}, 'image-mcp', work, True, 10, **pins)
                     self.assertEqual(rc, 0 if section == 'ok' else 1)
                     self.assertEqual(len(sent), 1 if section == 'ok' else 0)
-
-    def test_force_upgrade_requires_same_basis_and_candidate_digest(self):
-        st = mock.Mock()
-        view = command_view({'appId': 'image-mcp', 'installedVersion': '0.2.130',
-                             'candidateVersion': '0.2.131', 'cardKey': 'card', 'bindingRevision': DIGEST,
-                             'upgradeBlocked': {'appVersion': '0.2.131', 'forceBasisOperationId': 'op-a'}})
-        card = view['items'][0]
-        body = A.prepare_body(card, 'req', force=True)
-        cmd = prepared(body, 'image-mcp', '0.2.131')
-        st.request.return_value = 200, cmd
-        for basis in (None, 'op-b', 'op-a'):
-            with self.subTest(basis=basis), contextlib.redirect_stdout(io.StringIO()):
-                cmd['expected']['forceBasisOperationId'] = basis
-                result = A.checked_prepare(st, view, card, body, '0.2.131', DIGEST)
-                self.assertEqual(result is not None, basis == 'op-a')
-        card.pop('helm')
-        st.reset_mock()
-        with contextlib.redirect_stdout(io.StringIO()):
-            self.assertIsNone(A.checked_prepare(st, view, card, body, '0.2.131', DIGEST))
-        st.request.assert_not_called()
-
-    def test_wait_candidate_seconds_all_branches(self):
-        env = {'STUDIO_URL': 'https://studio.example', 'STUDIO_USERNAME': 'u', 'STUDIO_PASSWORD': 'p'}
-        no_cand = {'appId': 'chatgpt', 'cardKey': 'installation:x', 'bindingRevision': 'sha256:' + 'a' * 64,
-                   'installedVersion': '0.1.23', 'candidateVersion': '0.1.23', 'service': {'state': 'ready'},
-                   'actions': [], 'operation': {'status': 'succeeded'}}
-        ready_cand = no_cand | {'candidateVersion': '0.1.24', 'actions': [{'id': 'upgrade', 'enabled': True}]}
-        busy_cand = no_cand | {'operation': {'status': 'running'}}
-
-        # 1. Default 0: immediate fail, 0 submits, 0 sleeps
-        with tempfile.TemporaryDirectory() as d, mock.patch.object(A, 'Studio') as studio_cls, mock.patch.object(A.time, 'sleep') as sleep_mock:
-            st = studio_cls.return_value
-            st.view.return_value = {'items': [no_cand]}
-            rc = A.studio_upgrade(env, 'chatgpt', d, apply=True, poll_seconds=30, wait_candidate_seconds=0)
-            self.assertEqual(rc, 1)
-            st.request.assert_not_called()
-            sleep_mock.assert_not_called()
-
-        # 2. Candidate appears during wait -> single submit
-        with tempfile.TemporaryDirectory() as d, mock.patch.object(A, 'Studio') as studio_cls, mock.patch.object(A.time, 'sleep'):
-            st = studio_cls.return_value
-            st.view.side_effect = [{'items': [no_cand]}, command_view(ready_cand)]
-            st.request.side_effect = responses('chatgpt', '0.1.24',
-                (202, {'operation_id': 'op-1'}),
-                (200, {'status': 'succeeded', 'phase': 'done'}),
-            )
-            rc = A.studio_upgrade(env, 'chatgpt', d, apply=True, poll_seconds=30, wait_candidate_seconds=15, target_version='0.1.24')
-            self.assertEqual(rc, 0)
-            submit_calls = [c for c in st.request.call_args_list if c.args[:2] == ('POST', '/studio/appcenter/v1/commands')]
-            self.assertEqual(len(submit_calls), 1)
-
-        # 3. Timeout waiting for candidate -> 0 submits, returns 1
-        with tempfile.TemporaryDirectory() as d, mock.patch.object(A, 'Studio') as studio_cls, \
-             mock.patch.object(A.time, 'sleep'), mock.patch.object(A.time, 'monotonic', side_effect=[0.0, 0.0, 11.0]):
-            st = studio_cls.return_value
-            st.view.return_value = {'items': [no_cand]}
-            rc = A.studio_upgrade(env, 'chatgpt', d, apply=True, poll_seconds=30, wait_candidate_seconds=10)
-            self.assertEqual(rc, 1)
-            st.request.assert_not_called()
-
-        # 4. Other blocker (OPERATION_IN_PROGRESS) -> fail fast, 0 sleeps, 0 submits
-        with tempfile.TemporaryDirectory() as d, mock.patch.object(A, 'Studio') as studio_cls, mock.patch.object(A.time, 'sleep') as sleep_mock:
-            st = studio_cls.return_value
-            st.view.return_value = {'items': [busy_cand]}
-            rc = A.studio_upgrade(env, 'chatgpt', d, apply=True, poll_seconds=30, wait_candidate_seconds=30)
-            self.assertEqual(rc, 1)
-            st.request.assert_not_called()
-            sleep_mock.assert_not_called()
-
-        # 5. Dry-run (apply=False) after candidate appears -> 0 submits, returns 0
-        with tempfile.TemporaryDirectory() as d, mock.patch.object(A, 'Studio') as studio_cls, mock.patch.object(A.time, 'sleep'):
-            st = studio_cls.return_value
-            st.view.side_effect = [{'items': [no_cand]}, command_view(ready_cand)]
-            rc = A.studio_upgrade(env, 'chatgpt', d, apply=False, poll_seconds=30, wait_candidate_seconds=15)
-            self.assertEqual(rc, 0)
-            st.request.assert_not_called()
-
-        # 6. Existing state file -> resumes without calling view or submitting
-        with tempfile.TemporaryDirectory() as d, mock.patch.object(A, 'Studio') as studio_cls, mock.patch.object(A.time, 'sleep'):
-            with open(os.path.join(d, 'chatgpt.operation.json'), 'w', encoding='utf-8') as handle:
-                json.dump({'operationId': 'op-existing', 'from': '0.1.23', 'to': '0.1.24'}, handle)
-            st = studio_cls.return_value
-            st.request.return_value = (200, {'status': 'succeeded', 'phase': 'done'})
-            rc = A.studio_upgrade(env, 'chatgpt', d, apply=True, poll_seconds=30, wait_candidate_seconds=30)
-            self.assertEqual(rc, 0)
-            st.view.assert_not_called()
 
     def test_channel_history_requires_comparable_counts(self):
         base = {'app': 'apimart', 'category': 'channel', 'installationId': 'inst-1',
@@ -763,42 +664,6 @@ class AppUpdateTests(unittest.TestCase):
         self.assertNotIn(home, out['detail'])
         self.assertIn('%USERPROFILE%', out['detail'])
 
-    def test_studio_upgrade_recovers_502_submission_unknown(self):
-        self._check_unknown_submission(502)
-
-    def test_studio_upgrade_recovers_503_submission_unknown(self):
-        self._check_unknown_submission(503)
-
-    def _check_unknown_submission(self, status):
-        env = {'STUDIO_URL': 'https://studio.example', 'STUDIO_USERNAME': 'u', 'STUDIO_PASSWORD': 'p'}
-        before_card = {
-            'appId': 'resources', 'cardKey': 'installation:r', 'bindingRevision': 'sha256:' + 'f' * 64,
-            'installedVersion': '0.1.10', 'candidateVersion': '0.1.12', 'service': {'state': 'ready'},
-            'actions': [{'id': 'upgrade', 'enabled': True}],
-            'operation': {'operationId': 'op-old', 'status': 'succeeded'},
-        }
-        after_card = before_card | {'operation': {'operationId': 'op-recovered', 'status': 'running'}}
-        with tempfile.TemporaryDirectory() as d, mock.patch.object(A, 'Studio') as studio_cls, mock.patch.object(A.time, 'sleep'):
-            st = studio_cls.return_value
-            st.view.side_effect = [command_view(before_card), {'items': [after_card]}]
-            def respond(method, path, body=None):
-                if path.endswith('/prepare'):
-                    return 200, prepared(body, 'resources', '0.1.12')
-                if method == 'POST':
-                    self.receipt = body['prepared']['command']
-                    return status, {'code': 'APPCENTER_SUBMISSION_UNKNOWN'}
-                return 200, {**self.receipt, 'operation_id': 'op-recovered',
-                             'status': 'succeeded', 'phase': 'completed'}
-            st.request.side_effect = respond
-            rc = A.studio_upgrade(env, 'resources', d, apply=True, poll_seconds=30, target_version='0.1.12')
-            self.assertEqual(rc, 0)
-            with open(os.path.join(d, 'resources.operation.json'), encoding='utf-8') as f:
-                saved = json.load(f)
-            self.assertEqual(saved['operationId'], 'op-recovered')
-            submits = [call for call in st.request.call_args_list
-                       if call.args[:2] == ('POST', '/studio/appcenter/v1/commands')]
-            self.assertEqual(len(submits), 1)
-
     def test_recovery_rejects_foreign_receipts(self):
         st = mock.Mock()
         st.view.return_value = {'items': [{'appId': 'image-mcp', 'operation': {'operationId': 'other'}}]}
@@ -811,74 +676,63 @@ class AppUpdateTests(unittest.TestCase):
                 self.assertIsNone(A._recover_unknown_submission(st, cmd, 'old'))
         self.assertTrue(all(call.args[0] == 'GET' for call in st.request.call_args_list))
 
-    def test_studio_upgrade_falls_back_to_v2_on_v1_binding_changed(self):
-        digest = 'sha256:' + '2' * 64
-        v1_card = {
-            'appId': 'image-mcp',
-            'cardKey': 'installation:inst-1',
-            'bindingRevision': 'sha256:' + 'a' * 64,
-            'installedVersion': '0.3.4',
-            'candidateVersion': '0.3.6',
-            'serviceState': 'ready',
-            'status': 'READY',
-            'installation': {'installationId': 'inst-1', 'revision': 56},
-            'helm': {'manifestDigest': digest},
-            'actions': [{'id': 'upgrade', 'enabled': True}],
-            'lastOperation': {'operationId': 'op-prev', 'status': 'succeeded'},
-        }
-        v1_view = {'scope': {'organizationId': 'org-1', 'stationId': 'sta-1'}, 'items': [v1_card]}
-        v2_view = {'items': [{
-            'appId': 'image-mcp',
-            'cardKey': 'image-mcp',
-            'revision': 'sha256:' + 'b' * 64,
-            'candidateVersion': '0.3.6',
-            'actions': [{'kind': 'upgrade', 'enabled': True}],
-        }]}
-        st = mock.Mock()
-        st.view.return_value = v1_view
-        v2_payloads = []
-
-        def fake_request(method, path, body=None):
-            if method == 'POST' and path == '/studio/appcenter/v1/commands/prepare':
-                return 200, {
-                    'schemaVersion': 1,
-                    'command': {
-                        'app_id': 'image-mcp',
-                        'app_version': '0.3.6',
-                        'request_id': body['requestId'],
-                        'idempotency_key': body['idempotencyKey'],
-                        'action': 'upgrade',
-                        'organization_id': 'org-1',
-                        'station_id': 'sta-1',
-                    },
-                    'expected': {
-                        'appVersion': '0.3.6',
-                        'releaseDigest': digest,
-                        'installationId': 'inst-1',
-                        'installationRevision': 56,
-                    },
-                }
-            if method == 'POST' and path == '/studio/appcenter/v1/commands':
-                return 409, {'code': 'APPCENTER_BINDING_CHANGED', 'requestId': 'req-409'}
-            if method == 'GET' and path == '/studio/appcenter/v2/view':
-                return 200, v2_view
-            if method == 'POST' and path == '/studio/appcenter/v2/commands':
-                v2_payloads.append(body)
-                return 202, {'schemaVersion': 2, 'status': 'accepted', 'operationId': 'op-v2-1'}
-            if method == 'GET' and path == '/api/operations/op-v2-1':
-                return 200, {'operation_id': 'op-v2-1', 'status': 'succeeded', 'phase': 'completed', 'error': None}
-            raise AssertionError(f'unexpected {method} {path}')
-
-        st.request.side_effect = fake_request
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(A, 'Studio', return_value=st):
-            rc = A.studio_upgrade({}, 'image-mcp', tmp, apply=True, poll_seconds=5,
-                                  target_version='0.3.6', manifest_digest=digest)
-        self.assertEqual(rc, 0)
-        self.assertEqual(len(v2_payloads), 1)
-        self.assertEqual(v2_payloads[0]['schemaVersion'], 2)
-        self.assertEqual(v2_payloads[0]['cardKey'], 'image-mcp')
-        self.assertEqual(v2_payloads[0]['action'], 'upgrade')
-        self.assertEqual(v2_payloads[0]['targetVersion'], '0.3.6')
+    def test_single_upgrade_mcp(self):
+        for scenario in ('preview', 'busy', 'unknown', 'idle', 'wait', 'lost', 'rejected', 'foreign', 'changed', 'missing'):
+            with self.subTest(scenario=scenario), tempfile.TemporaryDirectory() as d, mock.patch.object(A, 'studio_mcp') as connect:
+                output = io.StringIO()
+                phases = []
+                saved = {}
+                def tool(name, params):
+                    if name == 'studio.discover_tools':
+                        return {'tools': [] if scenario == 'missing' else [{'name':'appcenter.upgrade'}]}, False
+                    self.assertEqual(name, 'studio.invoke_tool')
+                    args = params['arguments']
+                    phase = args['phase']
+                    phases.append(phase)
+                    if phase == 'preview':
+                        activity = {'state':'busy', 'count':3}
+                        if scenario == 'idle':
+                            activity = {'state':'idle', 'count':0}
+                        if scenario == 'unknown':
+                            activity = {'state':'unknown', 'count':None}
+                        return {'activity':activity, 'checkedAt':'now', 'currentVersion':'1.0.0', 'cardKey':'image-mcp',
+                                'targetVersion':'1.0.1', 'installationId':'i', 'expectedRevision':'rev', 'previewToken':'secret-ref',
+                                'manifestDigest':DIGEST if scenario != 'changed' else 'invalid', 'packageDigest':DIGEST}, False
+                    if phase == 'apply':
+                        self.assertIn('notice', output.getvalue())
+                        self.assertNotIn('force', args)
+                        with open(os.path.join(d,'image-mcp.upgrade.json'),encoding='utf-8') as handle:
+                            saved.update(json.load(handle))
+                        self.assertEqual(saved['idempotencyKey'], args['idempotencyKey'])
+                        self.assertNotIn('secret-ref', str(saved))
+                        if scenario == 'lost':
+                            raise TimeoutError()
+                        if scenario == 'rejected':
+                            return {'code':'UPGRADE_REJECTED'}, True
+                        return {'operationId':'op'}, False
+                    self.assertEqual(phase, 'status')
+                    if scenario == 'lost':
+                        self.assertEqual(args['idempotencyKey'],saved['idempotencyKey'])
+                        return {}, True
+                    return {'installationId':'i', 'manifestDigest':DIGEST, 'installedVersion':'1.0.1', 'installationState':'installed',
+                            'operation':{'operation_id':'other' if scenario=='foreign' else 'op', 'app_id':'image-mcp',
+                                         'app_version':'1.0.1', 'status':'succeeded'}}, False
+                connect.return_value.tool.side_effect = tool
+                def run():
+                    return A.studio_upgrade({}, 'image-mcp', d, scenario!='preview', 0,
+                                            require_idle=scenario in ('wait','idle'), target_version='1.0.1', manifest_digest=DIGEST)
+                with contextlib.redirect_stdout(output):
+                    if scenario in ('changed','foreign','missing'):
+                        with self.assertRaises(RuntimeError):
+                            run()
+                    else:
+                        self.assertEqual(run(), int(scenario in ('wait','lost','rejected')))
+                    if scenario == 'lost':
+                        self.assertEqual(run(),1)
+                        self.assertEqual(phases,['preview','apply','status','status'])
+                    if scenario in ('preview','wait','changed','missing'):
+                        self.assertNotIn('apply',phases)
+                self.assertNotIn('secret-ref', output.getvalue())
 
 
 if __name__ == '__main__':

@@ -275,6 +275,18 @@ def resolve(call, project_id=None, *, world_draft_id=None, path=None, artifact_i
         return info
 
 
+def _download_lock_key(path):
+    key = os.path.normcase(str(Path(path).resolve()))
+    # Windows can retain the extended prefix if a parent appears during
+    # resolution. Normalize only the lock identity, never the path used for I/O.
+    if os.name == "nt":
+        if key.startswith("\\\\?\\unc\\"):
+            return "\\\\" + key[8:]
+        if key.startswith("\\\\?\\") and key[5:7] == ":\\":
+            return key[4:]
+    return key
+
+
 def download(call, get, path, artifact_id, *, project_id=None, revision_id=None,
              world_draft_id=None, world_draft_revision_id=None, expected=None, validate=None):
     """get(relative_path, stream, size) uses the authenticated host, without redirects."""
@@ -307,6 +319,6 @@ def download(call, get, path, artifact_id, *, project_id=None, revision_id=None,
         check(callable(get), "authorized download unavailable")
         get(target, stream, info["size"])
 
-    with _serialize(["download", os.path.normcase(str(Path(path).resolve()))]):
+    with _serialize(["download", _download_lock_key(path)]):
         original, meta = download_pair(path, info, fetch, validate=validate)
     return dict(info, path=original, sidecar=meta)

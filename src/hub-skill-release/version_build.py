@@ -268,6 +268,7 @@ def build(root, recipe_name, skill_id, version, locks, *, allow_dirty=False, dep
     guides = {name: render_guide(name, common.sha(package)) for name in ('Install.md', 'USER-SKILLS.md')}
     for name in ('src/hub-skill-release/build.py', 'src/hub-skill-release/version_build.py', 'src/hub-skill-release/public_projection.py'):
         source(name)
+    common.require(0 < len(captured) <= common.MAX_ENTRIES, 'source file count limit exceeded')
     lock = common.encoded({'schema_version': SCHEMA, 'release_id': source_id, 'source_repository': state,
                            'files': {name: common.record(data) for name, data in sorted(captured.items())}})
     pack = {'id': skill_id, 'version': version, 'requires': item['requires'], 'dependency_locks': locked,

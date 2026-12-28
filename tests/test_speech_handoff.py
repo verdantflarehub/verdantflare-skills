@@ -44,6 +44,19 @@ class HandoffTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 handoff.plan("listen", fixture(0) | change)
 
+    def test_untrusted_handoff_fields(self):
+        for action in ("listen", "music", "video"):
+            for value in ({"bytes": [1, 2]}, "https://example.invalid/sample.wav",
+                          "data:audio/wav;base64,AA==", TASK + " "):
+                doc = fixture(0)
+                doc["task_id"] = doc["result"]["task_id"] = value
+                with self.assertRaises(ValueError):
+                    handoff.plan(action, doc)
+            for purpose in ("file:///sample.wav", "use HTTPS://example.invalid/sample.wav",
+                            "use data:audio/wav;base64,AA=="):
+                with self.assertRaises(ValueError):
+                    handoff.plan(action, fixture(0) | {"purpose": purpose})
+
     def test_pending_only_listen(self):
         doc = fixture(1)
         doc["result"]["listening_review"] = "pending"

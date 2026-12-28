@@ -42,6 +42,15 @@ class VersionBuildTests(unittest.TestCase):
         self.assertNotEqual(v.release_id('skill-one', '1.0.0'), v.release_id('skill-two', '1.0.0'))
         self.assertEqual(len(v.release_id('x' * 63, '1.0.0')), 64)
 
+    def test_source_count_includes_build_tools_and_guides(self):
+        with zipfile.ZipFile(io.BytesIO(self.build())) as archive:
+            count = len(json.loads(archive.read('candidate/source-lock.json'))['files'])
+        with patch.object(v.common, 'MAX_ENTRIES', count):
+            self.build()
+        with patch.object(v.common, 'MAX_ENTRIES', count - 1):
+            with self.assertRaisesRegex(ValueError, 'source file count'):
+                self.build()
+
     def test_only_target_linted_and_packaged(self):
         self.recipe['skills'].append({'id': 'unrelated-broken', 'requires': ['missing'], 'files': ['SKILL.md']})
         (self.root / 'recipe.json').write_text(json.dumps(self.recipe))

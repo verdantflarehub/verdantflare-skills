@@ -24,6 +24,14 @@ spec.loader.exec_module(b)
 
 
 class ArchiveIdentityTests(unittest.TestCase):
+    def test_archive_entry_limit(self):
+        files = {f'input/{i}.md': b'x' for i in range(1024)}
+        with zipfile.ZipFile(io.BytesIO(b.zip_bytes(files))) as archive:
+            self.assertEqual(len(archive.infolist()), 1024)
+        files['extra.md'] = b'x'
+        with self.assertRaisesRegex(ValueError, 'archive entry'):
+            b.zip_bytes(files)
+
     def test_release_zip_is_independent_of_host(self):
         class WindowsInfo(zipfile.ZipInfo):
             def __init__(self, *args, **kwargs):
