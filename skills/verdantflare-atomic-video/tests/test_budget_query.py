@@ -13,6 +13,58 @@ import video_client as client
 
 
 class BudgetQueryTests(unittest.TestCase):
+    def test_muse_free_receipt_requires_exact_basis(self):
+        basis = dict(route="muse", model="muse-video-2", aspect_ratio="16:9", duration_seconds=5, mode="image_to_video")
+        args = dict(basis, references={"images": [{"purpose": "first_frame", "artifact_id": "fixed"}]})
+        basis.update(reference_count=1, count=1)
+        receipt = dict(tool="video.create", status="free", items=[], reason=None,
+                       points=None, basis=basis, estimated_at="2026-12-28T00:00:00Z")
+        self.assertTrue(client.valid_budget_reply(receipt, receipt["tool"]))
+        client._check_muse_quote(args, receipt)
+        for key in basis:
+            for value in (None, "other", True):
+                changed = dict(basis)
+                if value is None:
+                    del changed[key]
+                else:
+                    changed[key] = value
+                with self.subTest(key=key, value=value), self.assertRaises(client.ClientError):
+                    client._check_muse_quote(args, dict(receipt, basis=changed))
+        for change in (dict(reason="unknown"), dict(points="0"), dict(items=[dict(source="muse")]),
+                       dict(status="unknown")):
+            with self.assertRaises(client.ClientError):
+                client._check_muse_quote(args, dict(receipt, **change))
+
+    def test_muse_quote_is_bound_to_personal_channel(self):
+        values = {"model": "Muse Video 2", "prompt": "test"}
+        args = client._muse_quote_arguments(values)
+        for name in ("Muse", " MUSE-VIDEO-2 ", "muse video 2"):
+            self.assertEqual(client._muse_quote_arguments(dict(values, model=name, route="Muse")), args)
+        external = dict(model="muse-video-2-ext", route="apimart")
+        self.assertEqual(client._muse_quote_arguments(external), external)
+        self.assertEqual(args, dict(prompt="test", model="muse-video-2", route="muse"))
+        self.assertNotIn("route", values)
+        with self.assertRaises(client.ClientError):
+            client._muse_quote_arguments(dict(values, route="apimart"))
+        with self.assertRaises(client.ClientError):
+            client._muse_quote_arguments(dict(values, route="muse", model="other"))
+        receipt = dict(basis={"route": "muse"}, items=[dict(source="muse")])
+        receipt["basis"]["reference_count"] = 0
+        client._check_muse_quote(args, receipt)
+        referenced = dict(args, references={"images": [{"purpose": "first_frame"}]})
+        with self.assertRaises(client.ClientError):
+            client._check_muse_quote(referenced, receipt)
+        client._check_muse_quote(referenced, dict(receipt, basis=dict(receipt["basis"], reference_count=1)))
+        for change in (dict(duration_seconds=5), dict(aspect_ratio="16:9")):
+            with self.assertRaises(client.ClientError):
+                client._check_muse_quote(dict(args, **change), receipt)
+        for changed in (dict(basis={"route": "other"}), dict(items=[]),
+                        dict(items=[dict(source="apimart")]), dict(basis={"route": "muse", "model": "other"})):
+            with self.assertRaises(client.ClientError):
+                client._check_muse_quote(args, dict(receipt, **changed))
+        with self.assertRaisesRegex(client.ClientError, "未提交"):
+            client.generate_mcp(None, SimpleNamespace(model="muse-video-2"))
+
     def test_budget_receipt_agreement(self):
         receipt = {"basis": {"count": 1}, "items": [{"amount": "1.00"}]}
         good = json.dumps(receipt, sort_keys=True)

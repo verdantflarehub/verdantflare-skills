@@ -13,6 +13,63 @@ import image_client as client
 
 
 class BudgetQueryTests(unittest.TestCase):
+    def test_muse_free_set_requires_actual_prompt_count(self):
+        args = dict(engine="muse", model="muse-image-2", prompts=["a", "b"])
+        receipt = dict(tool="image.create_set", status="free", items=[], reason=None,
+                       points=None, basis=dict(engine="muse", model="muse-image-2", count=1, reference_count=0))
+        with self.assertRaises(client.ImageClientError):
+            client._check_muse_quote(args, receipt)
+        client._check_muse_quote(args, dict(receipt, basis=dict(receipt["basis"], count=2)))
+
+    def test_muse_free_receipt_requires_exact_basis(self):
+        basis = dict(engine="muse", model="muse-image-2", aspect_ratio="16:9", resolution="2k")
+        args = dict(basis, reference_artifact_ids=["fixed"])
+        basis.update(reference_count=1, count=1)
+        receipt = dict(tool="image.create", status="free", items=[], reason=None,
+                       points=None, basis=basis, estimated_at="2026-12-28T00:00:00Z")
+        self.assertTrue(client.valid_budget_reply(receipt, receipt["tool"]))
+        client._check_muse_quote(args, receipt)
+        for key in basis:
+            for value in (None, "other", True):
+                changed = dict(basis)
+                if value is None:
+                    del changed[key]
+                else:
+                    changed[key] = value
+                with self.subTest(key=key, value=value), self.assertRaises(client.ImageClientError):
+                    client._check_muse_quote(args, dict(receipt, basis=changed))
+        for change in (dict(reason="unknown"), dict(points="0"), dict(items=[dict(source="muse")]),
+                       dict(status="unknown")):
+            with self.assertRaises(client.ImageClientError):
+                client._check_muse_quote(args, dict(receipt, **change))
+
+    def test_muse_quote_is_bound_to_personal_channel(self):
+        values = {"model": "Muse Image 2", "prompt": "test"}
+        args = client._muse_quote_arguments(values)
+        for name in ("Muse", " MUSE-IMAGE-2 ", "muse image 2"):
+            self.assertEqual(client._muse_quote_arguments(dict(values, model=name, engine="Muse")), args)
+        external = dict(model="muse-image-2-ext", engine="apimart")
+        self.assertEqual(client._muse_quote_arguments(external), external)
+        self.assertEqual(args, dict(prompt="test", model="muse-image-2", engine="muse"))
+        self.assertNotIn("engine", values)
+        with self.assertRaises(client.ImageClientError):
+            client._muse_quote_arguments(dict(values, engine="apimart"))
+        with self.assertRaises(client.ImageClientError):
+            client._muse_quote_arguments(dict(values, engine="muse", model="other"))
+        receipt = dict(basis={"engine": "muse"}, items=[dict(source="muse")])
+        receipt["basis"]["reference_count"] = 0
+        client._check_muse_quote(args, receipt)
+        referenced = dict(args, reference_artifact_ids=["fixed"])
+        with self.assertRaises(client.ImageClientError):
+            client._check_muse_quote(referenced, receipt)
+        client._check_muse_quote(referenced, dict(receipt, basis=dict(receipt["basis"], reference_count=1)))
+        for changed in (dict(basis={"engine": "other"}), dict(items=[]),
+                        dict(items=[dict(source="apimart")]), dict(basis={"engine": "muse", "model": "other"})):
+            with self.assertRaises(client.ImageClientError):
+                client._check_muse_quote(args, dict(receipt, **changed))
+        with self.assertRaisesRegex(client.ImageClientError, "未提交"):
+            client.cmd_generate(SimpleNamespace(model="muse-image-2"))
+
     def test_budget_receipt_agreement(self):
         receipt = {"basis": {"count": 1}, "items": [{"amount": "1.00"}]}
         good = json.dumps(receipt, sort_keys=True)

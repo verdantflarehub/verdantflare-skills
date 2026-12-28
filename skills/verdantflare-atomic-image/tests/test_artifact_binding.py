@@ -28,6 +28,85 @@ class BindTests(unittest.TestCase):
         tool.start()
         self.addCleanup(tool.stop)
 
+    def test_muse_attention_stops_wait_and_status(self):
+        for phase in ("muse_acceptance_unknown", "muse_collection_failed"):
+            for wait in (True, False):
+                state = dict(task_id="original", project_id=PROJECT, engine="muse", phase=phase, status="running")
+                with self.subTest(phase=phase, wait=wait), patch.object(
+                        client, "call_mcp_tool", side_effect=[state, AssertionError("extra poll")]) as read, patch.object(
+                        client.time, "sleep", side_effect=AssertionError("unexpected sleep")):
+                    with self.assertRaisesRegex(client.ImageClientError, "original"):
+                        client.poll_task_completion(URL, "token", "original", PROJECT, use_long_poll=wait)
+                    self.assertEqual([c.args[2] for c in read.call_args_list],
+                                     ["image.wait" if wait else "image.status"])
+
+    def test_muse_poll_rechecks_task_project_and_engine(self):
+        state = dict(task_id="original", project_id=PROJECT, engine="muse", phase="muse_running", status="running")
+        for changed in (dict(engine="other"), dict(engine=None), dict(project_id="other"), dict(task_id="other")):
+            with self.subTest(changed=changed), patch.object(
+                    client, "call_mcp_tool", side_effect=[state, dict(state, **changed)]) as read:
+                with self.assertRaisesRegex(client.ImageClientError, "不匹配"):
+                    client.poll_task_completion(URL, "token", "original", PROJECT)
+                self.assertEqual([c.args[2] for c in read.call_args_list], ["image.wait", "image.wait"])
+
+    def test_muse_result_requires_same_project_and_channel(self):
+        status = dict(task_id="original", status="completed", project_id=PROJECT, engine="muse")
+        info = self.info()
+        result = dict(task_id="original", status="completed", outputs=[dict(info, index=0)])
+        for changed in (result, dict(result, project_id=PROJECT, engine="apimart")):
+            with self.subTest(changed=changed), patch.object(client, "call_mcp_tool", return_value=changed), \
+                    patch.object(client, "record_outputs") as record:
+                with self.assertRaises(client.ImageClientError):
+                    client._merge_completed_status_and_result(URL, "token", "original", status, PROJECT)
+                record.assert_not_called()
+
+    def test_muse_registered_image_recovery(self):
+        info = self.info()
+        slot = dict(index=0, artifact_id=ID, sha256=info["sha256"], size_bytes=info["size"],
+                    station_receipt=info, media_type="image/png", delivery="validated")
+        result = dict(slot, task_id="original", project_id=PROJECT, status="completed",
+                      outputs=[slot], received_count=1, available_count=1)
+        for changes in ({}, dict(task_id="other"), dict(project_id="other"), dict(available_count=2),
+                        dict(station_receipt=dict(info, size=1)),
+                        dict(outputs=[dict(slot, station_receipt=dict(info, sha256="a" * 64))]),
+                        dict(outputs=[dict(slot, artifact_id="latest")])):
+            with self.subTest(changes=changes), patch.object(
+                    client, "call_mcp_tool", return_value=dict(result, **changes)) as read, patch.object(
+                    client, "record_outputs") as record:
+                args = (URL, "token", "original", dict(task_id="original", status="completed", engine="muse", project_id=PROJECT), PROJECT)
+                if changes:
+                    with self.assertRaises(client.ImageClientError):
+                        client._merge_completed_status_and_result(*args)
+                    record.assert_not_called()
+                else:
+                    recovered = client._merge_completed_status_and_result(*args)
+                    self.assertEqual(recovered["outputs"], [dict(info, index=0)])
+                    record.assert_called_once()
+                read.assert_called_once_with(URL, "token", "image.result", {"task_id": "original"}, timeout=30.0)
+
+    def test_muse_download_validates_before_publishing(self):
+        target = (f"/v2/artifacts/{ID[5:]}/content?store_id={PROJECT}&artifact_id={PROJECT}"
+                  f"&project_id={PROJECT}&project_revision_id={PROJECT}")
+        for data, mime in [(b"not an image", "image/png"), (HEADER, "image/webp"),
+                           (HEADER[:-4] + bytes(4), "image/png"), (b"\xff\xd8XX", "image/jpeg")]:
+            self.path.write_bytes(data)
+            hit = dict(self.info(), status="hit", content_path=target, mime=mime)
+            for cached in (False, True):
+                dest = Path(self.enterContext(tempfile.TemporaryDirectory())) / "download.png"
+                if cached:
+                    dest.write_bytes(data)
+                before = set(dest.parent.iterdir())
+                with self.subTest(mime=mime, cached=cached), patch.object(
+                        client, "call_mcp_tool", return_value=hit), patch.object(
+                        client.Studio, "__init__", return_value=None), patch.object(
+                        client.Studio, "get", side_effect=lambda _, stream, size: stream.write(data)) as get:
+                    with self.assertRaises(client.ImageClientError):
+                        client.download_artifact(URL, "token", ID, dest, project_id=PROJECT, revision_id=PROJECT)
+                    self.assertEqual(get.call_count, int(not cached))
+                    self.assertEqual(set(dest.parent.iterdir()), before)
+                    if cached:
+                        self.assertEqual(dest.read_bytes(), data)
+
     def info(self):
         data = self.path.read_bytes()
         return dict(artifact_id=self.ident, size=len(data), sha256=hashlib.sha256(data).hexdigest())

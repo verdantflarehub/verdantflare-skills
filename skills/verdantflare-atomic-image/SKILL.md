@@ -1,6 +1,6 @@
 ---
 name: verdantflare-atomic-image
-description: 用户选择 VF 图像制作时，通过 VerdantFlare Image MCP 执行文生图（T2I）、图生图/多参考编辑（I2I）与遮罩局部重绘（Inpaint），支持按场景指定逻辑模型（默认 GPT Image 2.6，可选 Nano Banana 3 / Grok / Midjourney V9（MJ9）与 v8.2 & Niji 8 / MOSS-Image），内部自动映射对应渠道并执行像素核验与 K09 内容分级。
+description: 含 Muse Image 2 个人渠道只读报价。用户选择 VF 图像制作时，通过 VerdantFlare Image MCP 执行文生图（T2I）、图生图/多参考编辑（I2I）与遮罩局部重绘（Inpaint），支持按场景指定逻辑模型（默认 GPT Image 2.6，可选 Nano Banana 3 / Grok / Midjourney V9（MJ9）与 v8.2 & Niji 8 / MOSS-Image），内部自动映射对应渠道并执行像素核验与 K09 内容分级。
 ---
 
 # VerdantFlare Image
@@ -24,6 +24,8 @@ description: 用户选择 VF 图像制作时，通过 VerdantFlare Image MCP 执
 V9 出图后需要局部精修时，固定单张候选，按[会员选区入口](references/03.inpaint.entrypoint.md#21-midjourney-会员选区)调用 V8.2 选区参考编辑。人物换脸优先按 02 第 3.4、3.5 节走 GPT Image。先核对组合能力，严禁缺遮罩改发整图。
 
 **MJ9 会员渠道**先查 `image.capabilities`，显式使用 `engine=midjourney`、`model=midjourney-v9`。所有 MJ 请求均省略 `speed`，速度由 Studio 账号策略管理。省略引擎会走 APIMart。按[渠道参数](references/channels.md)核对账号、预算和四张候选，不自动换档、转单或重提。精简网关通过 `studio.discover_tools` 发现 `image.create` 并用 `studio.invoke_tool` 调用。
+
+**Muse 个人渠道**目前仅支持只读报价。指定 `engine=muse` 和 `model=muse-image-2`，先核对 `image.capabilities`。改图用 image.edit，底图和参考图分别按固定版本传入。用下方 budget 查询实际操作。积分未知时停在报价，零积分无需确认，正积分须获本次批准。未开放执行时说明原因，不切换其他渠道。登录和官网代理仅由 Muse App 管理。
 
 ## 2. 能力清单与按任务读取
 

@@ -565,6 +565,8 @@ def _check_h3_start(request, reply, *, preflight):
 
 def generate_mcp(config: MCPConfig, args: argparse.Namespace) -> dict[str, Any]:
     reject_controls(vars(args))
+    if _personal_muse(vars(args)):
+        raise ClientError("Muse Video 2 目前仅支持报价，未提交生成请求")
     if any((args.image, args.image_url, args.video, args.video_url, args.audio, args.audio_url)):
         raise ClientError("Use Artifact to obtain fixed versions, then pass --*-ref")
     if args.output or args.watermark or not args.generate_audio:
@@ -1103,13 +1105,29 @@ def download_mcp_result(config, result, output, *, revision_id=None, project_id=
                                         sidecar=str(pair["sidecar"]))}
 
 
-def resume_mcp(config: MCPConfig, task_id: str, poll_interval: float, timeout: float) -> dict[str, Any]:
+def resume_mcp(config: MCPConfig, task_id: str, poll_interval: float, timeout: float,
+               *, route: str | None = None) -> dict[str, Any]:
     task_id = _validate_mcp_task_id(task_id)
     if poll_interval < 1 or timeout < poll_interval:
         raise ClientError("poll interval and timeout are invalid")
     deadline = time.monotonic() + timeout
+    first_project = None
+    first_service = "muse" if route == "muse" else None
     while True:
         current = mcp_status(config, task_id)
+        service = current.get("service")
+        if first_service is None:
+            first_service = service
+        if (service == "muse" or first_service == "muse") and service != first_service:
+            raise ProtocolError("Video status changed Muse channel")
+        if service == "muse":
+            project = current.get("project_id")
+            if not isinstance(project, str) or not project.strip() or (
+                    first_project is not None and project != first_project):
+                raise ProtocolError("Missing or changed Muse project")
+            first_project = project
+        if service == "muse" and current.get("stage") in ("muse_acceptance_unknown", "muse_collection_failed"):
+            return {**current, "needs_attention": True, "task_id": task_id}
         state = current.get("status")
         delivery = current.get("delivery")
         if delivery is not None:
@@ -1125,6 +1143,8 @@ def resume_mcp(config: MCPConfig, task_id: str, poll_interval: float, timeout: f
         if state == "succeeded" and (delivery is None or delivery["status"] == "succeeded"):
             final = _fixed_id(delivery.get("final_artifact_id")) if delivery is not None else None
             resolved = mcp_result(config, task_id)
+            if (service == "muse" or resolved.get("service") == "muse") and resolved.get("service") != service:
+                raise ProtocolError("Video result changed Muse channel")
             if resolved.get("status") != "succeeded" or any(
                 current.get(key) and current[key] != resolved.get(key) for key in ("project_id", "order_id")
             ):
@@ -2299,6 +2319,51 @@ def reject_controls(values):
         raise ClientError("unsupported_parameter: " + sorted(removed)[0] + ". Use video.budget before approval.")
 
 
+def _personal_muse(values):
+    selector = str(values.get("route") or "").strip().lower()
+    model = str(values.get("model") or "").strip().lower()
+    return selector == "muse" or model in ("muse", "muse-video-2", "muse video 2")
+
+
+def _muse_quote_arguments(values):
+    if not _personal_muse(values):
+        return values
+    channel = str(values.get("route") or "").strip().lower()
+    model = str(values.get("model") or "").strip().lower()
+    if channel not in ("", "muse") or model not in ("", "muse", "muse-video-2", "muse video 2"):
+        raise ClientError("Muse Video channel and model must match")
+    return dict(values, route="muse", model="muse-video-2")
+
+
+def _check_muse_quote(values, receipt):
+    if not _personal_muse(values):
+        return
+    basis = receipt.get("basis") or {}
+    # Free receipts have no item source. Require explicit model and request
+    # specifications in the basis before displaying them as no-cost.
+    free = receipt.get("status") == "free"
+    if free:
+        count = values.get("count", 1)
+        specs = ("duration_seconds", "aspect_ratio", "mode", "resolution")
+        if (receipt.get("items") != [] or receipt.get("points", False) is not None
+                or receipt.get("reason", False) is not None or basis.get("model") != "muse-video-2"
+                or type(count) is not int or count < 1 or type(basis.get("count")) is not int
+                or basis["count"] != count or type(basis.get("reference_count")) is not int
+                or any(k in values and (k not in basis or type(basis[k]) is not type(values[k])
+                                        or basis[k] != values[k]) for k in specs)):
+            raise ClientError("Incomplete or mismatched free Muse quote")
+    if (basis.get("route") != "muse" or basis.get("model", "muse-video-2") != "muse-video-2"
+            or (not free and not receipt.get("items"))
+            or any(item.get("source") != "muse" for item in receipt["items"])):
+        raise ClientError("Muse Video quote does not match the requested channel")
+    refs = values.get("references") or {}
+    images = refs.get("images", []) if isinstance(refs, dict) else None
+    if (not isinstance(images, list) or basis.get("reference_count") != len(images)
+            or any(key in values and values[key] != basis.get(key)
+                   for key in ("duration_seconds", "aspect_ratio"))):
+        raise ClientError("Muse Video references or specifications changed")
+
+
 def valid_budget_reply(result, tool):
     """Validate the public mcp-budget-v1 receipt before displaying it for approval."""
     def decimal(value):
@@ -2368,6 +2433,7 @@ def valid_budget_reply(result, tool):
 
 def query_budget(config, tool, values, inventory=None):
     reject_controls(values)
+    values = _muse_quote_arguments(values)
     envelope = {"tool": tool, "arguments": values}
     if inventory and "video.budget" in inventory["tools"]:
         result = _call_inventory_tool(config, inventory, "video.budget", envelope)
@@ -2377,6 +2443,7 @@ def query_budget(config, tool, values, inventory=None):
         result = call_mcp_tool(config, "video.budget", envelope, via_gateway=True)
     if not valid_budget_reply(result, tool):
         raise ClientError("Invalid video.budget reply")
+    _check_muse_quote(values, result)
     return result
 
 
@@ -2441,7 +2508,7 @@ def main() -> int:
             print(json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True))
             return 0
         if args.command == "resume" and (args.route or MCP_TASK_ID_PATTERN.fullmatch(args.task_id)):
-            value = resume_mcp(load_mcp_config(), args.task_id, args.poll_interval, args.timeout)
+            value = resume_mcp(load_mcp_config(), args.task_id, args.poll_interval, args.timeout, route=args.route)
             print(json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True))
             return 0
         config = load_config()

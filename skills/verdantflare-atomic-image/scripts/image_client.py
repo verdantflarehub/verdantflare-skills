@@ -336,6 +336,9 @@ def image_outputs(payload, project_id, task_id):
         try:
             info = artifact_reuse.receipt(dict(artifact_id=slot.get("artifact_id"),
                 sha256=slot.get("sha256"), size=slot.get("size_bytes", slot.get("size"))))
+            for source in (slot, payload) if position == 0 else (slot,):
+                if "station_receipt" in source and artifact_reuse.receipt(source["station_receipt"]) != info:
+                    raise ImageClientError("图片与 Station 固定回执不一致")
         except ValueError as exc:
             raise ImageClientError(f"缺少固定回执，请查询原任务 {task_id}") from exc
         if (slot.get("size", info["size"]) != info["size"]
@@ -384,6 +387,10 @@ def _merge_completed_status_and_result(base_url, token, task_id, status_res, pro
     result = status_res.get("result")
     if not isinstance(result, dict) or not result.get("outputs"):
         result = call_mcp_tool(base_url, token, "image.result", {"task_id": task_id}, timeout=30.0)
+    if status_res.get("engine") == "muse":
+        if (not project_id or status_res.get("project_id") != project_id or not isinstance(result, dict)
+                or result.get("project_id") != project_id or result.get("engine", "muse") != "muse"):
+            raise ImageClientError("Muse 结果渠道或项目不匹配")
     outputs = image_outputs(result, project_id, task_id)
     record_outputs(project_id, task_id, outputs)
     return dict(task_id=task_id, project_id=project_id, status=status_res["status"],
@@ -420,6 +427,7 @@ def poll_task_completion(
     if not mcp_mode:
         raise ImageClientError("请使用 Studio MCP")
     can_use_wait = use_long_poll
+    initial_engine = None
 
     while True:
         elapsed = time.time() - start_time
@@ -448,6 +456,15 @@ def poll_task_completion(
             else:
                 status_res = call_mcp_tool(base_url, token, "image.status", {"task_id": task_id}, timeout=30.0)
 
+            engine = status_res.get("engine")
+            if initial_engine is None:
+                initial_engine = engine
+            if engine == "muse" or initial_engine == "muse":
+                if (engine != initial_engine or status_res.get("task_id") != task_id
+                        or status_res.get("project_id") != project_id):
+                    raise ImageClientError("Muse 任务、渠道或项目不匹配")
+                if status_res.get("phase") in ("muse_acceptance_unknown", "muse_collection_failed"):
+                    raise ImageClientError(f"请按原任务 {task_id} 恢复 ({status_res['phase']})，禁止重复下单")
             curr_status = status_res.get("status", "")
             if curr_status != last_status:
                 last_status = curr_status
@@ -504,21 +521,36 @@ def download_artifact(base_url, token, artifact_id, output_path, *, project_id, 
         raise ImageClientError("缺少获权项目修订，请保留固定回执，取得修订后用 download 取件")
     validate_project_id(revision_id)
 
+    image = {}
+    declared_mime = None
+
     def read(name, args):
+        nonlocal declared_mime
         data = call_mcp_tool(base_url, token, name, args)
         if (data.get("mime") not in ("image/png", "image/jpeg", "image/webp")
                 or type(data.get("size")) is not int or not 0 < data["size"] <= 32 << 20
                 or expected_sha256 and expected_sha256.lower() != data.get("sha256")):
             raise ImageClientError("图片版本回执不匹配")
+        declared_mime = data["mime"]
         return data
+
+    def validate(path):
+        # Existing files also pass through here before a missing receipt is repaired.
+        with path.open("rb") as stream:
+            content = stream.read((32 << 20) + 1)
+        if len(content) > 32 << 20:
+            raise ImageClientError("图片超过取件大小限制")
+        info = inspect_image_bytes(content)
+        if info["mime_type"] != declared_mime or not info["width"] or not info["height"]:
+            raise ImageClientError("图片格式与固定版本不符或缺少有效尺寸，请按原版本恢复")
+        image.update(info)
 
     def get(target, stream, size):
         Studio(connection=(base_url, token)).get(target, stream, size)
 
     try:
         result = artifact_reuse.download(read, get, output_path, artifact_id, project_id=project_id,
-                                         revision_id=revision_id, expected=expected)
-        image = inspect_image_bytes(result["path"].read_bytes())
+                                         revision_id=revision_id, expected=expected, validate=validate)
         for warning in check_resolution_and_aspect_ratio(image["width"], image["height"],
                                                         requested_aspect_ratio, requested_resolution):
             print(f"[!] 规格偏差告警: {warning}", file=sys.stderr)
@@ -706,6 +738,8 @@ def prepare_selection(args, base_url, token, project_id, engine, model):
 def cmd_generate(args: argparse.Namespace) -> int:
     """提交 Studio Image MCP 任务。"""
     reject_controls(vars(args))
+    if _personal_muse(vars(args)):
+        raise ImageClientError("Muse Image 2 目前仅支持报价，未提交生成请求")
     base_url, token = load_config()
     if not is_mcp_endpoint(base_url):
         raise ImageClientError("请使用 Studio MCP，禁止旧接口传输图片")
@@ -1057,6 +1091,8 @@ def _build_batch_item_args(defaults: argparse.Namespace, item: dict[str, Any], i
 def cmd_generate_batch(args: argparse.Namespace) -> int:
     """并发提交多笔生图任务并并行等待下载，降低多候选总等待时长。"""
     reject_controls(vars(args))
+    if _personal_muse(vars(args)):
+        raise ImageClientError("Muse Image 2 目前仅支持报价，未提交生成请求")
     items: list[dict[str, Any]] = []
     if getattr(args, "manifest", ""):
         manifest_path = Path(args.manifest).resolve()
@@ -1079,6 +1115,8 @@ def cmd_generate_batch(args: argparse.Namespace) -> int:
     for item in items or []:
         if isinstance(item, dict):
             reject_controls(item)
+            if _personal_muse(item):
+                raise ImageClientError("Muse Image 2 目前仅支持报价，未提交批量请求")
     if not items:
         print("[-] 错误: 请通过 --manifest 或至少一个 --prompt 提供批量任务", file=sys.stderr)
         return 1
@@ -1124,6 +1162,8 @@ def cmd_generate_batch(args: argparse.Namespace) -> int:
 def cmd_generate_set(args: argparse.Namespace) -> int:
     """在同一 ChatGPT 会话上下文中顺序生成一组风格与身份连贯的图片（image.create_set）。"""
     reject_controls(vars(args))
+    if _personal_muse(vars(args)):
+        raise ImageClientError("Muse Image 2 目前仅支持报价，未提交生成请求")
     base_url, token = load_config()
     if not is_mcp_endpoint(base_url):
         print("[-] 错误: generate-set 需要 Studio MCP 端点 (/mcp)", file=sys.stderr)
@@ -1238,6 +1278,54 @@ def reject_controls(values):
         raise ImageClientError("unsupported_parameter: " + sorted(removed)[0] + ". Execution accepts no budget controls.")
 
 
+def _personal_muse(values):
+    selector = str(values.get("engine") or "").strip().lower()
+    model = str(values.get("model") or "").strip().lower()
+    return selector == "muse" or model in ("muse", "muse-image-2", "muse image 2")
+
+
+def _muse_quote_arguments(values):
+    if not _personal_muse(values):
+        return values
+    channel = str(values.get("engine") or "").strip().lower()
+    model = str(values.get("model") or "").strip().lower()
+    if channel not in ("", "muse") or model not in ("", "muse", "muse-image-2", "muse image 2"):
+        raise ImageClientError("Muse Image channel and model must match")
+    return dict(values, engine="muse", model="muse-image-2")
+
+
+def _check_muse_quote(values, receipt):
+    if not _personal_muse(values):
+        return
+    basis = receipt.get("basis") or {}
+    # Free receipts have no item source. Require explicit model and request
+    # specifications in the basis before displaying them as no-cost.
+    free = receipt.get("status") == "free"
+    if free:
+        if receipt.get("tool") == "image.create_set":
+            prompts = values.get("prompts")
+            if not isinstance(prompts, list) or not prompts:
+                raise ImageClientError("Invalid Muse image set")
+            count = len(prompts)
+        else:
+            count = values.get("count", 1)
+        specs = ("aspect_ratio", "resolution", "size", "width", "height", "quality")
+        if (receipt.get("items") != [] or receipt.get("points", False) is not None
+                or receipt.get("reason", False) is not None or basis.get("model") != "muse-image-2"
+                or type(count) is not int or count < 1 or type(basis.get("count")) is not int
+                or basis["count"] != count or type(basis.get("reference_count")) is not int
+                or any(k in values and (k not in basis or type(basis[k]) is not type(values[k])
+                                        or basis[k] != values[k]) for k in specs)):
+            raise ImageClientError("Incomplete or mismatched free Muse quote")
+    if (basis.get("engine") != "muse" or basis.get("model", "muse-image-2") != "muse-image-2"
+            or (not free and not receipt.get("items"))
+            or any(item.get("source") != "muse" for item in receipt["items"])):
+        raise ImageClientError("Muse Image quote does not match the requested channel")
+    refs = values.get("reference_artifact_ids") or []
+    if not isinstance(refs, list) or basis.get("reference_count") != len(refs):
+        raise ImageClientError("Muse Image reference count changed")
+
+
 def valid_budget_reply(result, tool):
     """Validate the public mcp-budget-v1 receipt before displaying it for approval."""
     def decimal(value):
@@ -1313,6 +1401,7 @@ def cmd_budget(args):
     if not isinstance(values, dict) or not args.tool.startswith("image.") or args.tool == "image.budget":
         raise ImageClientError("Expected a image operation and its JSON arguments")
     reject_controls(values)
+    values = _muse_quote_arguments(values)
     envelope = {"tool": args.tool, "arguments": values}
     base_url, token = load_config()
     if not is_mcp_endpoint(base_url):
@@ -1320,6 +1409,7 @@ def cmd_budget(args):
     result = call_mcp_tool(base_url, token, "image.budget", envelope)
     if not valid_budget_reply(result, args.tool):
         raise ImageClientError("Invalid image.budget reply")
+    _check_muse_quote(values, result)
     print(json.dumps(result, ensure_ascii=False))
     return 0
 
@@ -1357,7 +1447,7 @@ def main() -> int:
     # generate
     sub_gen = subparsers.add_parser("generate", help="提交生图或编辑任务")
     sub_gen.add_argument("--prompt", required=True, help="生图提示词")
-    sub_gen.add_argument("--engine", choices=["codex", "gemini", "google-flow", "grok", "apimart", "midjourney", "moss-image"], default=None, help="底层引擎驱动 (未指定时：Google Nano Banana 模型默认走 google-flow，Midjourney 走 apimart，其余默认 codex)")
+    sub_gen.add_argument("--engine", choices=["codex", "gemini", "google-flow", "grok", "apimart", "midjourney", "moss-image", "muse"], default=None, help="底层引擎驱动 (未指定时：Google Nano Banana 模型默认走 google-flow，Midjourney 走 apimart，其余默认 codex)")
     sub_gen.add_argument("--model", default="", help="指定模型覆盖默认值 (google-flow 仅 nano3，gemini 仅 gemini-nano-banana-3；codex 默认 gpt-image-2.6-sunburst)")
     sub_gen.add_argument("--aspect-ratio", choices=["16:9", "9:16", "1:1", "4:3", "3:4", "3:2", "2:3"], default="16:9", help="画幅比例 (默认 16:9)")
     sub_gen.add_argument("--resolution", choices=["1k", "2k", "4k"], default=None, help="分辨率 (默认 2k)")
@@ -1410,7 +1500,7 @@ def main() -> int:
     sub_batch.add_argument("--prompt", dest="prompts", action="append", default=[], help="快速多条提示词（可重复指定）")
     sub_batch.add_argument("--revision-id", help="取件使用的已授权项目修订")
     sub_batch.add_argument("--project-id", required=True, help="当前 Studio Project 的小写 UUIDv7 标识")
-    sub_batch.add_argument("--engine", choices=["codex", "gemini", "google-flow", "grok", "apimart", "midjourney", "moss-image"], default=None)
+    sub_batch.add_argument("--engine", choices=["codex", "gemini", "google-flow", "grok", "apimart", "midjourney", "moss-image", "muse"], default=None)
     sub_batch.add_argument("--model", default="")
     sub_batch.add_argument("--aspect-ratio", choices=["16:9", "9:16", "1:1", "4:3", "3:4", "3:2", "2:3"], default="16:9")
     sub_batch.add_argument("--resolution", choices=["1k", "2k", "4k"], default=None)
