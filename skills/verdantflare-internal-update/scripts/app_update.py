@@ -471,22 +471,6 @@ def upgrade_blocker(card):
     return None
 
 
-def force_blocker(card):
-    """Reason code when a force upgrade must not be submitted, else None.
-
-    Core offers the force_upgrade action to administrators for any installed
-    app with a released newer version once its latest operation has finished.
-    """
-    action = next((a for a in card.get('actions') or [] if a.get('id') == 'force_upgrade'), None)
-    if (card.get('operation') or {}).get('status') in ACTIVE_STATES:
-        return 'OPERATION_IN_PROGRESS'
-    if action is None:
-        return 'FORCE_ACTION_ABSENT'
-    if not action.get('enabled'):
-        return 'FORCE_ACTION_DISABLED:' + str(action.get('reasonCode'))
-    return None
-
-
 def install_blocker(card):
     action = next((a for a in card.get('actions') or [] if a.get('id') == 'install'), None)
     op = card.get('operation') or {}
@@ -514,13 +498,11 @@ def card_summary(card):
             'install_reason': install.get('reasonCode'), 'install_blocker': install_blocker(card),
             'upgrade_action': 'absent' if not upgrade else ('enabled' if upgrade.get('enabled') else 'disabled'),
             'upgrade_reason': upgrade.get('reasonCode'), 'upgrade_blocker': upgrade_blocker(card),
-            'force_action': 'absent' if not any(a.get('id') == 'force_upgrade' for a in card.get('actions') or []) else
-                            ('enabled' if next(a for a in card['actions'] if a.get('id') == 'force_upgrade').get('enabled') else 'disabled'),
             'last_operation': {k: operation.get(k) for k in ('operationId', 'status', 'phase', 'updatedAt')}}
 
 
-def prepare_body(card, request_id, force=False, action=None):
-    resolved = action or ('force_upgrade' if force else 'upgrade')
+def prepare_body(card, request_id, action=None):
+    resolved = action or 'upgrade'
     return {'schemaVersion': 1, 'requestId': request_id, 'idempotencyKey': resolved.replace('_', '-') + '-' + request_id,
             'cardKey': card['cardKey'], 'actionId': resolved, 'expectedBindingRevision': card['bindingRevision']}
 
@@ -574,7 +556,6 @@ def checked_prepare(studio, view, card, body, target_version, manifest_digest):
         return reject('PREPARE_FAILED_' + str(status))
     if not isinstance(core, dict) or core.get('schemaVersion') != 1:
         return reject('INVALID_PREPARED_COMMAND')
-    # Core maps force_upgrade to an upgrade bound to its failed predecessor.
     command = {'app_id': card['appId'], 'app_version': target_version,
                'request_id': body['requestId'], 'idempotency_key': body['idempotencyKey'],
                'action': 'install' if installing else 'upgrade',
@@ -589,17 +570,12 @@ def checked_prepare(studio, view, card, body, target_version, manifest_digest):
                 for key, value in fields.items()):
             return reject('PREPARED_TARGET_CHANGED')
     basis = core['expected'].get('forceBasisOperationId')
-    if body['actionId'] == 'force_upgrade':
-        blocked = card.get('upgradeBlocked')
-        if (not isinstance(blocked, dict) or not isinstance(basis, str)
-                or basis != blocked.get('forceBasisOperationId') or blocked.get('appVersion') != target_version):
-            return reject('FORCE_BASIS_CHANGED')
-    elif basis is not None:
+    if basis is not None:
         return reject('UNEXPECTED_FORCE_UPGRADE')
     return core
 
 
-def _submit_v2_command(studio, app, action, core, prev_op_id, force=False):
+def _submit_v2_command(studio, app, action, core, prev_op_id):
     """Fallback to AppCenter v2 atomic submit when v1 returns 409 APPCENTER_BINDING_CHANGED."""
     v2_status, v2_view = studio.request('GET', '/studio/appcenter/v2/view')
     if v2_status != 200 or not isinstance(v2_view, dict):
@@ -625,8 +601,6 @@ def _submit_v2_command(studio, app, action, core, prev_op_id, force=False):
         'expectedRevision': revision,
         'targetVersion': target_version,
     }
-    if force:
-        payload['options'] = {'force': True}
     status, operation = studio.request('POST', '/studio/appcenter/v2/commands', payload)
     op_id = (operation.get('operationId')
              if status == 202 and isinstance(operation, dict) and operation.get('status') == 'accepted' else None)
@@ -706,7 +680,7 @@ def studio_install(env, app, state_dir, apply, poll_seconds, wait_candidate_seco
         status, operation = studio.request('POST', '/studio/appcenter/v1/commands', {'schemaVersion': 1, 'prepared': core})
         op_id = operation.get('operation_id') if status == 202 and isinstance(operation, dict) else None
         if not op_id and status == 409 and isinstance(operation, dict) and operation.get('code') == 'APPCENTER_BINDING_CHANGED':
-            v2_result = _submit_v2_command(studio, app, 'install', core, prev_op_id, force=False)
+            v2_result = _submit_v2_command(studio, app, 'install', core, prev_op_id)
             if v2_result is not None:
                 status, operation, op_id = v2_result
         if not op_id and status in (502, 503) and isinstance(operation, dict) and operation.get('code') == 'APPCENTER_SUBMISSION_UNKNOWN':
@@ -763,88 +737,148 @@ def build_publish_payload(app, listing, args):
     return payload
 
 
-def studio_upgrade(env, app, state_dir, apply, poll_seconds, force=False, wait_candidate_seconds=0,
+def studio_upgrade(env, app, state_dir, apply, poll_seconds, require_idle=False, wait_candidate_seconds=0,
                    target_version=None, manifest_digest=None):
-    if wait_candidate_seconds < 0 or wait_candidate_seconds > MAX_WAIT_CANDIDATE_SECONDS:
-        raise SystemExit(f'--wait-candidate-seconds must be between 0 and {MAX_WAIT_CANDIDATE_SECONDS}')
-    os.makedirs(state_dir, exist_ok=True)
-    state_file = os.path.join(state_dir, f'{app}.{"force-" if force else ""}operation.json')
-    studio = Studio(env)
-    studio.login()
-    if os.path.exists(state_file):
-        with open(state_file, encoding='utf-8') as handle:
-            state = json.load(handle)
-        if ((target_version and state.get('to') != target_version)
-                or (manifest_digest and state.get('manifestDigest') != manifest_digest)):
-            print(json.dumps({'not_submitted': True, 'reason': 'SAVED_TARGET_DIFFERS'}))
+    """Use only the discovered Station tool. Never change keys on an uncertain submit."""
+    if not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,62}', app):
+        raise ValueError('INVALID_APP')
+    if not 0 <= wait_candidate_seconds <= MAX_WAIT_CANDIDATE_SECONDS:
+        raise ValueError('INVALID_WAIT')
+    name = 'appcenter.upgrade'
+    client = studio_mcp(env)
+    catalog, error = client.tool('studio.discover_tools', {'name': name, 'include_schema': True})
+    if error or not isinstance(catalog, dict) or not any(t.get('name') == name for t in catalog.get('tools', [])):
+        raise RuntimeError('STATION_UPGRADE_TOOL_UNAVAILABLE')
+
+    def invoke(phase, **args):
+        return client.tool('studio.invoke_tool', {'name': name, 'arguments': {'phase': phase, **args}})
+
+    def report(**fields):
+        print(json.dumps(fields, ensure_ascii=False), flush=True)
+
+    path = os.path.join(state_dir, app + '.upgrade.json')
+    previous = [p for p in (path, os.path.join(state_dir, app + '.operation.json'),
+                            os.path.join(state_dir, app + '.force-operation.json')) if os.path.exists(p)]
+    state = None
+    for old_path in previous:
+        with open(old_path, encoding='utf-8') as handle:
+            old = json.load(handle)
+        terminal = (old.get('final') or {}).get('status') in ('failed', 'succeeded', 'rejected')
+        if terminal and (old_path != path or (target_version and old.get('to') != target_version)):
+            continue
+        if state or (target_version and old.get('to') != target_version) or (
+                manifest_digest and old.get('manifestDigest') != manifest_digest):
+            raise RuntimeError('SAVED_TARGET_DIFFERS')
+        state = old
+        path = old_path
+        if (old.get('final') or {}).get('status') == 'rejected':
+            report(not_submitted=True, reason='PREVIOUS_REJECTION_RECHECK_TARGET')
             return 1
-        print(f'resuming operation {state["operationId"]} from {state_file}')
-    else:
-        view = studio.view()
-        card = pick_card(view, app)
-        summary = card_summary(card)
-        blocker = force_blocker(card) if force else summary['upgrade_blocker']
-        if not force and blocker == 'NO_NEWER_CANDIDATE' and wait_candidate_seconds > 0:
-            wait_deadline = time.monotonic() + wait_candidate_seconds
-            while blocker == 'NO_NEWER_CANDIDATE':
-                remaining = wait_deadline - time.monotonic()
-                if remaining <= 0:
-                    hub_published = None
-                    try:
-                        hub_published = (hub_get(env, app).get('app') or {}).get('publishedVersion')
-                    except (Exception, SystemExit):  # noqa: BLE001 - diagnostics only; missing Hub settings raise SystemExit
-                        pass
-                    print(json.dumps({'not_submitted': True, 'reason': 'NO_NEWER_CANDIDATE_TIMEOUT', 'card': summary,
-                                      'hub_published_version': hub_published,
-                                      'hint': 'Studio has no newer candidate; confirm hub-release took effect (hub-get) or wait for catalog sync'},
-                                     ensure_ascii=False))
-                    return 1
-                time.sleep(min(WAIT_CANDIDATE_POLL_SECONDS, remaining))
-                view = studio.view()
-                card = pick_card(view, app)
-                summary = card_summary(card)
-                blocker = summary['upgrade_blocker']
-        if blocker:
-            print(json.dumps({'not_submitted': True, 'reason': blocker, 'card': summary}, ensure_ascii=False))
-            return 1
-        request_id = str(uuid.uuid4())
-        body = prepare_body(card, request_id, force)
-        if not apply:
-            print(json.dumps({'dry_run': True, 'card': summary, 'prepare': body}, ensure_ascii=False, indent=1))
-            return 0
-        prev_op_id = (summary.get('last_operation') or {}).get('operationId') if isinstance(summary, dict) else None
-        core = checked_prepare(studio, view, card, body, target_version, manifest_digest)
-        if core is None:
-            return 1
-        status, operation = studio.request('POST', '/studio/appcenter/v1/commands', {'schemaVersion': 1, 'prepared': core})
-        op_id = operation.get('operation_id') if status == 202 and isinstance(operation, dict) else None
-        if not op_id and status == 409 and isinstance(operation, dict) and operation.get('code') == 'APPCENTER_BINDING_CHANGED':
-            v2_result = _submit_v2_command(studio, app, 'upgrade', core, prev_op_id, force=force)
-            if v2_result is not None:
-                status, operation, op_id = v2_result
-        if not op_id and status in (502, 503) and isinstance(operation, dict) and operation.get('code') == 'APPCENTER_SUBMISSION_UNKNOWN':
-            op_id = _recover_unknown_submission(studio, core['command'], prev_op_id)
-        if not op_id:
-            print(json.dumps({'submit_failed': status, 'requestId': request_id, 'body': operation}, ensure_ascii=False))
-            return 1
-        state = {'requestId': request_id, 'operationId': op_id, 'force': force, 'from': summary['installed'],
-                 'to': core['command']['app_version'], 'manifestDigest': core['expected']['releaseDigest'],
-                 'submittedAt': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}
-        with open(state_file, 'w', encoding='utf-8') as handle:
+
+    def save(first=False):
+        os.makedirs(state_dir, exist_ok=True)
+        tmp = path + '.' + uuid.uuid4().hex
+        with open(tmp, 'x', encoding='utf-8') as handle:
             json.dump(state, handle)
-    deadline = time.time() + poll_seconds
-    operation = {}
-    while time.time() < deadline:
-        status, operation = studio.request('GET', f'/api/operations/{state["operationId"]}')
-        if status == 200 and operation.get('status') in ('succeeded', 'failed'):
-            break
-        time.sleep(10)
-    state['final'] = operation
-    with open(state_file, 'w', encoding='utf-8') as handle:
-        json.dump(state, handle, ensure_ascii=False)
-    print(json.dumps({k: state.get(k) for k in ('operationId', 'from', 'to')} | {
-        'status': operation.get('status'), 'phase': operation.get('phase'), 'error': operation.get('error')}, ensure_ascii=False))
-    return 0 if operation.get('status') == 'succeeded' else 1
+            handle.flush()
+            os.fsync(handle.fileno())
+        try:
+            if first:
+                os.link(tmp, path)
+            else:
+                os.replace(tmp, path)
+        finally:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+
+    if state is None:
+        if not target_version:
+            raise ValueError('TARGET_VERSION_REQUIRED')
+        target = {'appId': app, 'targetVersion': target_version}
+        until = time.monotonic() + wait_candidate_seconds
+        while True:
+            preview, error = invoke('preview', **target)
+            if not error:
+                break
+            remaining = until - time.monotonic()
+            if remaining <= 0 or not isinstance(preview, dict) or preview.get('code') != 'CANDIDATE_UNAVAILABLE':
+                report(not_submitted=True, reason='NO_NEWER_CANDIDATE_TIMEOUT'
+                       if wait_candidate_seconds and isinstance(preview, dict) and preview.get('code') == 'CANDIDATE_UNAVAILABLE'
+                       else 'PREVIEW_UNAVAILABLE')
+                return 1
+            time.sleep(min(5, remaining))
+        if (not isinstance(preview, dict) or preview.get('cardKey') != app or preview.get('targetVersion') != target_version
+                or not all(preview.get(k) for k in ('currentVersion', 'installationId', 'expectedRevision', 'previewToken', 'checkedAt'))
+                or not all(re.fullmatch('sha256:[0-9a-f]{64}', preview.get(k, '')) for k in ('manifestDigest', 'packageDigest'))
+                or (manifest_digest and preview['manifestDigest'] != manifest_digest)):
+            raise RuntimeError('PREVIEW_BINDING_CHANGED')
+        activity = preview.get('activity') or {}
+        count = activity.get('count')
+        idle = activity.get('state') == 'idle' and type(count) is int and count == 0
+        if idle:
+            notice = '当前无在途任务'
+        elif activity.get('state') == 'busy' and type(count) is int and count > 0:
+            notice = f'有 {count} 个在途任务，升级可能中断任务'
+        else:
+            notice = '任务状态未知，升级可能中断任务'
+        report(**{k: preview[k] for k in ('installationId', 'currentVersion', 'targetVersion', 'checkedAt')},
+               appId=app, notice=notice, reason=activity.get('reason'), deferred=require_idle and not idle)
+        if not apply or (require_idle and not idle):
+            return int(apply)
+        state = {'from': preview['currentVersion'], 'to': target_version, 'manifestDigest': preview['manifestDigest'],
+                 'installationId': preview['installationId'], 'idempotencyKey': 'upgrade-' + uuid.uuid4().hex,
+                 'requireIdle': require_idle}
+        if os.path.exists(path):
+            # Keep completed receipts when progressing to another target.
+            with open(path, encoding='utf-8') as handle:
+                prior = json.load(handle)
+            if (prior.get('final') or {}).get('status') not in ('failed', 'succeeded', 'rejected'):
+                raise RuntimeError('UNRESOLVED_OPERATION')
+            os.rename(path, path + '.' + uuid.uuid4().hex)
+        save(first=True)
+        try:
+            result, error = invoke('apply', **target, previewToken=preview['previewToken'],
+                                   expectedRevision=preview['expectedRevision'], idempotencyKey=state['idempotencyKey'],
+                                   requireIdle=require_idle)
+        except (OSError, ValueError, RuntimeError):
+            result, error = {}, True
+        if error and isinstance(result, dict) and result.get('code') in ('UPGRADE_REJECTED', 'PERMISSION_DENIED'):
+            state['final'] = {'status': 'rejected'}
+            save()
+            report(not_submitted=True, reason=result['code'])
+            return 1
+        if not error and isinstance(result, dict) and result.get('operationId'):
+            state['operationId'] = result['operationId']
+            save()
+
+    deadline = time.monotonic() + max(0, poll_seconds)
+    while True:
+        lookup = ({'operationId': state['operationId']} if state.get('operationId')
+                  else {'idempotencyKey': state['idempotencyKey']})
+        try:
+            result, error = invoke('status', **lookup)
+        except (OSError, RuntimeError, ValueError):
+            result, error = {}, True
+        if not error and isinstance(result, dict):
+            op = result.get('operation') or {}
+            if ((state.get('installationId') and result.get('installationId') != state['installationId'])
+                    or (state.get('manifestDigest') and result.get('manifestDigest') != state['manifestDigest'])
+                    or op.get('app_id') != app or op.get('app_version') != state['to'] or not op.get('operation_id')
+                    or state.get('operationId', op['operation_id']) != op['operation_id']):
+                raise RuntimeError('OPERATION_BINDING_CHANGED')
+            state['operationId'] = op['operation_id']
+            state['final'] = {k: op.get(k) for k in ('status', 'phase')}
+            save()
+            report(operationId=op['operation_id'], target=state['to'], status=op.get('status'),
+                   execution=result.get('execution'), taskResult=result.get('taskResult', 'unverified'))
+            if op.get('status') in ('succeeded', 'failed'):
+                return int(op['status'] != 'succeeded' or result.get('installedVersion') != state['to']
+                           or result.get('installationState') != 'installed')
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            report(status='unconfirmed', **lookup)
+            return 1
+        time.sleep(min(5, remaining))
 
 
 # ---------- Pure HTTPS Snapshot & Compare ----------
@@ -1296,7 +1330,7 @@ def _run_cli(args, env):
                               args.wait_candidate_seconds, args.new_operation, args.target_version, args.manifest_digest)
     elif args.command == 'studio-upgrade':
         return studio_upgrade(env, args.app, args.state_dir, args.apply, args.poll_seconds,
-                              args.force, args.wait_candidate_seconds, args.target_version, args.manifest_digest)
+                              args.require_idle, args.wait_candidate_seconds, args.target_version, args.manifest_digest)
     elif args.command == 'snapshot':
         value = snapshot(env, args.app)
         os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
@@ -1362,9 +1396,9 @@ def main(argv=None):
     p.add_argument('--target-version', help='required for a fresh --apply; exact app version')
     p.add_argument('--manifest-digest', help='pin the verified OCI manifest digest')
     p.add_argument('--poll-seconds', type=int, default=600); p.add_argument('--apply', action='store_true')
-    p.add_argument('--force', action='store_true', help='admin force upgrade: replace the app without waiting for in-flight work to drain')
+    p.add_argument('--require-idle', action='store_true', help='defer unless admission can be held and idle verified')
     p.add_argument('--wait-candidate-seconds', type=int, default=0,
-                   help='wait up to N seconds (0..300) when a fresh non-force upgrade sees NO_NEWER_CANDIDATE')
+                   help='wait up to N seconds (0..300) when a fresh upgrade sees NO_NEWER_CANDIDATE')
     p = sub.add_parser('snapshot'); p.add_argument('app'); p.add_argument('--out', required=True)
     p = sub.add_parser('compare'); p.add_argument('before'); p.add_argument('after')
     args = parser.parse_args(argv)
