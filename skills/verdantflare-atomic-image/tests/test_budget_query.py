@@ -178,13 +178,21 @@ class BudgetQueryTests(unittest.TestCase):
             with self.subTest(changes=changes):
                 self.assertFalse(client.valid_budget_reply({**quote, **changes}, tool))
 
+    def test_nested_workflow_data_is_not_an_execution_control(self):
+        client.reject_controls({"workflow_params": {"curve": {"points": [1, 2]}},
+                                "metadata": {"approval": True}})
+
     def test_reject_even_null_control(self):
         for key in ("budget_limit", "budget_unit", "price_ceiling", "total_budget", "budget_per_call", "points",
                     "platform_points", "budget", "quote_id", "approval",
                     "approved", "approval_id", "budget_approved"):
             with self.assertRaisesRegex(client.ImageClientError, "unsupported_parameter"):
                 client.reject_controls({key: None})
-            for tool, args in [("image.create", {key: None}),
-                               ("image.budget", {"tool": "image.create", "arguments": {key: None}})]:
+            for tool, args in [
+                ("image.create", {key: None}),
+                ("image.budget", {"tool": "image.create", "arguments": {key: None}}),
+                ("image.create", {"workflow_params": {key: "retired"}}),
+                ("image.budget", {"tool": "image.create", "arguments": {"workflow_params": {key: None}}}),
+            ]:
                 with self.assertRaisesRegex(client.ImageClientError, "unsupported_parameter: " + key):
                     client.call_mcp_tool(None, None, tool, args)

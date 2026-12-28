@@ -2312,7 +2312,11 @@ def compile_shot(args):
 
 
 def reject_controls(values):
-    removed = set(values) & {"budget_limit", "budget_unit", "price_ceiling", "total_budget", "budget_per_call",
+    fields = set(values)
+    workflow = values.get("workflow_params")
+    if isinstance(workflow, dict):
+        fields.update(workflow)
+    removed = fields & {"budget_limit", "budget_unit", "price_ceiling", "total_budget", "budget_per_call",
                 "points", "platform_points", "budget", "quote_id", "approval", "approved",
                 "approval_id", "budget_approved"}
     if removed:
