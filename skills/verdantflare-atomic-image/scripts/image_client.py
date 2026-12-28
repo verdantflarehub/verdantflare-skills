@@ -1235,7 +1235,7 @@ def reject_controls(values):
                 "points", "platform_points", "budget", "quote_id", "approval", "approved",
                 "approval_id", "budget_approved"}
     if removed:
-        raise ImageClientError("unsupported_parameter: " + sorted(removed)[0] + ". Use image.budget before approval.")
+        raise ImageClientError("unsupported_parameter: " + sorted(removed)[0] + ". Execution accepts no budget controls.")
 
 
 def valid_budget_reply(result, tool):

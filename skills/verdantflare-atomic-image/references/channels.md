@@ -1,6 +1,8 @@
 # verdantflare-atomic-image：模型与渠道参数附录（channels）
 
-用 `python scripts/image_client.py budget --tool image.create --arguments-file request.json` 查询。文件只放目标工具的业务参数，按实际操作替换工具名。直接使用 MCP 时调用 `image.budget`，传入 `tool` 和 `arguments`。查询不建单。
+**ChatGPT 出图免询价。** 实际使用 ChatGPT（Codex）时，按原业务授权直接生成、组图或编辑，无需费用确认。用户主动询价时，如实说明 `chatgpt_budget_exempt` 表示免询价，不能推断免费或填零。仅省略引擎不能判定免询价，须核对所选模型的实际渠道。
+
+其他计价渠道用 `python scripts/image_client.py budget --tool image.create --arguments-file request.json` 查询。文件只放目标工具的业务参数，按实际操作替换工具名。直接使用 MCP 时调用 `image.budget`，传入 `tool` 和 `arguments`。查询不建单。
 
 按来源分列 `items` 的原生单位和金额，保留零值。只有 `free` 表示确认免费，部分估算或未知须说明 `reason`。有 `points` 时以平台积分为主，缺失定价时不自行换算。复用覆盖本次规格和数量的明确批准，未获批准先停在报价。执行和重试只用原业务参数及幂等键，不写入报价、上限或积分，不自行转单。
 
