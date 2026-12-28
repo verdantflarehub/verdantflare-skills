@@ -12,13 +12,13 @@
 
 官方默认的全局安装、本地生成、`--wait` 和供应商 URL 交付在这里改为私有运行时、Studio 异步任务和中央 Artifact 固定 ContentRef。团队调用使用已有 MCP Token，不要求成员登录 Higgsfield，不将会员 Token 放入请求。模型或渠道失败不自动切换。
 
-宿主声明 `wan3_0` 的 `reference_to_video` 后，可重复传 `--image-ref <Artifact ID>=<用途>` 和 `--video-ref <Artifact ID>=<用途>`，显式指定 `--resolution 480p --ratio 9:16`。数量按宿主 `reference_limits` 校验，不混用 `first_frame/last_frame`。Skill 的预检通过同一 Studio 查询完整素材报价；多素材由服务器受控上传并持久复用供应商回执。官网促销、CLI 报价和实际扣费分别核验，不能假定 Wan 免费，也不自动换成其他模型。提示词说明有序图片与视频职责，不默认照搬 H3 标签语法。
+宿主声明 `wan3_0` 的 `reference_to_video` 后，可重复传 `--image-ref <Artifact ID>=<用途>` 和 `--video-ref <Artifact ID>=<用途>`，显式指定 `--resolution 480p --ratio 9:16`。数量按宿主 `reference_limits` 校验，不混用 `first_frame/last_frame`。通过 `video.preflight` 核对引用，再用 `video.budget` 按完整素材规格询价；多素材由服务器受控上传并持久复用供应商回执。官网促销、CLI 报价和实际扣费分别核验，不能假定 Wan 免费，也不自动换成其他模型。提示词说明有序图片与视频职责，不默认照搬 H3 标签语法。
 
 宿主声明 `minimax_h3` 后，显式指定 `--route higgsfield --model minimax_h3 --resolution 2K`（4–15 秒，画幅 `16:9 / 9:16 / 4:3 / 3:4 / 1:1 / 21:9`，分辨率固定 `2K`）。支持四种模式：`text_to_video`（无参考）、`image_to_video`（仅传 `--image-ref <Artifact ID>=first_frame`）、`first_last_frame_to_video`（同时传 `--image-ref <ID1>=first_frame` 与 `--image-ref <ID2>=last_frame`）、`reference_to_video`（最多 9 图 + 3 视频，用途不得为 `first_frame`/`last_frame`）。官方强约束：`end_image` 必须搭配 `start_image`（不支持纯尾帧 `L2VA`），且首尾帧不得与参考图/视频混用。
 
 ## 2. 恢复与费用
 
-Seedance 2.5 Draft 使用团队模型 `seedance_2_5_draft`，显式选择 `--route higgsfield --model seedance_2_5_draft --resolution 480p`。宿主当前仅开放 R2V、4–15 秒、最多 4 图＋1 视频，引用按同一 `--image-ref`／`--video-ref` 传入，不使用 first_frame／last_frame。服务端固定官方 `seedance_2_5` 的 `draft=true`、`mode=omni_reference`，不能改为普通 2.5 或文生视频。创建前按完整引用预检报价；Draft 不代表免费或 Unlimited。继续查询原任务，不自动升级草稿、重试新生成或提交 `draft_job_id`。
+Seedance 2.5 Draft 使用团队模型 `seedance_2_5_draft`，显式选择 `--route higgsfield --model seedance_2_5_draft --resolution 480p`。宿主当前仅开放 R2V、4–15 秒、最多 4 图＋1 视频，引用按同一 `--image-ref`／`--video-ref` 传入，不使用 first_frame／last_frame。服务端固定官方 `seedance_2_5` 的 `draft=true`、`mode=omni_reference`，不能改为普通 2.5 或文生视频。创建前按完整引用预检并单独调用 `video.budget` 询价。Draft 不代表免费或 Unlimited。继续查询原任务，不自动升级草稿、重试新生成或提交 `draft_job_id`。
 
 持久保存项目、route、model、幂等键和 Video task ID。`submission_unknown` 表示可能已经扣费，继续查询原任务并对账，不能重复 create。远端完成但 Artifact 尚未登记时仍等待归档恢复；只在固定内容校验及受控回读完成后交付。`media_contract_mismatch` 表示供应商实际输出不符合请求规格，保留原任务与已消费额度，不自动重新生成。
 
