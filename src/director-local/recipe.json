@@ -597,6 +597,7 @@
         "scripts/project_start.py",
         "scripts/remote_shot.py",
         "scripts/routing.py",
+        "scripts/shot_draft.py",
         "scripts/vf.py"
       ]
     }

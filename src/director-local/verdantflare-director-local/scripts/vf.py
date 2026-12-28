@@ -41,7 +41,7 @@ LOCAL_GATE = {"check", "fingerprints", "shoot"}
 
 
 def readiness(goal, tools, image=None, video=None, operation="image.create"):
-    required = {"project.open"} if goal in ("shot","new-shot") else PROJECT.copy()
+    required = {"project.open","artifact.read"} if goal in ("shot","new-shot") else PROJECT.copy()
     gaps = []
     if goal in ("film", "edit"):
         required.update(EDIT)
@@ -318,6 +318,13 @@ def run(args):
     if args.command == "frame-request":
         return delivery.image_request(read(args.start),args.prompt.read_text(encoding="utf-8"),
                                       args.ratio,args.shot)
+    if args.command == "shot-preview":
+        import shot_draft
+        raw = (args.folder/"Shot.yaml").read_bytes()
+        draft = shot_draft.parse(raw.decode())
+        rendered = shot_draft.render(draft, preview=True)
+        return dict(state="preview_only", generated=False, shot_id=draft["shot_id"],
+                    draft_sha256=hashlib.sha256(raw).hexdigest(), **rendered)
     if args.command == "route":
         import routing
         return routing.route(read(args.input), LIB, manifest)
@@ -435,7 +442,7 @@ def run(args):
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
     sub=ap.add_subparsers(dest="command",required=True)
-    for name in ("shot-prepare","shot-check","shot-submit","frame-request","collect","deliver","doctor","route","roles","verify","role","shared","read","find","schema","call","destinations","project-start","project","project-check","packet","ingest","frame","check","shoot","fingerprints","compile"):
+    for name in ("shot-preview","shot-prepare","shot-check","shot-submit","frame-request","collect","deliver","doctor","route","roles","verify","role","shared","read","find","schema","call","destinations","project-start","project","project-check","packet","ingest","frame","check","shoot","fingerprints","compile"):
         p=sub.add_parser(name)
         if name.startswith("shot-"):
             p.add_argument("folder",type=Path)

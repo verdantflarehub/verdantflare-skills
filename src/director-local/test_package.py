@@ -27,7 +27,7 @@ class Package(unittest.TestCase):
         cls.root=cls.base/build.NAME
         # Coverage imports the source CLI. Package tests must import only the
         # extracted CLI even when both suites share the unittest process.
-        for key in ("vf","remote_shot","assemble","destination","project_start","routing","delivery","production_gate","video_client","validate_reference_reuse"):
+        for key in ("vf","remote_shot","shot_draft","assemble","destination","project_start","routing","delivery","production_gate","video_client","validate_reference_reuse"):
             previous=sys.modules.pop(key,None)
             cls.addClassCleanup(lambda k=key,old=previous:
                 sys.modules.pop(k,None) if old is None else sys.modules.__setitem__(k,old))
@@ -1062,6 +1062,37 @@ class Package(unittest.TestCase):
         self.check_numbered_drills("crew-style", "风格单练｜", [5, 5, 5], ("board", "frame", "shoot"))
         self.check_exercise_boundary("风格单练｜", "常态样张", "色彩母题", "board", "edit")
 
+    def test_route_uses_indexed_methods_without_claiming_an_example(self):
+        for problem, stage, title in [("只练运动拖影", "frame", "运动拖影"),
+                                      ("只练运动稳定性", "board", "运动稳定性")]:
+            card = self.routed(stage=stage, problem=problem)["candidate"]
+            method = re.search(r"methods/\S+\.md", card["text"])[0]
+            body = (self.root/"assets/roles"/card["role"]/method).read_text()
+            self.assertIn("# "+title+"｜", body)
+            if card["line"] is None:
+                self.assertEqual(card["source"], method)
+                self.assertIn(re.search(r"^- 复核：(.+)$", body, re.M)[1], card["text"])
+
+    def test_drill_cue_tracks_revision_without_mutating_examples(self):
+        from shutil import copytree
+        with patch.object(sys, "path", [str(self.root/"scripts")]+sys.path), tempfile.TemporaryDirectory() as tmp:
+            import routing
+            lib, role = Path(tmp), "crew-editing"
+            base = lib/"roles"/role
+            copytree(self.root/"assets/roles"/role, base)
+            old = (base/"scene-examples.md").read_bytes()
+            manifest = json.loads((self.root/"manifest.json").read_text())
+            case = dict(brief="只练视觉落点", stage="edit")
+            before = routing.route(case, lib, manifest)["candidate"]
+            page = base / re.search(r"methods/\S+\.md", before["text"])[0]
+            page.write_text(re.sub(r"^- 复核：.+$", "- 复核：先核对测试用落点。", page.read_text(), flags=re.M))
+            after = routing.route(case, lib, manifest)["candidate"]
+            self.assertEqual(after["source"], page.relative_to(base).as_posix())
+            self.assertIsNone(after["line"])
+            self.assertIn("先核对测试用落点。", after["text"])
+            self.assertNotEqual(before["revision"], after["revision"])
+            self.assertEqual((base/"scene-examples.md").read_bytes(), old)
+
     def test_drill_revision_and_misdirected_index(self):
         from shutil import copytree
         sys.path.insert(0, str(self.root / "scripts"))
@@ -1699,7 +1730,7 @@ class Package(unittest.TestCase):
         with patch.object(sys,"path",[str(self.root/"scripts")]+sys.path):
             import vf
             api=Mock()
-            api._mcp_json_request.return_value={"tools":[{"name":n} for n in ["project.open","studio.discover_tools"]]}
+            api._mcp_json_request.return_value={"tools":[{"name":n} for n in ["project.open","artifact.read","studio.discover_tools"]]}
             names=sorted(vf.VIDEO_TOOLS)
             api.call_mcp_tool.side_effect=[dict(tools=[dict(name=names[0])],next_offset=1),
                 dict(tools=[dict(name=n) for n in names[1:]]),dict(tools=[dict(name="artifact.lookup")])]
@@ -1709,7 +1740,7 @@ class Package(unittest.TestCase):
                       readiness="scaled_to_zero",wake_on_task=True,quality_profiles=[vf.PROFILE])
             route=vf.h3(dict(routes=[caps]))
             self.assertEqual(vf.readiness("shot",tools,video=route)["state"],"available")
-            for k in names+["project.open","artifact.lookup"]:
+            for k in names+["project.open","artifact.read","artifact.lookup"]:
                 self.assertIn(k,vf.readiness("shot",set(tools)-{k},video=route)["missing"])
             for bad in ({"paid":True},{"wake_on_task":False},{"readiness":"stopped"},{"enabled":False}):
                 self.assertIsNone(vf.h3(dict(routes=[dict(caps,**bad)])))
@@ -1729,6 +1760,90 @@ class Package(unittest.TestCase):
                     self.assertEqual(json.loads(shot.read_text()), data)
                 self.assertEqual(list(Path(folder).iterdir()), [shot])
 
+    def test_portrait_decisions_at_actual_beat(self):
+        with patch.object(sys,"path",[str(self.root/"scripts")]+sys.path):
+            import vf, routing, shot_draft as draft
+            src = dict(stage="shoot", shot_id="S1", brief="拍一位等车的乘客",
+                       problem="她抬眼望来，抬手擦去眉边的雨水，不要挡眼睛。")
+            plan = self.routed(**src)
+            self.assertEqual(plan["candidate"]["topic"],"机位单练｜遮挡排查")
+            self.assertEqual(plan["expert"], "craft-camera")
+            self.assertIn("crew-shot",plan["crew"])
+            self.assertTrue(plan["consultation"]["text"])
+            for path in ("指尖沿颧骨把发丝拢到耳后，手始终在眼鼻唇外侧，视线回到镜头。",
+                         "抬手时指腹避开双眼，怎样同时交代表情？"):
+                self.assertTrue(routing.hand_visibility(path))
+                self.assertEqual(self.routed(**dict(src,problem=path))["expert"],"craft-camera")
+            for text in ("手指沿杯子外侧滑落，眼神看向门边", "不要抬手挡住眼睛，只调灯光", "手握住杯子，眼神看着窗外", "画面里只有街灯"):
+                self.assertNotEqual(self.routed(**dict(src,problem=text))["issue"],"hand_visibility")
+            self.assertFalse(self.routed(**dict(src,locked="camera")).get("expert"))
+            take = {"director":{"beats":[{"id":"B1","action":"她抬眼望来","camera":{"movement":"固定"}},
+                                    {"id":"B2","action":"指尖沿眉梢外侧擦去雨水，不挡眼睛","camera":{"movement":"停在侧面"}}]},
+                    "preserve":["胸上中近景"]}
+            method = plan["consultation"]["revision"]
+            trace = dict(expert=plan["expert"],consultation_method=method)
+            note = dict(role="craft-camera",reviewer="E",method=method,advice="先留眼神，再停在侧面",
+                        tradeoff="指尖离镜头更远",test="擦过眉梢时仍见瞳孔",decision="adopt",
+                        beat_id="B2",field="camera.movement",value="停在侧面",reason="先保表情")
+            choice = dict(decision="adopt",cue="指尖沿眉梢外侧",beat_id="B2",field="action",
+                          value=take["director"]["beats"][1]["action"])
+            unit=dict(routing=choice,sessions=dict(director="D",submitter="S",identity="I"))
+            def check(role=trace):
+                return draft.verify_decisions(take,unit,dict(role),vf.LIB)
+            with self.assertRaisesRegex(ValueError,"缺本次工艺"):check()
+            unit["consultation"]=note
+            with self.assertRaisesRegex(ValueError,"重新派单"):check(dict(expert=None))
+            for obj,key,bad in [(note,"reviewer","S"),(note,"test",""),(note,"method","假的"),
+                               (note,"beat_id","B1"),(note,"decision","decline"),(choice,"beat_id","B1"),
+                               (note,"value","假的"),(note,"field","reason"),(choice,"field","camera.angle")]:
+                with patch.dict(obj,{key:bad}), self.assertRaises(ValueError):check()
+            self.assertEqual(check()["consultation"]["applied"]["value"],"停在侧面")
+            with patch.dict(take,preserve=["抬手时不要挡眼睛"]), patch.dict(note,beat_id="B1",value="固定"):
+                with self.assertRaisesRegex(ValueError,"发生风险的拍"):check()
+            with patch.dict(take,preserve=["抬手时不要挡眼睛"], cast={}):
+                self.assertEqual(draft.hand_beats(take), {"B2"})
+            with patch.dict(choice,decision="decline"),self.assertRaisesRegex(ValueError,"未采用"):check()
+            rejected={k:v for k,v in note.items() if k not in {"beat_id","field","value"}}
+            rejected["decision"]="decline"
+            with patch.dict(unit,consultation=rejected):
+                self.assertNotIn("applied",check()["consultation"])
+
+    def test_render_five_beats_one_source(self):
+        with patch.object(sys,"path",[str(self.root/"scripts")]+sys.path):
+            import shot_draft as draft
+            spans=[0,48,84,156,204,240]
+            beats=[dict(id=f"B{i+1}",frames=[a,b],action=f"第{i+1}个动作",
+                        camera=dict(framing="中近景",angle="平视",movement=f"运动{i+1}"))
+                   for i,(a,b) in enumerate(zip(spans,spans[1:]))]
+            beats[1].update(cue="风停",expression="微微眯眼",sound="远处钟声",lighting="路灯亮起",dialogue="到了")
+            take=dict(schema_version="vf.shot.draft/1",shot_id="S1",revision="r01",
+                      clock=dict(fps_num=24,fps_den=1,frames=240),intent="认出来了",preserve=["发顶完整"],
+                      first_frame=dict(role="start",approval="approved",version_id="F",sha256="b"*64),
+                      cast={"人":"A"},director=dict(appearance="年轻旅人",scene="巷口",sound="脚步",music="无",beats=beats))
+            with patch.dict(take["cast"], {"人":None}):
+                self.assertTrue(draft.render(take,preview=True)["prompt"])
+                with self.assertRaisesRegex(ValueError,"逐人绑定"):draft.render(take)
+            prompt=draft.render(take)["prompt"]
+            for word in ("风停","微微眯眼","远处钟声","路灯亮起","到了","发顶完整","8.5–10秒"):
+                self.assertIn(word,prompt)
+            self.assertEqual(prompt.count("本镜节拍　"),5)
+            for i,b in enumerate(beats):
+                with patch.dict(b["camera"],movement="不跟手"):
+                    self.assertEqual(draft.render(take)["prompt"],prompt.replace(f"运动{i+1}","不跟手"))
+            for obj,key,bad in [(beats[2],"frames",[85,156]),(beats[1],"id","B1"),(beats[-1],"frames",[204,239]),
+                                (beats[0],"after","B2"),(take,"prompt","私稿"),(take["cast"],"人","F"),
+                                (take["first_frame"],"approval","pending"),(beats[0],"action","<Picture 2>"),
+                                (beats[1]["camera"],"movement",""),(take["clock"],"fps_num",25)]:
+                with patch.dict(obj,{key:bad}),self.assertRaises(ValueError): draft.render(take)
+            with patch.dict(take["director"],beats=beats[:2]+beats[3:]), self.assertRaises(ValueError):
+                draft.render(take)
+            for action in ("单手别发，指尖不遮眼睛", "她抬眼望向镜头", "指尖拢发，手始终在眼鼻唇外侧"):
+                with patch.dict(beats[2],action=action), patch.dict(take,cast={}), self.assertRaisesRegex(ValueError,"定脸"):
+                    draft.render(take)
+            with patch.dict(take,cast={}), patch.dict(take["director"],appearance="水面浮叶"):
+                self.assertTrue(draft.render(take)["prompt"])
+            with self.assertRaisesRegex(ValueError,"重复"):draft.parse('{"clock":{}, "clock":{}}')
+
     def test_remote_take(self):
         import argparse
         from unittest.mock import Mock
@@ -1743,22 +1858,45 @@ class Package(unittest.TestCase):
             a=argparse.Namespace(folder=folder,host=False,command="shot-prepare")
             sha="b"*64
             cue="她抬眼望向门口"
-            prompt="她低头看书。"+cue+"。视线停在门上。"
             project="01900000-0000-7000-8000-000000000001"
             revision=project[:-1]+"2"
             aid="vfa1_"+project[:-1]+"3"
-            spec=dict(project_id=project,revision_id=revision,shot_id="S1",sha256=sha,artifact_id=aid,
-                      idempotency_key="test-1",duration_seconds=6,aspect_ratio="16:9",prompt=prompt)
-            save("shot",spec)
+            face=project[:-1]+"4"
+            draft = dict(schema_version="vf.shot.draft/1", shot_id="S1", revision="r01",
+                clock=dict(fps_num=24, fps_den=1, frames=144), intent="她发现来人", preserve=["书房不变"],
+                first_frame=dict(role="start", approval="approved", version_id=aid[5:], sha256=sha),
+                cast={"人":face}, director=dict(appearance="她低头看书", scene="书房", sound="翻书", music="无",
+                    beats=[dict(id="B1",frames=[0,144],action=cue+"。视线停在门上。",
+                                camera=dict(framing="中景",angle="平视",movement="固定"))]))
+            draft_text=json.dumps(draft)
+            (folder/"Shot.yaml").write_text(draft_text)
+            preview=json.loads(self.invoke("shot-preview",str(folder)))
+            prompt=preview["prompt"]
+            transport=dict(project_id=project,revision_id=revision,shot_id="S1",artifact_id=aid,
+                           idempotency_key="test-1",aspect_ratio="16:9")
+            spec=dict(transport,sha256=sha,duration_seconds=6,prompt=prompt)
+            save("shot",transport)
             api=Mock()
             media=dict(type="image",width=1344,height=768)
             src=dict(status="hit",artifact_id=aid,sha256=sha,size=12,mime="image/png")
             req=remote.frame_request(spec,lambda *_: src)
             mapping=[dict(tag="<Picture 1>",role="images",artifact_id=aid,purpose="first_frame")]
-            head=dict(project_id=project,can_write=True,revision_id=revision)
+            files=[]
+            receipts=[]
+            for key,path,checksum in [("script","Shots/S1/Shot.yaml",preview["draft_sha256"]),
+                                      ("start","Frames/start.png",sha),("face","Cast/lead.png","a"*64)]:
+                ref=dict(store_id="store",artifact_id="file-"+key,version_id={"start":aid[5:],"face":face,"script":project[:-1]+"5"}[key])
+                files.append(dict(file_id=key,path=path,content_ref=ref))
+                mode="text" if key=="script" else "metadata"
+                response=dict(mode=mode,version=dict(ref,sha256=checksum,mime="text/plain" if key=="script" else "image/png"))
+                if key=="script": response["text"]=draft_text
+                receipts.append(dict(arguments=dict(mode=mode,content_ref=ref,access=dict(project_id=project,project_revision_id=revision)),
+                                     result=response))
+            selected=dict(purpose="identity:人",file_ids=["face"])
+            head=dict(project_id=project,can_write=True,revision_id=revision,manifest=dict(files=files,selections=[selected]))
             quote=dict(input_digest="sha256:"+"1"*64,image_guidance="first_frame",prompt=prompt,status="validated",
                 reference_mapping=mapping,reference_media=dict(images=[media]),resolved_output=dict(frames=158,width=1344,height=768))
-            tools={k:{"properties":dict.fromkeys(req,{})} for k in vf.VIDEO_TOOLS|{"artifact.lookup","project.open"}}
+            tools={k:{"properties":dict.fromkeys(req,{})} for k in vf.VIDEO_TOOLS|{"artifact.lookup","project.open","artifact.read"}}
             results={"project.open":head,"artifact.lookup":src,"video.preflight":quote,
                 "video.capabilities":dict(routes=[dict(route=vf.ROUTE,model=vf.MODEL,quality_profiles=[vf.PROFILE],
                     configured=True,operator_managed=True,readiness="ready")])}
@@ -1770,16 +1908,32 @@ class Package(unittest.TestCase):
                     sent.append(data)
                     if len(sent)>1:raise RuntimeError("lost")
                     return accepted
+                if tool=="artifact.read":
+                    return next(r["result"] for r in receipts if r["arguments"]==data)
                 return results[tool]
             api.call_mcp_tool.side_effect=call
             with patch.object(remote.vf,"config",return_value=None),patch.object(remote.vf,"inventory",return_value=tools):
                 b=remote.run(a,manifest,api)
                 self.assertEqual(b["state"],"needs_review")
                 for target,key,invalid in [(src,"status","prepared"),(src,"project_id","X"),(src,"sha256","c"*64),
-                       (head,"can_write",False),(head,"revision_id","x"),(quote,"prompt","different"),
+                       (head,"can_write",False),(head,"revision_id","x"),(quote,"prompt","different"),(quote,"prompt",prompt+" "),
                        (quote,"can_submit",False),(mapping[0],"artifact_id","art_b")]:
                     with patch.dict(target,{key:invalid}), self.assertRaises(ValueError):
                         remote.run(a,manifest,api)
+                self.assertEqual(b["draft"]["cast"],{"人":face})
+                for target,key,wrong in [(head["manifest"],"selections",[]),
+                     (head["manifest"],"selections",[selected,selected]),
+                     (head["manifest"],"files",files+files[:1]),
+                     (selected,"file_ids",["start"]),
+                     (receipts[2]["result"]["version"],"sha256",sha),
+                     (receipts[0]["result"],"text",draft_text+" "),
+                     (receipts[1]["result"]["version"],"sha256","c"*64)]:
+                    with patch.dict(target,{key:wrong}),self.assertRaises(ValueError):
+                        remote.run(a,manifest,api)
+                for other,why in [(spec,"母稿字段"),(dict(transport,artifact_id="vfa1_"+face),"固定编号")]:
+                    save("shot",other)
+                    with self.assertRaisesRegex(ValueError,why):remote.run(a,manifest,api)
+                save("shot",transport)
                 fp=b["fingerprint"]
                 case=dict(stage="shoot",shot_id="S1",brief="书房",shot=prompt,problem="动作")
                 plan=remote.routing.route(case,vf.LIB,manifest)
@@ -1795,10 +1949,11 @@ class Package(unittest.TestCase):
                          checks={role:dict(common,reviewer=name,passed=True,remaining_defects=[],observation="视线在书上")
                                  for role,name in (("identity","I"),("director","D"))})
                 sem["checks"]["director"]["unit_sha256"]=remote.digest(unit)
-                sem["checks"]["identity"]["people"]={"人":dict(passed=True,basis="定脸原图",observation="眼形一致")}
+                sem["checks"]["identity"]["people"]={"人":dict(passed=True,basis=face,observation="眼形一致")}
                 a.command="shot-submit"
                 with self.assertRaisesRegex(ValueError,"缺审核"):remote.run(a,manifest,api)
-                for target,key,bad in [(sem["checks"]["identity"],"passed",False),(sem["checks"]["identity"],"reviewer","S"),
+                for target,key,bad in [(sem["checks"]["identity"]["people"]["人"],"basis","首图自证"),
+                      (sem["checks"]["identity"],"passed",False),(sem["checks"]["identity"],"reviewer","S"),
                       (sem["checks"]["identity"],"first_frame_sha256","a"*64),(sem["execution"],"conflicts",["开口"]),
                       (sem,"rule_reads",[]),(sem["execution"],"opening_ready",False)]:
                     with patch.dict(target,{key:bad}),self.assertRaises(ValueError):
@@ -1807,9 +1962,60 @@ class Package(unittest.TestCase):
                 save("semantics",sem)
                 with patch.dict(src,artifact_id="art_b"),patch.dict(mapping[0],artifact_id="art_b"),self.assertRaises(ValueError):
                     remote.run(a,manifest,api)
+                current=receipts[0]["result"]
+                with patch.dict(current["version"],sha256=hashlib.sha256((draft_text+" ").encode()).hexdigest()), \
+                     patch.dict(current,text=draft_text+" "), self.assertRaisesRegex(ValueError,"签发"):
+                    remote.run(a,manifest,api)
                 self.assertFalse(sent)
                 a.command="shot-check"
                 self.assertEqual(remote.run(a,manifest,api)["state"],"review_checked")
+                # Keep the valid frame fixed. A new draft and provisional advice
+                # cannot inherit the book shot's sign-off or bypass consultation.
+                import copy
+                take=copy.deepcopy(draft)
+                take["revision"]="r02"
+                action="指尖沿眉梢外侧拭去雨水，不挡眼睛。"
+                beat=take["director"]["beats"][0]
+                beat.update(action=action+"视线停在门上。")
+                beat["camera"]["movement"]="稳住侧面"
+                raw=json.dumps(take)
+                new_prompt=remote.shot_draft.render(take)["prompt"]
+                with patch.dict(current["version"],sha256=hashlib.sha256(raw.encode()).hexdigest()), \
+                     patch.dict(current,text=raw),patch.dict(quote,prompt=new_prompt):
+                    with self.assertRaisesRegex(ValueError,"签发"): remote.run(a,manifest,api)
+                    a.command="shot-prepare"
+                    current_binding=remote.run(a,manifest,api)
+                    fp2=current_binding["fingerprint"]
+                    self.assertNotEqual(fp2,fp)
+                    case2=dict(case,shot=action,problem="她抬手擦眉梢，如何不挡眼睛？")
+                    plan2=remote.routing.route(case2,vf.LIB,manifest)
+                    unit2=copy.deepcopy(unit)
+                    unit2["fingerprint"]=fp2
+                    unit2["execution"]["changes"]=[action]
+                    unit2["routing"].update(input=case2,plan_sha256=plan2["plan_sha256"],decision="adopt",
+                       cue=action,beat_id="B1",field="action",value=beat["action"])
+                    sem2=copy.deepcopy(sem)
+                    for entry in sem2["rule_reads"]:
+                        entry.update(value=new_prompt,decision=action)
+                    sem2["rule_reads"][0]["rule"]=plan2["candidate"]["topic"]
+                    for check in [sem2["execution"],*sem2["checks"].values()]:check["fingerprint"]=fp2
+                    def check_take():
+                        sem2["checks"]["director"]["unit_sha256"]=remote.digest(unit2)
+                        save("semantics",sem2)
+                        save("unit",unit2)
+                        return remote.run(a,manifest,api)
+                    a.command="shot-check"
+                    with self.assertRaisesRegex(ValueError,"缺本次工艺"):check_take()
+                    unit2["consultation"]=dict(role="craft-camera",reviewer="E",method=plan2["consultation"]["revision"],
+                        decision="adopt",reason="保留表情",tradeoff="牺牲手部大小",advice="稳住机位让手走外侧",
+                        test="手指和眼角间始终有空隙",beat_id="B1",field="camera.movement",value="稳住侧面")
+                    checked=check_take()
+                    self.assertEqual(checked["routing"]["consultation"]["applied"]["value"],"稳住侧面")
+                    self.assertIn("稳住侧面",checked["request"]["prompt"])
+                    self.assertNotIn("牺牲手部大小",checked["request"]["prompt"])
+                    self.assertFalse(sent)
+                save("unit",unit)
+                save("semantics",sem)
                 a.command="shot-submit"
                 self.assertEqual(remote.run(a,manifest,api)["task_id"],"task")
                 self.assertEqual(sent,[req])
@@ -1817,7 +2023,7 @@ class Package(unittest.TestCase):
                     dest=Path(other)
                     for name in ("unit","semantics","shot"):
                         (dest/(name+".json")).write_bytes((folder/(name+".json")).read_bytes())
-                    host=dict(schemas=tools)
+                    host={"schemas":tools,"artifact.read":receipts}
                     pre={k:v for k,v in req.items() if k!="idempotency_key"}
                     for name,args in [("project.open",dict(project_id=project,require_write=True)),
                             ("video.capabilities",{}),("video.preflight",pre),
@@ -1833,6 +2039,17 @@ class Package(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError,"待核实"):remote.run(a,manifest,api)
                 with self.assertRaisesRegex(ValueError,"已有"):remote.run(a,manifest,api)
                 self.assertEqual(len(sent),2)
+                def status(name,args):
+                    self.assertEqual(name,"video.status")
+                    self.assertEqual(args,dict(project_id=project,idempotency_key="test-1"))
+                    return dict(args,task_id="task",video_task_id="task")
+                self.assertEqual(remote.recover_task(status,folder,project)["request"],req)
+                save("shot",dict(transport,shot_id="S2"))
+                with self.assertRaisesRegex(ValueError,"投送记录已改变"):
+                    remote.recover_task(status,folder,project)
+                save("shot",spec)
+                save("attempt",dict(request=req))
+                self.assertEqual(remote.recover_task(status,folder,project)["request"],req)
 
     def test_integrity(self):
         f=self.root/'assets/roles/crew-shot/role.md'

@@ -49,7 +49,7 @@ def digest(value):
     return hashlib.sha256(data).hexdigest()
 
 
-def topics(lib, role):
+def example_topics(lib, role):
     page = lib / "roles" / role / "scene-examples.md"
     if not page.is_file():
         return
@@ -119,17 +119,12 @@ def named_drill(lib, stage, exercise):
             if role == "crew-lighting":
                 name = LIGHTING_DRILL_ALIASES.get(name, name)
             title = prefix + name
-            if stage in stages and any(t == title for t, _, _ in topics(lib, role)):
+            if stage in stages and any(t == title for t, _, _ in topics(lib, role, title)):
                 return role.removeprefix("crew-"), issue, title
 
 
-def drill_file(lib, role, title):
-    """Use the projected index. Do not treat any user-supplied text as a path."""
-    base = lib / "roles" / role
-    prefix, sep, name = title.partition("｜")
-    if not sep or DRILLS.get(prefix + sep, (None,))[0] != role:
-        return None
-    matches = []
+def drill_index(base):
+    """Paths come only from the packaged role index."""
     for index in base.glob("*.entrypoint.md"):
         text = index.read_text(encoding="utf-8")
         # A long entry can delegate its index to the matching packaged category.
@@ -138,12 +133,49 @@ def drill_file(lib, role, title):
             text += "\n" + category.read_text(encoding="utf-8")
         for label, path in re.findall(r"^- (\S+)见 methods/(\d{2}\.[a-z_]+/\d{2}\.[a-z_]+\.md)$",
                                       text, re.M):
-            if label == name:
-                matches.append(path)
+            yield label, path
+
+
+def drill_file(lib, role, title):
+    base = lib / "roles" / role
+    prefix, sep, name = title.partition("｜")
+    if not sep or DRILLS.get(prefix + sep, (None,))[0] != role:
+        return None
+    matches = [path for label, path in drill_index(base) if label == name]
     if len(matches) == 1:
         page = base / "methods" / matches[0]
         if page.is_file() and re.search(r"^# " + re.escape(name) + "｜", page.read_text(encoding="utf-8"), re.M):
             return matches[0]
+
+
+def topics(lib, role, wanted=None):
+    """The live drill is authoritative. Keep raw example pages intact for find/read."""
+    base = lib / "roles" / role
+    rows = {name: (num, line) for name, num, line in example_topics(lib, role)
+            if wanted is None or name == wanted}
+    prefixes = [key for key, spec in DRILLS.items() if spec[0] == role]
+    # An unambiguous, independently indexed drill need not have a sample yet.
+    # Never guess which of two categories a missing example belongs to.
+    if len(prefixes) == 1 and (wanted is None or wanted.startswith(prefixes[0])):
+        for label, _ in drill_index(base):
+            title = prefixes[0] + label
+            if wanted is None or title == wanted:
+                rows.setdefault(title, (None, None))
+    for title, (num, line) in rows.items():
+        if title.startswith(tuple(prefixes)):
+            path = drill_file(lib, role, title)
+            if path:
+                body = (base / "methods" / path).read_text(encoding="utf-8")
+                parts = re.findall(r"^- (触发|判断|做法|复核)：(.+)$", body, re.M)
+                if [k for k, _ in parts] == ["触发", "判断", "做法", "复核"]:
+                    # Camera and movement have deliberately shorter authored cues.
+                    stale = role not in ("crew-camera", "crew-movement") and line and any(
+                        v not in line for _, v in parts)
+                    if not line or stale:
+                        # Never claim this text appeared on the sample page.
+                        num, line = None, "**" + title + "。** " + "".join(v for _, v in parts)
+        if line:
+            yield title, num, line
 
 
 def affirmative(part):
@@ -588,6 +620,18 @@ def intent(stage, kind, parts):
     return None
 
 
+def has_hand_gesture(text):
+    return re.search(r"抬手|伸手|举手|手指|手掌|指尖|指腹|单手|手[^，。；,;]{0,6}(拢|擦|碰|别|抬|举|靠近|经过|到|划过|避开|绕开)", text) is not None
+
+
+def hand_visibility(text):
+    """Visible gesture and readable eyes compete within the same framing."""
+    text = affirmative(re.sub(r"不要(?=遮|挡)", "不", text))
+    return bool(has_hand_gesture(text)
+                and re.search(r"眉|眼|脸|面颊|颧骨|耳后|五官|嘴唇", text)
+                and re.search(r"不(能|要|许)?(遮|挡)|避免.{0,4}(遮|挡)|遮住|挡住|挡脸|看不清|同时看清|别挡|(手|指尖|指腹)[^，。；,;]{0,5}(避开|绕开|[在沿])[双两左右]?(眼|眉|脸|五官|面颊|鼻|唇)[鼻唇睛眉口的]{0,4}(外侧|之外|边缘)|[避绕]开[双两左右]?(眼|眉|脸|五官|面颊|鼻|唇)", text))
+
+
 def difficulty(stage, parts, reveal):
     """One proposed question, separate from the creative method and its owner."""
     if stage not in ("story", "board"):
@@ -746,7 +790,17 @@ def route(data, lib, manifest):
             owner, primary_issue, title = drill
             issue = primary_issue
             acting_clarification = ""
+    overlap = stage in ("board", "frame", "shoot") and hand_visibility(problem or data.get("shot") or brief)
+    # A hand path relative to the face is a more specific camera question
+    # than an incidental mention of a gaze. A directed choice still wins.
+    if (overlap and issue in ("", "gaze") and not (pick or consult or acting_clarification)
+            and not any(data.get(k) for k in ("role", "topic", "issue")) and primary_issue != "execution"):
+        primary_issue, owner, title = "hand_visibility", "camera", "机位单练｜遮挡排查"
     crew = list(dict.fromkeys("crew-" + r for r in [STAGES[stage], owner] if r not in locked))
+    if overlap:
+        for dep in ("acting", "camera"):
+            if dep not in locked and "crew-"+dep not in crew:
+                crew.append("crew-"+dep)
     sequence_method = issue in ("hold_face", "choice_cut")
     if sequence_method or (kind == "film" and stage == "board" and re.search(
             r"(?<!无)(?:对话|对白)|正反打|多镜|调度|换视点", " ".join(map(affirmative, parts)))):
@@ -777,7 +831,7 @@ def route(data, lib, manifest):
     elif acting_clarification:
         result.update(expert=None, blocked=acting_clarification)
     elif target:
-        for name, number, line in topics(lib, role):
+        for name, number, line in topics(lib, role, target):
             if name == target:
                 revision = digest(line)
                 method = ACTING_CARDS.get(name) if role == "crew-acting" else None
@@ -796,6 +850,8 @@ def route(data, lib, manifest):
                     revision = digest([line, page.read_text(encoding="utf-8")])
                 result["candidate"] = dict(role=role, topic=name, line=number,
                                            revision=revision, text=line)
+                if number is None:
+                    result["candidate"]["source"] = "methods/" + method
                 break
         if not result["candidate"]:
             result["missing"] = target
@@ -803,7 +859,8 @@ def route(data, lib, manifest):
         result["consultation"] = dict(status="proposed", trigger="换面后同一次动作疑似重复",
             question="先核是否有意重放。对齐两侧固定参照，比较保留与缩短后镜，原速看是否只落地一次。")
     if not result.get("blocked") and not advisor:
-        risk = difficulty(stage, parts, pick)
+        risk = ("camera", "手部路径可能遮住需要看清的面部反应",
+                "比较手从侧边进入与挪动机位，各牺牲什么？在哪一拍检查指尖与五官的间隙？") if overlap else difficulty(stage, parts, pick)
         if risk:
             field, trigger, question = risk
             if field in locked:
@@ -813,13 +870,19 @@ def route(data, lib, manifest):
                 result["consultation"] = dict(status="proposed", trigger=trigger, question=question)
             else:
                 result["risk"] = trigger + "。包内缺少对应专家。"
+    if overlap and result.get("expert") == "craft-camera":
+        for name, number, line in topics(lib, "craft-camera", "用同一取景显示变化"):
+            if name == "用同一取景显示变化":
+                result["consultation"] = dict(status="proposed", topic=name, line=number, text=line,
+                    revision=digest(line), question="手部与眼神要同框，选择改手路还是改机位？给出取舍和可见反例。")
+                break
     if stage == "shoot" or issue == "execution":
         # Independent of the creative choice. Never substitute another page.
         result["execution"] = None
         if "shot" in locked:
             result["blocked"] = "单镜已锁定，不可执行"
         else:
-            for name, number, line in topics(lib, "crew-shot"):
+            for name, number, line in topics(lib, "crew-shot", EXECUTION):
                 if name == EXECUTION:
                     result["execution"] = dict(role="crew-shot", topic=name, line=number,
                                                revision=digest(line), text=line)
@@ -872,6 +935,7 @@ def verify_choice(unit, semantics, request, lib, manifest, *, read_handoff=None)
         raise ValueError("routing: reread rule and bind decision to prompt before submission")
     return dict(shot_id=unit["shot_id"], plan_sha256=plan["plan_sha256"],
                 execution_sha256=plan["execution"]["revision"],
+                consultation_method=plan.get("consultation", {}).get("revision"),
                 version=plan["version"], director=plan["director"], crew=plan["crew"],
                 expert=plan["expert"], issue=plan["issue"], decision=decision,
                 method=candidate["revision"] if candidate else None, cue_sha256=digest(cue),

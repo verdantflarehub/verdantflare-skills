@@ -4,6 +4,7 @@ import re
 import delivery
 import production_gate as gate
 import routing
+import shot_draft
 import vf
 from validate_reference_reuse import request_digest as digest
 
@@ -56,6 +57,15 @@ def recover_task(call, folder, project):
     require(not any((folder/name).is_symlink() for name in ("shot.json", "attempt.json")), "拒绝链接文件")
     spec = read(folder/"shot.json")
     attempt = read(folder/"attempt.json")
+    # Old attempts had a complete request in shot.json. Never recompile
+    # a newer revision when locating an already dispatched task.
+    if "draft" in attempt:
+        validate_locator(spec)
+        request = attempt["request"]
+        require(attempt.get("locator_sha256") == digest(spec)
+                and attempt.get("request_sha256") == digest(request), "原交接单或投送记录已改变")
+        spec = dict(spec, prompt=request["prompt"], duration_seconds=request["duration_seconds"],
+                    sha256=attempt["draft"]["first_sha256"])
     validate_intent(spec)
     key = spec["idempotency_key"]
     require(re.fullmatch(artifact_reuse.UUID7, project) and spec["project_id"] == project
@@ -70,9 +80,23 @@ def recover_task(call, folder, project):
     return dict(task_id=task, request=attempt["request"])
 
 
-def validate_intent(spec):
+def reject_tail(spec):
+    require(isinstance(spec, dict), "需要单镜交接对象")
     require(not {"last_frame", "last_frame_id", "last_frame_artifact_id"} & spec.keys(),
             "免费 H3 暂不支持指定尾帧，已停止，不降级或切换付费渠道")
+
+
+def validate_locator(spec):
+    reject_tail(spec)
+    shot_draft.fields(spec, "project_id revision_id shot_id aspect_ratio idempotency_key artifact_id", "image_task_id")
+    vf.reject_transfer(spec)
+    require(all(text(v) for v in spec.values()) and delivery.FIXED.fullmatch(spec["artifact_id"])
+            and re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", spec["idempotency_key"])
+            and re.fullmatch(r"[\w-]{1,96}", spec["shot_id"]), "单镜交接单无效")
+
+
+def validate_intent(spec):
+    reject_tail(spec)
     require(set(spec) - {"image_task_id"} == {"project_id","revision_id","artifact_id","sha256","shot_id","prompt",
                           "duration_seconds","aspect_ratio","idempotency_key"},
             "仅支持单首帧固定版本，多参考与指定尾帧不能混用")
@@ -85,14 +109,14 @@ def validate_intent(spec):
 
 def prepare(spec, call, schemas, manifest):
     from channel_contract import validate_schema
-    validate_intent(spec)
+    validate_locator(spec)
     route = vf.h3(call("video.capabilities", {}))
     require(route and "first_frame" in route.get("runtime_capabilities", {}).get("image_guidance_modes", ["first_frame"]),
             "免费 H3 首帧能力不可用")
     project = spec["project_id"]
     head = call("project.open", dict(project_id=project, require_write=True))
-    require(head.get("project_id") == project and head.get("can_write") is True
-            and head.get("revision_id") == spec["revision_id"], "项目不可写或修订已改变")
+    spec, source, draft = shot_draft.resolve(spec, head, call)
+    validate_intent(spec)
     req = frame_request(spec, call)
     pre = {k:v for k,v in req.items() if k != "idempotency_key"}
     for name, payload in (("video.preflight",pre),("video.create",req)):
@@ -101,6 +125,7 @@ def prepare(spec, call, schemas, manifest):
         validate_schema(payload, schema)
     quote = call("video.preflight", pre)
     gate.check_h3_preflight(req, quote)
+    require(quote.get("prompt") == req["prompt"], "预检回显与母稿逐拍编译内容不一致")
     require(not quote.get("postprocess") and not quote.get("paid")
             and not quote.get("budget_limit_required") and not quote.get("requires_channel_account")
             and quote.get("can_submit",True) is True, "H3 预检未准入")
@@ -111,13 +136,13 @@ def prepare(spec, call, schemas, manifest):
     media = quote.get("reference_media",{}).get("images",[])
     require(len(media)==1 and (out["width"],out["height"]) == delivery.canvas(req["aspect_ratio"])
             and all(media[0].get(k)==out[k] for k in ("width","height")), "实际首帧或画布变化")
-    binding = dict(input_digest=quote["input_digest"], request=req, revision_id=spec["revision_id"],
+    binding = dict(draft=source, input_digest=quote["input_digest"], request=req, revision_id=spec["revision_id"],
                    image_task_id=spec.get("image_task_id"), first_frame_sha256=spec["sha256"], shot_id=spec["shot_id"],
                    output=out, package=manifest["vf_director"].rsplit(":",1)[0])
-    return dict(binding, fingerprint=digest(binding), state="needs_review", generated=False)
+    return dict(binding, fingerprint=digest(binding), state="needs_review", generated=False), draft
 
 
-def review(binding, unit, sem, manifest):
+def review(binding, unit, sem, manifest, draft):
     req, fp = binding["request"], binding["fingerprint"]
     require({"execution","checks","rule_reads"} <= set(sem) and {"director","identity"} <= set(sem["checks"]),
             "缺少导演、身份或单镜复核记录")
@@ -134,14 +159,16 @@ def review(binding, unit, sem, manifest):
                 and text(check.get("observation")) and check.get("first_frame_sha256")==binding["first_frame_sha256"],
                 role+" 审核缺失、未通过或引用已改变")
     people = sem["checks"]["identity"].get("people")
-    require(isinstance(people,dict) and set(people)==set(actors) and all(
-        row.get("passed") is True and text(row.get("basis")) and text(row.get("observation"))
-        for row in people.values()), "缺逐人定脸依据和核验意见")
+    cast = binding["draft"]["cast"]
+    require(isinstance(people,dict) and set(people)==set(actors)==set(cast) and all(
+        row.get("passed") is True and row.get("basis")==cast[name] and text(row.get("observation"))
+        for name, row in people.items()), "缺逐人定脸依据和核验意见")
     frame = dict(artifact_id=req["references"]["images"][0]["artifact_id"],sha256=binding["first_frame_sha256"])
     gate.check_execution(req,unit,dict(semantics=sem,imports=[frame]),dict(visual=fp))
     require(sem["checks"]["director"].get("unit_sha256")==digest(unit), "导演决策已变更")
-    return routing.verify_choice(unit,sem,req,vf.LIB,manifest,
-                                 read_handoff=lambda:(unit["events"],unit["intent"]))
+    trace = routing.verify_choice(unit,sem,req,vf.LIB,manifest,
+                                  read_handoff=lambda:(unit["events"],unit["intent"]))
+    return shot_draft.verify_decisions(draft, unit, trace, vf.LIB)
 
 
 def accepted(result, request):
@@ -161,20 +188,21 @@ def run(args,manifest,client):
     spec = read(folder/"shot.json")
     attempt, journal = folder/"attempt.json", folder/"journal.json"
     require(not attempt.exists() and not journal.exists(), "已有投送记录，请查原任务，不能重投")
-    validate_intent(spec)
+    validate_locator(spec)
     if args.host:
         # Host evidence is supplied by the connected agent. It is not an
         # authenticated online submission by this command.
         evidence = read(folder/"host.json")
         schemas = evidence["schemas"]
         def call(name, params):
-            row=evidence[name]
-            require(row["arguments"]==params, name+" 宿主回执参数不匹配")
-            return row["result"]
+            rows = evidence[name] if name == "artifact.read" else [evidence[name]]
+            matches = [r for r in rows if r["arguments"] == params]
+            require(len(matches) == 1, name+" 宿主回执缺失、重复或参数不匹配")
+            return matches[0]["result"]
     else:
         config = vf.config()
         schemas = vf.inventory(client,config,["video","artifact"] + (["image"] if "image_task_id" in spec else []),exact="video.create")
-        require(vf.VIDEO_TOOLS | {"artifact.lookup","project.open"} | ({"image.result"} if "image_task_id" in spec else set()) <= set(schemas),
+        require(vf.VIDEO_TOOLS | {"artifact.lookup","artifact.read","project.open"} | ({"image.result"} if "image_task_id" in spec else set()) <= set(schemas),
                 "Studio 单镜工具不完整，先运行 doctor --goal shot")
         if not schemas.get("video.preflight"):
             schemas["video.preflight"]=vf.inventory(client,config,exact="video.preflight").get("video.preflight")
@@ -183,7 +211,7 @@ def run(args,manifest,client):
                 return vf.retry_read(lambda:client.call_mcp_tool(config,name,params))
             except client.MCPToolError as exc:
                 raise ValueError(name+" "+exc.error["code"]+"，未投送，请核对当前服务和原项目") from exc
-    binding=prepare(spec,call,schemas,manifest)
+    binding, draft = prepare(spec,call,schemas,manifest)
     if args.command=="shot-prepare":
         return binding
     unit = read(folder/"unit.json")
@@ -192,9 +220,10 @@ def run(args,manifest,client):
         return dict(state="needs_review",unit_sha256=digest(unit),generated=False)
     require((folder/"semantics.json").is_file(), "缺审核记录 semantics.json")
     sem = read(folder/"semantics.json")
-    trace=review(binding,unit,sem,manifest)
+    trace=review(binding,unit,sem,manifest,draft)
     req=binding["request"]
-    record=dict(request=req,fingerprint=binding["fingerprint"],routing=trace,
+    record=dict(draft=binding["draft"], locator_sha256=digest(spec), request_sha256=digest(req),
+                request=req,fingerprint=binding["fingerprint"],routing=trace,
                 unit_sha256=digest(unit),review_sha256=digest(sem),input_digest=binding["input_digest"])
     if args.command=="shot-check":
         return dict(state="review_checked",generated=False,**record)
