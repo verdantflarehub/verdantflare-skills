@@ -41,7 +41,7 @@ description: 按指定问题交一格画面决定和一句复核。从分场稿�
 - [关系定位](references/methods/01.story/01.establish.md)
 - [首次揭示](references/methods/01.story/02.reveal.md)
 - [听者反应](references/methods/01.story/03.listener.md)
-- [证据特写](references/methods/01.story/04.evidence.md)
+- [证据特写](references/methods/01.story/04.evidence.md)　看清材质就能证明卖点吗？
 - [结果留格](references/methods/01.story/05.result.md)
 
 **空间与视点**
@@ -56,7 +56,7 @@ description: 按指定问题交一格画面决定和一句复核。从分场稿�
 
 - [动作相位](references/methods/03.timing/01.phase.md)
 - [交接覆盖](references/methods/03.timing/02.handover.md)
-- [读格时长](references/methods/03.timing/03.duration.md)　手机暂停能看清，连播却读不完。
+- [读格时长](references/methods/03.timing/03.duration.md)　单镜够剪吗？小屏暂停能看清，连播却读不完。
 - [剪接余量](references/methods/03.timing/04.bridge.md)　前景扫过能不能换景？先标哪段能藏住变化。
 
 **正式帧状态**

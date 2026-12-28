@@ -63,7 +63,7 @@ description: 剪辑与后期专员，负责段落剪辑与换镜。在项目导�
 
 **选用与复剪**
 
-- [条次取舍](references/methods/05.revision/01.select.md)
+- [条次取舍](references/methods/05.revision/01.select.md)　素材总长够，操作和结果有连续可用的一条吗？
 - [源时换算](references/methods/05.revision/02.clock.md)
 - [等长换镜](references/methods/05.revision/03.swap.md)　剪点锁着，换条次后交哪些变化给装配？
 - [局部对照](references/methods/05.revision/04.compare.md)　只想缩短空档，先圈不可丢的呼吸与反应。

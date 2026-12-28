@@ -53,7 +53,7 @@ description: 按指定问题交一处可定位的事实和判据，标出证据�
 - [航向接续](references/methods/03.space/01.course.md)
 - [视线匹配](references/methods/03.space/02.look.md)
 - [轴线接续](references/methods/03.space/03.axis.md)
-- [结构接续](references/methods/03.space/04.layout.md)
+- [结构接续](references/methods/03.space/04.layout.md)　商品不同机位的首帧里，连接变了还是被挡住？
 
 **光影与声画**
 
