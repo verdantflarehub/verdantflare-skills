@@ -906,7 +906,7 @@ class Package(unittest.TestCase):
                     self.assertEqual(routing.route(manual, vf.LIB, manifest)["candidate"], card)
 
     def test_named_camera_drills(self):
-        self.check_numbered_drills("crew-camera", "机位单练｜", [8, 6, 6, 4, 3, 6, 4],
+        self.check_numbered_drills("crew-camera", "机位单练｜", [8, 6, 6, 4, 3, 6, 5],
                                    ("board", "frame", "shoot"))
         for text in ("不要练过肩取景", "只练俯拍和仰拍", "他提到只练浅景深", "只练未知拍法"):
             plan = self.routed(brief=text, stage="board")
@@ -917,7 +917,7 @@ class Package(unittest.TestCase):
         self.assertNotIn("机位单练｜", str(self.routed(brief="只练俯拍", stage="edit")))
 
     def test_named_motion_drills(self):
-        self.check_numbered_drills("crew-movement", "运镜单练｜", [6, 3, 3, 3, 5],
+        self.check_numbered_drills("crew-movement", "运镜单练｜", [6, 3, 3, 3, 6],
                                    ("board", "shoot"))
         for text in ("只练横移和横摇", "不要练推近", "保持机位不动", "只练移焦还是跟焦？"):
             plan = self.routed(brief=text, stage="shoot")
@@ -1427,7 +1427,7 @@ class Package(unittest.TestCase):
             a=first["arguments"]
             self.assertEqual(a["vf_destination"],"auto")
             self.assertNotIn("group_id",a)
-            self.assertTrue(a["vf_director"].startswith("0.1.13:"))
+            self.assertTrue(a["vf_director"].startswith("0.1.14:"))
             b=json.loads(invoke().stdout)["arguments"]
             self.assertNotEqual(a["vf_director"],b["vf_director"])
             self.assertEqual(a["commit_id"],b["commit_id"])
@@ -1523,7 +1523,7 @@ class Package(unittest.TestCase):
             import vf, video_client, production_gate
             evidence=json.loads(self.invoke("verify"))
             digest=hashlib.sha256((self.root/"manifest.json").read_bytes()).hexdigest()
-            prefix="0.1.13:"+digest+":"
+            prefix="0.1.14:"+digest+":"
             self.assertRegex(evidence["vf_director"],"^"+re.escape(prefix)+"[0-9a-f]{32}$")
             self.assertNotEqual(evidence["vf_director"],json.loads(self.invoke("verify"))["vf_director"])
             req=self.base/"diagnostic.json"
