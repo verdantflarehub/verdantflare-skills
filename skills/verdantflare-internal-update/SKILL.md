@@ -5,6 +5,8 @@ description: 发布 Hub 官方图片或视频资产，更新 VerdantFlare 的技
 
 # 更新专员
 
+受管应用升级统一见[App Update 生命周期](../../../docs/design/contracts/app-update-lifecycle.md)。 独立安装后按配套 verdantflare-design 工作区的 `docs/design/contracts/app-update-lifecycle.md` 定位。
+
 Hub 发布业务按应用、模型、技能、官方创意资产四个流程选择下方专册。统一入口设计使用 Hub 的 `/mcp`，四项业务授权依次为 `app_publish`、`model_publish`、`skill_publish`、`asset_publish`。在目标 Hub 的「内部运营 → MCP 管理」签发 Token，按目标环境实际发现的工具执行。
 
 ## 1. 范围与边界
@@ -49,7 +51,6 @@ python -X utf8 scripts/app_update.py --env-file <项目 .env> hub-studio-policy 
 python -X utf8 scripts/app_update.py --env-file <项目 .env> studio-nav [appId...]
 python -X utf8 scripts/app_update.py --env-file <项目 .env> studio-install <appId> --target-version <目标版本> --manifest-digest <清单摘要> --wait-candidate-seconds 60 --apply
 python -X utf8 scripts/app_update.py --env-file <项目 .env> snapshot <appId> --out before.json
-python -X utf8 scripts/app_update.py --env-file <项目 .env> studio-upgrade <appId> --target-version <目标版本> --manifest-digest <清单摘要> --wait-candidate-seconds 60 --apply
 python -X utf8 scripts/app_update.py compare before.json after.json
 ```
 
