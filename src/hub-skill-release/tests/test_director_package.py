@@ -13,7 +13,7 @@ import version_build as v
 
 SID = 'verdantflare-director-local'
 RECIPE = 'src/hub-skill-release/recipes/public.json'
-VERSION = '0.1.11'
+VERSION = '0.1.13'
 
 
 class DirectorRelease(unittest.TestCase):
