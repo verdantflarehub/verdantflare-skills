@@ -1,5 +1,6 @@
 import contextlib
 import io
+import json
 from pathlib import Path
 import sys
 import tempfile
@@ -98,6 +99,49 @@ class MuseImageSubmission(unittest.TestCase):
         self.assertEqual(sum(k == "image.create" for k, _ in self.calls), 1)
         with self.assertRaises(client.ImageClientError):
             self.run_cli("--ref-artifact-id", self.source, "--ref-artifact-id", self.ref)
+
+    def test_late_edit_reply_cannot_replace_recovered_task(self):
+        flags = ("--source-artifact-id", self.source)
+        recovered = self.reply["task_id"]
+
+        def respond(base, token, tool, args, **kwargs):
+            result = self.call(base, token, tool, args, **kwargs)
+            if tool == "image.edit":
+                # A second process recovered the same key before create returned.
+                self.assertEqual(self.run_cli(*flags), 0)
+                result["task_id"] = "imgtask-ffffffffffffffff"
+            return result
+
+        with patch.object(client, "call_mcp_tool", side_effect=respond):
+            with self.assertRaises(client.ImageClientError):
+                self.run_cli(*flags)
+        record = json.loads(next(self.root.rglob("*.json")).read_bytes())
+        self.assertEqual(record["task"], recovered)
+        self.assertEqual(set(record), {"digest", "task"})
+        self.assertEqual(self.run_cli(*flags), 0)
+        self.assertEqual(sum(k == "image.edit" for k, _ in self.calls), 1)
+
+    def test_parallel_recoveries_only_accept_one_task(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        path = self.root / "original.json"
+        path.write_text(json.dumps(dict(digest="fixture", task=None)))
+        gate = Barrier(2)
+
+        def pin(task):
+            temporary = self.root / task
+            temporary.write_text(json.dumps(dict(digest="fixture", task=task)))
+            gate.wait(timeout=5)
+            try:
+                client._pin_muse_image_task(path, temporary, "fixture", task)
+            except client.ImageClientError:
+                return None
+            return task
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            winners = list(filter(None, pool.map(pin, [self.reply["task_id"], "imgtask-ffffffffffffffff"])))
+        self.assertEqual(winners, [json.loads(path.read_bytes())["task"]])
 
     def test_unavailable_and_invalid_input(self):
         for flags in (("--resolution", "2k"), ("--seed", "0"), ("--source-artifact-id", "latest"),

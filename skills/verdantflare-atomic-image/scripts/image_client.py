@@ -828,6 +828,30 @@ def _muse_image_task(reply, project, expected=None):
     return task
 
 
+def _pin_muse_image_task(path, temporary, fingerprint, task):
+    # Lock a stable sibling. Locking the receipt itself would lose exclusion
+    # when the first writer atomically replaces the pending file.
+    lock = path.with_suffix(".lock")
+    if lock.is_symlink():
+        raise ImageClientError("Muse 回执锁路径不安全")
+    with lock.open("a+b") as stream:
+        if os.name == "nt":
+            import msvcrt
+            stream.seek(0)
+            msvcrt.locking(stream.fileno(), msvcrt.LK_LOCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(stream.fileno(), fcntl.LOCK_EX)
+        if path.is_symlink():
+            raise ImageClientError("Muse 回执路径不安全")
+        current = json.loads(path.read_bytes())
+        if (not isinstance(current, dict) or current.get("digest") != fingerprint
+                or "task" not in current or current["task"] not in (None, task)):
+            raise ImageClientError("Muse 图片原单已变化，禁止覆盖")
+        if current["task"] is None:
+            os.replace(temporary, path)
+
+
 def _generate_muse(args):
     tool, data, key = _muse_image_request(args)
     base, token = load_config()
@@ -856,7 +880,7 @@ def _generate_muse(args):
             if task is None:
                 os.link(temporary, path)
             else:
-                os.replace(temporary, path)
+                _pin_muse_image_task(path, temporary, fingerprint, task)
         finally:
             temporary.unlink(missing_ok=True)
 
