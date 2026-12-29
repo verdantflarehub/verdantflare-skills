@@ -506,7 +506,7 @@ def _mcp_attempt_path(config: MCPConfig, project_id: str, idempotency_key: str) 
     return config.state_dir / "mcp-attempts" / f"{digest}.json"
 
 
-def _save_mcp_attempt(path: Path, value: dict[str, Any]) -> None:
+def _save_mcp_attempt(path: Path, value: dict[str, Any], *, exclusive=False) -> None:
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     os.chmod(path.parent, 0o700)
     encoded = (json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True) + "\n").encode("utf-8")
@@ -517,7 +517,13 @@ def _save_mcp_attempt(path: Path, value: dict[str, Any]) -> None:
         os.fsync(stream.fileno())
     try:
         os.chmod(temporary, 0o600)
-        os.replace(temporary, path)
+        if exclusive:
+            try:
+                os.link(temporary, path)
+            except FileExistsError:
+                raise ClientError("Muse submission already recorded; reconcile the original key") from None
+        else:
+            os.replace(temporary, path)
         os.chmod(path, 0o600)
     finally:
         temporary.unlink(missing_ok=True)
@@ -563,10 +569,106 @@ def _check_h3_start(request, reply, *, preflight):
         raise ClientError("H3 first frame submission was not confirmed")
 
 
+def _muse_task(reply, project):
+    task = reply.get("video_task_id") if isinstance(reply, dict) else None
+    if (not isinstance(task, str) or not re.fullmatch(r"video_task_[0-9a-f]{32}", task)
+            or reply.get("task_id") != task or reply.get("service") != "muse"
+            or reply.get("project_id") != project or reply.get("status") not in ("queued", "running", "succeeded", "failed", "cancelled")):
+        raise ProtocolError("Muse video submission unconfirmed; look up the original key")
+    return task
+
+
+def _generate_muse(config, args):
+    values = _muse_quote_arguments(vars(args))
+    prompt = values.get("prompt")
+    if not isinstance(prompt, str) or not prompt.strip() or "\x00" in prompt:
+        raise ClientError("Muse 需要视频提示词，未提交")
+    if any(values.get(k) for k in (
+            "shot", "image", "video", "audio", "image_url", "video_url", "audio_url", "video_ref",
+            "audio_ref", "channel_account_id", "output", "title", "resolution", "upscale", "quality_profile",
+            "regenerate_2k", "grid_mode", "interpolate", "watermark")) or not args.generate_audio:
+        raise ClientError("Muse supports text or one fixed first frame only")
+    project = _validate_project_id(args.project_id)
+    preview = args.preflight_only
+    key = args.idempotency_key
+    if not preview and (not isinstance(key, str) or not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.:-]{0,127}", key)):
+        raise ClientError("Muse requires a stable idempotency key")
+    images = [_mcp_reference(item) for item in args.image_ref]
+    mode = "image_to_video" if images else "text_to_video"
+    if len(images) > 1 or (images and images[0]["purpose"] != "first_frame") or args.mode not in (None, mode):
+        raise ClientError("Muse input mode or first frame mismatch")
+    duration = 5 if args.duration is None else args.duration
+    if type(duration) is not int or duration <= 0:
+        raise ClientError("Invalid Muse duration")
+    business = dict(project_id=project, route=values["route"], model=values["model"],
+                    prompt=prompt.strip(), duration_seconds=duration)
+    if images:
+        business["references"] = {"images": images}
+    if args.ratio is not None:
+        if not re.fullmatch(r"[1-9][0-9]*:[1-9][0-9]*", args.ratio):
+            raise ClientError("Invalid Muse aspect ratio")
+        business["aspect_ratio"] = args.ratio
+    request = dict(business, idempotency_key="preview" if preview else key)
+    if not preview:
+        path = _mcp_attempt_path(config, project, key)
+        if path.exists():
+            old = json.loads(path.read_text(encoding="utf-8"))
+            if old.get("request") != request or old.get("state") not in (
+                    "confirmed", "submission_unknown", "submitting"):
+                raise ClientError("Muse idempotency key already belongs to another request")
+            inventory = check_mcp_tools(config, read_only=True)
+            if "video.status" not in inventory["tools"]:
+                raise ClientError("Muse order lookup unavailable")
+            query = dict(project_id=project, idempotency_key=key)
+            found = _call_inventory_tool(config, inventory, "video.status", query)
+            task = found.get("video_task_id")
+            if (not isinstance(task, str) or not re.fullmatch(r"video_task_[0-9a-f]{32}", task)
+                    or found.get("task_id") != task or any(found.get(k) != x for k, x in query.items())
+                    or (old["state"] == "confirmed" and (
+                        old.get("video_task_id") != task or _muse_task(old.get("response"), project) != task))):
+                raise ProtocolError("Muse order lookup mismatch")
+            current = mcp_status(config, task)
+            if _muse_task(current, project) != task:
+                raise ProtocolError("Muse original task changed")
+            return dict(current, attempt_path=str(path), recovered=True)
+    inventory = check_mcp_tools(config)
+    tool = inventory["create_tool"]
+    try:
+        _, _, row = select_route(inventory["capabilities"], business["route"], business["model"])
+        if (row.get("can_submit") is not True or row.get("enabled", True) is not True
+                or any(row.get(k, "enabled") != "enabled" for k in ("state", "execution_state", "execution_status"))
+                or not row.get("duration_seconds")):
+            raise ValueError("Muse Video is read-only")
+        validate_capability(dict(business, mode=mode, references={"images": images, "videos": [], "audios": []}), row)
+        validate_tool(inventory, tool, request)
+    except ValueError as error:
+        raise ClientError(str(error)) from error
+    receipt = query_budget(config, tool, business, inventory)
+    expected = receipt["basis"]
+    if "mode" in expected and expected["mode"] != mode:
+        raise ClientError("Muse quote changed video mode")
+    if preview:
+        return {"request": business, "budget": receipt, "can_submit": receipt["status"] == "free"}
+    if receipt["status"] != "free":
+        points = receipt["points"] if receipt["points"] is not None else "未知"
+        raise ClientError(f"Muse Video 报价 {receipt['status']}，积分 {points}，未提交")
+    attempt = dict(schema_version=1, state="submitting", created_at=utc_now(), request=request)
+    _save_mcp_attempt(path, attempt, exclusive=True)
+    try:
+        result = _call_inventory_tool(config, inventory, tool, request)
+        task = _muse_task(result, project)
+    except Exception:
+        _save_mcp_attempt(path, dict(attempt, state="submission_unknown", updated_at=utc_now()))
+        raise
+    _save_mcp_attempt(path, dict(attempt, state="confirmed", updated_at=utc_now(), video_task_id=task,
+                                 response=result))
+    return dict(result, attempt_path=str(path))
+
+
 def generate_mcp(config: MCPConfig, args: argparse.Namespace) -> dict[str, Any]:
     reject_controls(vars(args))
     if _personal_muse(vars(args)):
-        raise ClientError("Muse Video 2 目前仅支持报价，未提交生成请求")
+        return _generate_muse(config, args)
     if any((args.image, args.image_url, args.video, args.video_url, args.audio, args.audio_url)):
         raise ClientError("Use Artifact to obtain fixed versions, then pass --*-ref")
     if args.output or args.watermark or not args.generate_audio:

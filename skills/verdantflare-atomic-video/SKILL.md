@@ -17,7 +17,7 @@ metadata:
 
 用户指定即梦时，固定 `route=jimeng`，按[渠道参数](references/channels.md)核对模型与模式。Seedance 2.6 标准版使用 `model=seedance_2_6`，不要套用其他渠道的 SD2 默认值。先做 `video.preflight`，仅查询或预检时到此停止。
 
-**Muse 个人渠道**目前仅支持只读报价。指定 `route=muse` 和 `model=muse-video-2`，先核对 `video.capabilities`。定稿转视频用 video.create，将选定图片的固定版本作为 references.images 中的 first_frame。用下方 budget 查询实际操作。积分未知时停在报价，零积分无需确认，正积分须获本次批准。未开放执行时说明原因，不切换其他渠道。登录和官网代理仅由 Muse App 管理。
+**Muse 个人渠道**当前只读报价。指定 `route=muse` 和 `model=muse-video-2`。文生视频省略素材，单首帧用 `--image-ref 固定版本号=first_frame`。仅在能力明确开放且本次零积分时自动提交。积分未知即停，正积分先报批。同项目同幂等键只查原单，不重发或切换渠道。登录与官网代理由 Muse App 管理。
 
 ## 2. 能力清单与按任务读取
 
