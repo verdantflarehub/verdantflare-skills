@@ -13,7 +13,7 @@
 | [verdantflare-exam-socialresearch](verdantflare-exam-socialresearch/SKILL.md) | 传播与观众理解 |
 | [verdantflare-exam-librosa](verdantflare-exam-librosa/SKILL.md)               | 拍点与剪点     |
 | [verdantflare-exam-openverse](verdantflare-exam-openverse/SKILL.md)           | 素材溯源       |
-| [verdantflare-exam-blender](verdantflare-exam-blender/SKILL.md)               | 看图查错与预演 |
+| [verdantflare-exam-blender](verdantflare-exam-blender/SKILL.md)               | 贴图素材与预演 |
 | [verdantflare-exam-moge](verdantflare-exam-moge/SKILL.md)                     | 单图反推空间   |
 | [verdantflare-exam-camerashakify](verdantflare-exam-camerashakify/SKILL.md)   | 手持晃动       |
 
