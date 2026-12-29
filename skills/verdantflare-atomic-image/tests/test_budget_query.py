@@ -13,6 +13,46 @@ import image_client as client
 
 
 class BudgetQueryTests(unittest.TestCase):
+    def test_related_operations_use_only_image_budget(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(client, "load_config", return_value=("https://example.invalid/mcp", "token")), patch.object(client, "call_mcp_tool") as call:
+            path = Path(directory) / "args.json"
+            def run(tool, values):
+                path.write_text(json.dumps(values), encoding="utf-8")
+                with contextlib.redirect_stdout(io.StringIO()) as output:
+                    client.cmd_budget(SimpleNamespace(tool=tool, arguments_file=path))
+                return json.loads(output.getvalue())
+
+            self.assertEqual(len(client.RELATED_BUDGET_TARGETS), 10)
+            for tool in client.RELATED_BUDGET_TARGETS:
+                call.reset_mock()
+                values = {"project_id": "p"}
+                basis = {"count": 1}
+                if tool == "tryon.retry":
+                    values = {"task_id": "t", "index": 0}
+                    basis.update(face_count=0, engine="gemini")
+                if tool == "tryon.create":
+                    values.update(count=2, face_lock=True)
+                    basis.update(count=2, face_count=2, engine="gemini")
+                receipt = dict(tool=tool, status="unknown", basis=basis, estimated_at="2026-12-29T00:00:00Z",
+                               reason="rate_unknown", points=None, items=[dict(source="google", unit="USD", amount=None)])
+                call.return_value = receipt
+                self.assertEqual(run(tool, values), receipt)
+                call.assert_called_once()
+                self.assertEqual(call.call_args.args[-2:], ("image.budget", {"tool": tool, "arguments": values}))
+                if tool.startswith("tryon."):
+                    for change in (dict(count=3), dict(face_count=True)):
+                        call.return_value = dict(receipt, basis=dict(basis, **change))
+                        with self.assertRaises(client.ImageClientError):
+                            run(tool, values)
+
+            call.reset_mock()
+            for tool, values in (("tryon.create", {"idempotency_key": "t"}), ("tryon.retry", {"index": 0}),
+                                 ("photocraft.color_grade", {"budget_limit": 1}), ("photocraft.budget", {}),
+                                 ("tryon.list", {}), ("video.create", {}), ("image.budget", {})):
+                with self.assertRaises(client.ImageClientError):
+                    run(tool, values)
+            call.assert_not_called()
+
     def test_muse_free_set_requires_actual_prompt_count(self):
         args = dict(engine="muse", model="muse-image-2", prompts=["a", "b"])
         receipt = dict(tool="image.create_set", status="free", items=[], reason=None,

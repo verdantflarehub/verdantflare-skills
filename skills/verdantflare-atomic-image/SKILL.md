@@ -48,6 +48,8 @@ V9 出图后需要局部精修时，固定单张候选，按[会员选区入口]
 
 **ChatGPT 出图免询价。** 实际使用 ChatGPT（Codex）时，按原业务授权直接生成、组图或编辑，无需费用确认。用户主动询价时，如实说明 `chatgpt_budget_exempt` 表示免询价，不能推断免费或填零。仅省略引擎不能判定免询价，须核对所选模型的实际渠道。
 
+试装和 PhotoCraft 也通过 `image.budget` 询价。运行 `budget --tool tryon.create --arguments-file request.json` 时去掉 `idempotency_key`，按回执报告整单金额，不再乘张数。用 `tryon.retry` 查单项重试只传原 `task_id` 和 `index`，已有锁脸请求时可能无需新增锁脸。修图时将目标换成对应的 `photocraft.*` 操作，例如 `photocraft.color_grade`。这些命令只查价，不创建、重试或修改作品。
+
 其他计价渠道用 `budget --tool image.create --arguments-file request.json` 只读查询目标操作，按实际工具替换名称。逐项报告原生消耗、未知原因和可用的 `points`。复用覆盖本次规格的用户批准，未批准先停在报价。执行和重试不携带费用上限或报价结果。
 
 主客户端为 [image_client.py](scripts/image_client.py)（支持 Studio `/mcp` JSON-RPC 网关与受控下载校验），环境加载脚本为 [load_env.py](scripts/load_env.py)。完整参数与恢复流程见 [02.i2i-edit.entrypoint.md](references/02.i2i-edit.entrypoint.md)。

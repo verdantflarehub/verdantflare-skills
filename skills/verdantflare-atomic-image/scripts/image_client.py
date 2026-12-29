@@ -1397,15 +1397,45 @@ def valid_budget_reply(result, tool):
     return status == "unknown" and reason is not None and known == 0 and bool(items)
 
 
+# These Studio operations are quoted through image.budget only.
+RELATED_BUDGET_TARGETS = frozenset({
+    "tryon.create", "tryon.retry",
+    "photocraft.document.inspect", "photocraft.operation.get", "photocraft.portrait_retouch",
+    "photocraft.color_grade", "photocraft.apply_sfx_makeup", "photocraft.add_atmosphere",
+    "photocraft.composite_patch", "photocraft.export_review",
+})
+
+
+def _check_tryon_quote(tool, values, result):
+    basis = result["basis"]
+    count = values.get("count", 1) if tool == "tryon.create" else 1
+    faces = basis.get("face_count")
+    if (type(count) is not int or not 1 <= count <= 4 or basis["count"] != count
+            or type(faces) is not int or faces not in (0, count)):
+        raise ImageClientError("Unexpected TryOn operation count")
+    if tool == "tryon.create":
+        requested = values.get("engine", "google")
+        engine = {"google": "gemini", "openai": "codex"}.get(requested) if isinstance(requested, str) else None
+        if not engine or basis.get("engine") != engine or faces != (count if values.get("face_lock") else 0):
+            raise ImageClientError("Unexpected TryOn engine or face count")
+
+
 def cmd_budget(args):
     try:
         values = json.loads(Path(args.arguments_file).read_text(encoding="utf-8-sig"))
     except (OSError, ValueError) as exc:
         raise ImageClientError("Invalid arguments file") from exc
-    if not isinstance(values, dict) or not args.tool.startswith("image.") or args.tool == "image.budget":
-        raise ImageClientError("Expected a image operation and its JSON arguments")
+    related = args.tool in RELATED_BUDGET_TARGETS
+    native = re.fullmatch(r"image(?:[.][a-z][a-z0-9_]*)+", args.tool) and not args.tool.endswith(".budget")
+    if not isinstance(values, dict) or not (related or native):
+        raise ImageClientError("Expected an Image budget target and its JSON arguments")
     reject_controls(values)
-    values = _muse_quote_arguments(values)
+    if args.tool == "tryon.create" and "idempotency_key" in values:
+        raise ImageClientError("Omit idempotency_key when quoting tryon.create")
+    if args.tool == "tryon.retry" and set(values) != {"task_id", "index"}:
+        raise ImageClientError("Expected only task_id and index when quoting tryon.retry")
+    if not related:
+        values = _muse_quote_arguments(values)
     envelope = {"tool": args.tool, "arguments": values}
     base_url, token = load_config()
     if not is_mcp_endpoint(base_url):
@@ -1413,7 +1443,10 @@ def cmd_budget(args):
     result = call_mcp_tool(base_url, token, "image.budget", envelope)
     if not valid_budget_reply(result, args.tool):
         raise ImageClientError("Invalid image.budget reply")
-    _check_muse_quote(values, result)
+    if args.tool in ("tryon.create", "tryon.retry"):
+        _check_tryon_quote(args.tool, values, result)
+    elif not related:
+        _check_muse_quote(values, result)
     print(json.dumps(result, ensure_ascii=False))
     return 0
 
