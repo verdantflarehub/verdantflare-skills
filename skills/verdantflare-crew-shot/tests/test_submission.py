@@ -26,6 +26,7 @@ class ShotBudgetTests(unittest.TestCase):
             business = dict(project_id='project1', prompt='private')
             with patch.object(gate, 'ImageMCPAdapter') as image, patch.object(gate, 'MCPAdapter') as video:
                 image.return_value.call.return_value = receipt
+                image.return_value.client._muse_quote_arguments.side_effect = lambda values: values
                 image.return_value.client.valid_budget_reply.return_value = True
                 video.return_value.client.query_budget.return_value = receipt
                 self.assertEqual(gate.shot_budget(checked, 'client'), receipt)
@@ -42,6 +43,49 @@ class ShotBudgetTests(unittest.TestCase):
                     adapter.preflight.assert_not_called()
                     adapter.create.assert_not_called()
             self.assertEqual(gate.refs.request_digest(saved), checked['request_sha256'])
+
+    def test_muse_receipts_match_reviewed_shot(self):
+        path = Path(__file__).resolve().parents[2] / 'verdantflare-atomic-image/scripts/image_client.py'
+        spec = gate.importlib.util.spec_from_file_location('_test_image_client', path)
+        client = gate.importlib.util.module_from_spec(spec)
+        with patch.object(sys, 'path', sys.path.copy()):
+            spec.loader.exec_module(client)
+        for target in ('image.create', 'image.edit'):
+            args = dict(project_id='p', engine='muse', model='muse-image-2', count=2,
+                        reference_artifact_ids=['ref'], resolution='2K', idempotency_key='take')
+            if target == 'image.edit':
+                args['source_artifact_id'] = 'source'
+            saved = dict(name=target, arguments=args)
+            checked = dict(request=saved, request_sha256=gate.refs.request_digest(saved))
+            basis = dict(engine='muse', model='muse-image-2', count=2, reference_count=1, resolution='2K')
+            receipt = dict(tool=target, status='free', items=[], basis=basis, points=None,
+                           reason=None, estimated_at='2026-12-27T00:00:00Z')
+            with patch.object(gate, 'ImageMCPAdapter') as image:
+                adapter = image.return_value
+                adapter.client = client
+                adapter.call.return_value = receipt
+                self.assertEqual(gate.shot_budget(checked, 'client'), receipt)
+                for mismatch in (dict(engine='google'), dict(model='other'), dict(count=1),
+                                 dict(reference_count=0), dict(resolution='4K')):
+                    with self.subTest(target=target, mismatch=mismatch):
+                        adapter.call.return_value = dict(receipt, basis={**basis, **mismatch})
+                        with self.assertRaises(gate.GateError):
+                            gate.shot_budget(checked, 'client')
+                paid = dict(receipt, status='estimated',
+                            items=[dict(source='muse', unit='credits', amount='2')])
+                adapter.call.return_value = paid
+                self.assertEqual(gate.shot_budget(checked, 'client'), paid)
+                adapter.call.return_value = dict(paid, items=[dict(paid['items'][0], source='other')])
+                with self.assertRaises(gate.GateError):
+                    gate.shot_budget(checked, 'client')
+                self.assertEqual(checked['request_sha256'], gate.refs.request_digest(saved))
+                adapter.create.assert_not_called()
+                args['engine'] = 'google'
+                checked['request_sha256'] = gate.refs.request_digest(saved)
+                adapter.call.reset_mock()
+                with self.assertRaises(gate.GateError):
+                    gate.shot_budget(checked, 'client')
+                adapter.call.assert_not_called()
 
     def test_quote_rejects_stale_or_controlled_request_before_network(self):
         with patch.object(gate, 'MCPAdapter') as video:

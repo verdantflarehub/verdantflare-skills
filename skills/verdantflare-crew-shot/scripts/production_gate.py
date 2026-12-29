@@ -1155,8 +1155,19 @@ def shot_budget(checked, client):
     if target in {'image.create', 'image.edit'}:
         require(saved.get('name') == target and 'arguments' in saved, 'image_tool_required')
         adapter = ImageMCPAdapter(client)
-        receipt = adapter.call('image.budget', {'tool': target, 'arguments': values})
-        require(adapter.client.valid_budget_reply(receipt, target), 'invalid_budget_reply')
+        c = adapter.client
+        require(callable(getattr(c, '_muse_quote_arguments', None))
+                and callable(getattr(c, '_check_muse_quote', None)), 'image_budget_client_required')
+        try:
+            business = c._muse_quote_arguments(values)
+        except c.ImageClientError:
+            raise GateError('image_channel_model_mismatch') from None
+        receipt = adapter.call('image.budget', {'tool': target, 'arguments': business})
+        require(c.valid_budget_reply(receipt, target), 'invalid_budget_reply')
+        try:
+            c._check_muse_quote(business, receipt)
+        except c.ImageClientError:
+            raise GateError('invalid_budget_reply') from None
     else:
         require(target == 'video.create', 'video_tool_required')
         values.pop('title', None)
