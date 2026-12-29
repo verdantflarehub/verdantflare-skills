@@ -132,6 +132,37 @@ def _check_budget_content(result):
         raise ImageClientError("Invalid or conflicting budget receipts") from None
 
 
+class BudgetQueryError(ImageClientError):
+    """Only local, fixed messages can be printed as quote errors."""
+
+
+def _budget_failure(result):
+    messages = {
+        "dependency_unavailable": "依赖服务或所需资料暂不可用",
+        "invalid_argument": "请核对询价参数",
+        "not_found": "未找到可用的目标或固定版本",
+        "forbidden": "当前身份无权查询",
+        "project_access_denied": "当前身份无权访问项目",
+        "authorization_required": "请核对登录授权",
+        "capability_not_supported": "当前规格不受支持",
+    }
+    fallback = "image.budget 询价失败，未提交生成或编辑请求。"
+    try:
+        _check_budget_content(result)
+        data = result.get("structuredContent")
+        if data is None:
+            data = json.loads(result["content"][0]["text"], object_pairs_hook=_unique_budget_fields)
+        error = data.get("error", data)
+        if not isinstance(error, dict) or "status" in data or "items" in data:
+            return fallback
+        code = error.get("code")
+        if isinstance(code, str) and code in messages:
+            return f"image.budget 询价失败（{code}），{messages[code]}。未提交生成或编辑请求。"
+    except (ImageClientError, ValueError, TypeError, KeyError, IndexError, RecursionError):
+        pass
+    return fallback
+
+
 class ImageStudio(Studio):
     tools = Studio.tools + ("image.budget", "image.create", "image.edit", "image.inpaint", "image.create_set",
                             "image.status", "image.result", "image.wait", "image.capabilities",
@@ -143,7 +174,9 @@ class ImageStudio(Studio):
             name = params["name"]
             if name == "studio.invoke_tool":
                 name = params["arguments"]["name"]
-            if name == "image.budget" and not result.get("isError"):
+            if name == "image.budget":
+                if result.get("isError") is True:
+                    raise BudgetQueryError(_budget_failure(result))
                 _check_budget_content(result)
         return result
 
@@ -165,10 +198,14 @@ def call_mcp_tool(base_url, token, name, arguments, timeout=60.0):
             return studio._tool(name, arguments)
         return studio._tool("studio.invoke_tool", dict(name=name, arguments=arguments))
     except TransferError as exc:
+        if name == "image.budget":
+            raise BudgetQueryError("image.budget 询价失败，未提交生成或编辑请求。") from None
         if name == "image.wait" and str(exc) in ("tool_unavailable", "exact_tool_unavailable"):
             raise ImageClientError("image.wait not registered") from exc
         raise ImageClientError(f"{name} 调用失败，请核对原任务 ({exc})") from exc
     except (OSError, ValueError, TypeError, KeyError) as exc:
+        if name == "image.budget":
+            raise BudgetQueryError("image.budget 未收到有效报价，未提交生成或编辑请求。") from None
         raise ImageClientError(f"{name} 响应未确认，请按原任务恢复") from exc
 
 
@@ -1613,4 +1650,7 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except BudgetQueryError as exc:
+        sys.exit(str(exc))

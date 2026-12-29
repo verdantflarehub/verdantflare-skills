@@ -13,6 +13,36 @@ import image_client as client
 
 
 class BudgetQueryTests(unittest.TestCase):
+    def test_budget_failure_only_displays_consistent_known_codes(self):
+        data = {"error": {"code": "dependency_unavailable", "message": "private"}}
+        reply = {"isError": True, "structuredContent": data,
+                 "content": [{"type": "text", "text": json.dumps(data)}]}
+        for error, known in [
+                (reply, True), ({"isError": True, "content": reply["content"]}, True),
+                (dict(reply, structuredContent={"code": "invalid_argument"}), False),
+                (dict(reply, content=[{"type": "text", "text": '{"code":"private","code":"forbidden"}'}]), False),
+                (dict(reply, status="free"), False),
+                ({"isError": True, "structuredContent": {"code": "private"}}, False)]:
+            with self.subTest(known=known), patch.object(client.Studio, "rpc", return_value=error):
+                reader = object.__new__(client.ImageStudio)
+                with self.assertRaises(client.BudgetQueryError) as caught:
+                    reader.rpc("tools/call", {"name": "image.budget"})
+                text = str(caught.exception)
+                self.assertEqual("dependency_unavailable" in text, known)
+                self.assertIn("未提交", text)
+                for forbidden in ("private", "原任务", "invalid_argument", "forbidden"):
+                    self.assertNotIn(forbidden, text)
+                self.assertIs(reader.rpc("tools/call", {"name": "image.create"}), error)
+
+    def test_quote_transport_error_does_not_suggest_recovering_a_job(self):
+        for failure in (client.TransferError("private"), TimeoutError("private")):
+            with patch.object(client, "ImageStudio", side_effect=failure) as studio:
+                with self.assertRaises(client.BudgetQueryError) as caught:
+                    client.call_mcp_tool("https://example.invalid/mcp", "token", "image.budget", {})
+                self.assertNotIn("private", str(caught.exception))
+                self.assertNotIn("原任务", str(caught.exception))
+                studio.assert_called_once()
+
     def test_related_operations_use_only_image_budget(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(client, "load_config", return_value=("https://example.invalid/mcp", "token")), patch.object(client, "call_mcp_tool") as call:
             path = Path(directory) / "args.json"
