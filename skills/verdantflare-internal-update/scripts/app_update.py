@@ -1067,21 +1067,26 @@ def compare(before, after):
     helm = after.get('helm') or {}
     reg_b, reg_a = before.get('registry') or {}, after.get('registry') or {}
     replicas_b = before.get('replicas')
-    replicas_a = after.get('replicas')
-    zero_replicas = replicas_a == 0 and not pods_after
-    img_raw = pod.get('image') if pods_after else (after.get('deployment') or {}).get('image')
+    deployment = after.get('deployment') or {}
+    replicas_a = after.get('replicas', deployment.get('replicas'))
+    zero_replicas = type(replicas_a) is int and replicas_a == 0 and not pods_after
+    # A rolling upgrade can return both the new and the old Pod, in either order.
     versions = {
         normalize_version((after.get('studio') or {}).get('installed')),
         normalize_version(helm.get('appVersion')),
-        normalize_version(img_raw),
     }
+    versions.update(normalize_version(p.get('image')) for p in pods_after)
+    if not pods_after or 'image' in deployment:
+        versions.add(normalize_version(deployment.get('image')))
     versions_aligned = len(versions) == 1 and '' not in versions
-    if zero_replicas:
-        pod_ready = None
+    counts = (replicas_a, deployment.get('replicas'), deployment.get('readyReplicas'))
+    counts_match = all(type(n) is int and n == len(pods_after) for n in counts if n is not None)
+    if not counts_match:
+        pod_ready = False
     elif pods_after:
-        pod_ready = all(bool(p.get('ready')) for p in pods_after)
+        pod_ready = all(p.get('ready') is True for p in pods_after)
     else:
-        pod_ready = False if (replicas_a is not None and replicas_a > 0) else None
+        pod_ready = None
     result = {
         'category': category,
         'replicas': [replicas_b, replicas_a],

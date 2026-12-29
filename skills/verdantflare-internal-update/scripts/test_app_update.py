@@ -245,6 +245,28 @@ class AppUpdateTests(unittest.TestCase):
         check(error, base, False, [600, 600])
         check(skipped, error, False, [None, 600])
 
+    def test_compare_rollout_checks_every_replica(self):
+        new = {'image': 'google-flow-v0.3.25', 'ready': True, 'restarts': 0}
+        old = dict(new, image='google-flow-v0.3.24')
+        base = {'category': 'channel', 'app': 'google-flow', 'replicas': 2,
+                'studio': {'installed': '0.3.25'}, 'helm': {'appVersion': '0.3.25'},
+                'deployment': {'image': new['image'], 'replicas': 2, 'readyReplicas': 2},
+                'pods': [new, dict(new)]}
+        for pods in ([new, old], [old, new], [new, dict(new, image=None)]):
+            self.assertFalse(A.compare(base, dict(base, pods=pods))['versions_aligned'])
+        for pods in ([new], [new, new, new], [new, dict(new, ready="false")], []):
+            self.assertFalse(A.compare(base, dict(base, pods=pods))['pod_ready'])
+        partial = dict(base['deployment'], readyReplicas=1)
+        self.assertFalse(A.compare(base, dict(base, deployment=partial))['pod_ready'])
+        stale = dict(base['deployment'], image=old['image'])
+        self.assertFalse(A.compare(base, dict(base, deployment=stale))['versions_aligned'])
+        for category in ('channel', 'mcp'):
+            current = dict(base, category=category)
+            result = A.compare(base, current)
+            self.assertTrue(result['versions_aligned'] and result['pod_ready'])
+            current.pop('deployment')
+            self.assertTrue(A.compare(base, current)['versions_aligned'])
+
     def test_compare_old_to_new_and_four_categories(self):
         # Old-schema before (no schemaVersion/installationId) -> new-schema after
         before_ch = {
