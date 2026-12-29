@@ -5,11 +5,11 @@ description: 发布 Hub 官方图片或视频资产，更新 VerdantFlare 的技
 
 # 更新专员
 
-受管应用升级统一见[App Update 生命周期](../../../docs/design/contracts/app-update-lifecycle.md)。 独立安装后按配套 verdantflare-design 工作区的 `docs/design/contracts/app-update-lifecycle.md` 定位。
-
 Hub 发布业务按应用、模型、技能、官方创意资产四个流程选择下方专册。统一入口设计使用 Hub 的 `/mcp`，四项业务授权依次为 `app_publish`、`model_publish`、`skill_publish`、`asset_publish`。在目标 Hub 的「内部运营 → MCP 管理」签发 Token，按目标环境实际发现的工具执行。
 
 ## 1. 范围与边界
+
+受管应用升级统一遵循《App Update 生命周期》。在配套的 verdantflare-design 工作区读取 `docs/design/contracts/app-update-lifecycle.md`，独立安装后也使用同一份契约。
 
 全局安装一次后，在任意项目通过本入口选择更新技能、更新应用、更新模型、更新系统、更新 MCP、更新渠道或更新底座。先读取目标领域的能力专册及共用工作流，再发现该领域真实 MCP 工具和 schema。Control 按对应业务权限执行更新，技能包不包含凭据。
 
