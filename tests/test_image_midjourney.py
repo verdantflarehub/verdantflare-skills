@@ -132,7 +132,7 @@ class MidjourneyClientTests(unittest.TestCase):
             args = argparse.Namespace(engine="midjourney", model="midjourney-v8.2", **{key: value})
             with (self.subTest(key=key, value=value), patch.object(image_client, "load_config") as config,
                   patch.object(image_client, "call_mcp_tool") as call):
-                with self.assertRaisesRegex(image_client.ImageClientError, rf"unsupported_parameter: {key}.*image\.budget"):
+                with self.assertRaisesRegex(image_client.ImageClientError, rf"^unsupported_parameter: {key}\. Execution accepts no budget controls\.$"):
                     image_client.cmd_generate(args)
                 config.assert_not_called()
                 call.assert_not_called()
