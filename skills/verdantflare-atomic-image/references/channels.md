@@ -4,6 +4,8 @@
 
 其他计价渠道用 `python scripts/image_client.py budget --tool image.create --arguments-file request.json` 查询。文件只放目标工具的业务参数，按实际操作替换工具名。直接使用 MCP 时调用 `image.budget`，传入 `tool` 和 `arguments`。查询不建单。
 
+试装和 PhotoCraft 也通过 `image.budget` 询价。运行 `budget --tool tryon.create --arguments-file request.json` 时去掉 `idempotency_key`，按回执报告整单金额，不再乘张数。用 `tryon.retry` 查单项重试只传原 `task_id` 和 `index`，已有锁脸请求时可能无需新增锁脸。修图时将目标换成对应的 `photocraft.*` 操作，例如 `photocraft.color_grade`。这些命令只查价，不创建、重试或修改作品。
+
 按来源分列 `items` 的原生单位和金额，保留零值。只有 `free` 表示确认免费，部分估算或未知须说明 `reason`。有 `points` 时以平台积分为主，缺失定价时不自行换算。复用覆盖本次规格和数量的明确批准，未获批准先停在报价。执行和重试只用原业务参数及幂等键，不写入报价、上限或积分，不自行转单。
 
 
