@@ -1,3 +1,4 @@
+import json
 import sys
 import tempfile
 import unittest
@@ -111,6 +112,50 @@ class MuseSubmission(unittest.TestCase):
         self.reply["service"] = "muse"
         self.assertTrue(self.generate()["recovered"])
         self.assertEqual(sum(k=="video.create" for k,_ in self.calls), 1)
+
+    def test_recovered_task_is_pinned_across_restarts(self):
+        self.lost = True
+        with self.assertRaises(TimeoutError):
+            self.generate("--image-ref", self.frame)
+        result = self.generate("--image-ref", self.frame)
+        original = Path(result["attempt_path"])
+        saved = original.read_bytes()
+        other = "video_task_" + "b" * 32
+        self.reply.update(task_id=other, video_task_id=other)
+        with self.assertRaises(client.ProtocolError):
+            self.generate("--image-ref", self.frame)
+        self.assertEqual(original.read_bytes(), saved)
+        self.assertEqual(json.loads(saved)["video_task_id"], self.task)
+        self.assertEqual([k for k, _ in self.calls],
+                         ["video.budget", "video.create", "video.status", "video.status", "video.status"])
+
+    def test_late_creation_cannot_replace_recovery(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        self.lost = True
+        with self.assertRaises(TimeoutError):
+            self.generate()
+        path = client._mcp_attempt_path(self.config, "project", "key")
+        old = json.loads(path.read_bytes())
+        gate = Barrier(2)
+
+        def finish(task):
+            gate.wait(timeout=5)
+            try:
+                client._finish_muse_attempt(path, old, dict(self.reply, task_id=task, video_task_id=task,
+                                                             private_detail="do not persist"))
+            except client.ProtocolError:
+                return None
+            return task
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            winners = list(filter(None, executor.map(finish, [self.task, "video_task_" + "b" * 32])))
+        saved = path.read_bytes()
+        self.assertEqual(winners, [json.loads(saved)["video_task_id"]])
+        self.assertNotIn(b"private_detail", saved)
+        client._finish_muse_attempt(path, old)
+        self.assertEqual(path.read_bytes(), saved)
 
     def test_invalid_specs_do_not_quote(self):
         for flags in (("--image-ref", self.frame.replace("first_frame", "last_frame")),

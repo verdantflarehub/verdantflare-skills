@@ -39,6 +39,7 @@ from shot_prompt import compile_request
 from load_env import load_env
 from task_store import (
     BusyTaskError,
+    attempt_lock,
     list_submissions,
     list_tasks,
     load_submission,
@@ -578,6 +579,33 @@ def _muse_task(reply, project):
     return task
 
 
+def _finish_muse_attempt(path, attempt, reply=None):
+    # Never hold the file lock over an MCP call. Creation and recovery may
+    # finish in either order, but neither may replace a verified task.
+    project = attempt["request"]["project_id"]
+    task = _muse_task(reply, project) if reply is not None else None
+    try:
+        with attempt_lock(path.with_suffix(".lock"), path.stem, blocking=True):
+            current = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(current, dict) or current.get("request") != attempt["request"]:
+                raise ProtocolError("Muse submission record changed")
+            if current.get("state") == "confirmed":
+                saved = _muse_task(current.get("response"), project)
+                if current.get("video_task_id") != saved or task not in (None, saved):
+                    raise ProtocolError("Muse original task changed")
+                return
+            if current.get("state") not in ("submission_unknown", "submitting"):
+                raise ProtocolError("Muse submission record changed")
+            if task is None:
+                updated = dict(current, state="submission_unknown")
+            else:
+                receipt = {k: reply[k] for k in ("service", "project_id", "task_id", "video_task_id", "status")}
+                updated = dict(current, state="confirmed", video_task_id=task, response=receipt)
+            _save_mcp_attempt(path, dict(updated, updated_at=utc_now()))
+    except (BusyTaskError, OSError, ValueError) as exc:
+        raise ClientError("Muse video record unavailable; reconcile the original key") from exc
+
+
 def _generate_muse(config, args):
     values = _muse_quote_arguments(vars(args))
     prompt = values.get("prompt")
@@ -630,6 +658,8 @@ def _generate_muse(config, args):
             current = mcp_status(config, task)
             if _muse_task(current, project) != task:
                 raise ProtocolError("Muse original task changed")
+            if old["state"] != "confirmed":
+                _finish_muse_attempt(path, old, current)
             return dict(current, attempt_path=str(path), recovered=True)
     inventory = check_mcp_tools(config)
     tool = inventory["create_tool"]
@@ -656,12 +686,11 @@ def _generate_muse(config, args):
     _save_mcp_attempt(path, attempt, exclusive=True)
     try:
         result = _call_inventory_tool(config, inventory, tool, request)
-        task = _muse_task(result, project)
+        _muse_task(result, project)
     except Exception:
-        _save_mcp_attempt(path, dict(attempt, state="submission_unknown", updated_at=utc_now()))
+        _finish_muse_attempt(path, attempt)
         raise
-    _save_mcp_attempt(path, dict(attempt, state="confirmed", updated_at=utc_now(), video_task_id=task,
-                                 response=result))
+    _finish_muse_attempt(path, attempt, result)
     return dict(result, attempt_path=str(path))
 
 

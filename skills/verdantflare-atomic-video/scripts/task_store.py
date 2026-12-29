@@ -158,6 +158,13 @@ def list_tasks(config: Config) -> list[dict[str, Any]]:
 def task_lock(config: Config, task_id: str, *, blocking: bool = False) -> Iterator[None]:
     config.ensure_dirs()
     path = config.locks_dir / (hashlib.sha256(task_id.encode("utf-8")).hexdigest() + ".lock")
+    with attempt_lock(path, task_id, blocking=blocking):
+        yield
+
+
+@contextlib.contextmanager
+def attempt_lock(path: Path, task_id: str, *, blocking: bool = False) -> Iterator[None]:
+    """Lock a stable sibling while an atomic replacement changes the record inode."""
     with path.open("a+") as stream:
         os.chmod(path, 0o600)
         if os.name == "nt":
