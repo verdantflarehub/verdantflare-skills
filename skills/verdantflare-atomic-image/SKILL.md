@@ -25,7 +25,7 @@ V9 出图后需要局部精修时，固定单张候选，按[会员选区入口]
 
 **MJ9 会员渠道**先查 `image.capabilities`，显式使用 `engine=midjourney`、`model=midjourney-v9`。所有 MJ 请求均省略 `speed`，速度由 Studio 账号策略管理。省略引擎会走 APIMart。按[渠道参数](references/channels.md)核对账号、预算和四张候选，不自动换档、转单或重提。精简网关通过 `studio.discover_tools` 发现 `image.create` 并用 `studio.invoke_tool` 调用。
 
-**Muse 个人渠道**目前仅支持只读报价。指定 `engine=muse` 和 `model=muse-image-2`，先核对 `image.capabilities`。改图用 image.edit，底图和参考图分别按固定版本传入。用下方 budget 查询实际操作。积分未知时停在报价，零积分无需确认，正积分须获本次批准。未开放执行时说明原因，不切换其他渠道。登录和官网代理仅由 Muse App 管理。
+**Muse 个人渠道**当前只读报价。指定 `--engine muse --model muse-image-2 --idempotency-key 原单键`。编辑底图用 `--source-artifact-id`，参考图按顺序用 `--ref-artifact-id`。仅能力开放且本次明确免费时提交。积分未知即停，正积分先报批。同项目同键只查原单，不切换渠道。登录及代理由 Muse App 管理。
 
 ## 2. 能力清单与按任务读取
 

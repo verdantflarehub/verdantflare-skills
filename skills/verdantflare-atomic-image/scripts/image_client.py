@@ -456,6 +456,7 @@ def poll_task_completion(
     timeout: float = 180.0,
     poll_interval: float = 2.0,
     use_long_poll: bool = True,
+    expected_engine: str | None = None,
 ) -> dict[str, Any]:
     """等待单笔任务进入终态：MCP 模式下优先使用服务端 `image.wait` 长轮询，旧服务端自动回退 `image.status` 轮询。"""
     start_time = time.time()
@@ -464,7 +465,7 @@ def poll_task_completion(
     if not mcp_mode:
         raise ImageClientError("请使用 Studio MCP")
     can_use_wait = use_long_poll
-    initial_engine = None
+    initial_engine = expected_engine
 
     while True:
         elapsed = time.time() - start_time
@@ -772,11 +773,138 @@ def prepare_selection(args, base_url, token, project_id, engine, model):
     return aid
 
 
+def _muse_image_request(args):
+    values = _muse_quote_arguments(vars(args))
+    prompt, key = values.get("prompt"), values.get("idempotency_key")
+    if (not isinstance(prompt, str) or not prompt.strip() or "\x00" in prompt
+            or not isinstance(key, str) or not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.:-]{0,127}", key)):
+        raise ImageClientError("Muse 需要提示词和稳定的幂等键，未提交")
+    if (any(values.get(k) for k in ("image", "ref_images", "resolution", "upscale", "sref", "cref",
+            "personalize", "negative_prompt", "raw", "hd", "thinking", "quality", "channel_account_id",
+            "session_id", "continue_from_task_id", "session_mode", "allow_multi_image", "edit_add",
+            "select", "mask_file", "mask_artifact_id", "face_model", "mask_output"))
+            or any(values.get(k) is not None for k in ("stylize", "chaos", "weird", "seed", "sw", "cw",
+                                                      "upscale_index", "face_index"))
+            or args.background != "auto"):
+        raise ImageClientError("Muse 仅支持文本、固定底图和参考图，未提交")
+    data = dict(engine="muse", model="muse-image-2", project_id=validate_project_id(args.project_id),
+                prompt=prompt.strip(), aspect_ratio=args.aspect_ratio)
+    if args.source_artifact_id:
+        data["source_artifact_id"] = fixed_image(args.source_artifact_id)
+    if args.ref_artifact_ids:
+        data["reference_artifact_ids"] = [fixed_image(x) for x in args.ref_artifact_ids]
+    return ("image.edit" if args.source_artifact_id else "image.create"), data, key
+
+
+def _check_muse_image_capability(caps, operation, data):
+    def rows(value):
+        return [x for x in value if isinstance(x, dict)] if isinstance(value, list) else []
+
+    engines = [e for e in rows(caps.get("engines")) if e.get("engine") == "muse"]
+    if len(engines) != 1 or engines[0].get("enabled") is not True:
+        raise ImageClientError("Muse 图片渠道未开放，未提交")
+    engine = engines[0]
+    models = [m for m in rows(engine.get("model_catalog")) if m.get("model_id") == data["model"]]
+    if len(models) != 1 or models[0].get("available") is not True:
+        raise ImageClientError("Muse 图片型号不可用，未提交")
+    model = models[0]
+    ops, ratios = model.get("operations"), engine.get("aspect_ratios")
+    refs, limit = data.get("reference_artifact_ids"), engine.get("max_reference_images")
+    if (not isinstance(ops, list) or operation not in ops or not isinstance(ratios, list)
+            or data["aspect_ratio"] not in ratios
+            or (refs and (type(limit) is not int or len(refs) > limit))
+            or any(x.get("execution_state", "enabled") != "enabled" or x.get("can_submit", True) is not True
+                   for x in (engine, model))):
+        raise ImageClientError("Muse 未开放本次操作或规格，未提交")
+
+
+def _muse_image_task(reply, project, expected=None):
+    task = reply.get("task_id") if isinstance(reply, dict) else None
+    if (not isinstance(task, str) or not re.fullmatch(r"imgtask-[0-9a-f]{16}", task)
+            or (expected is not None and task != expected) or reply.get("engine") != "muse"
+            or reply.get("project_id") != project or reply.get("status") not in
+            ("queued", "running", "completed", "failed", "canceled")):
+        raise ImageClientError("Muse 图片任务未确认，请按原键核查，禁止重复提交")
+    return task
+
+
+def _generate_muse(args):
+    tool, data, key = _muse_image_request(args)
+    base, token = load_config()
+    if not is_mcp_endpoint(base):
+        raise ImageClientError("请使用 Studio MCP")
+    project = data["project_id"]
+    query = dict(project_id=project, idempotency_key=key)
+    folder = Path.home() / ".cache" / "verdantflare" / "muse-image"
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if folder.is_symlink():
+        raise ImageClientError("Muse 回执目录不安全")
+
+    def digest(value):
+        return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+
+    path = folder / (digest(query) + ".json")
+    fingerprint = digest([tool, data, key])
+
+    def save(task=None):
+        with tempfile.NamedTemporaryFile(dir=folder, delete=False) as out:
+            temporary = Path(out.name)
+            out.write(json.dumps(dict(digest=fingerprint, task=task)).encode())
+            out.flush()
+            os.fsync(out.fileno())
+        try:
+            if task is None:
+                os.link(temporary, path)
+            else:
+                os.replace(temporary, path)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+    try:
+        if path.is_symlink():
+            raise ImageClientError("Muse 回执路径不安全")
+        if path.exists():
+            old = json.loads(path.read_text(encoding="ascii"))
+            if not isinstance(old, dict) or old.get("digest") != fingerprint:
+                raise ImageClientError("Muse 原键已用于其他参数，禁止重发")
+            found = call_mcp_tool(base, token, "image.status", query)
+            task = found.get("task_id")
+            if (not isinstance(task, str) or not re.fullmatch(r"imgtask-[0-9a-f]{16}", task)
+                    or any(found.get(k) != val for k, val in query.items()) or old.get("task") not in (None, task)):
+                raise ImageClientError("Muse 原键查单不匹配")
+            reply = call_mcp_tool(base, token, "image.status", dict(task_id=task))
+            _muse_image_task(reply, project, task)
+            if old.get("task") is None:
+                save(task)
+        else:
+            action = "edit" if tool == "image.edit" else "generate"
+            caps = call_mcp_tool(base, token, "image.capabilities", {})
+            _check_muse_image_capability(caps, "image." + action, data)
+            verify_images(base, token, project, [args.source_artifact_id, *args.ref_artifact_ids])
+            quote = call_mcp_tool(base, token, "image.budget", dict(tool=tool, arguments=data))
+            if not valid_budget_reply(quote, tool):
+                raise ImageClientError("Image 报价无效，未提交")
+            _check_muse_quote(data, quote)
+            if quote["status"] != "free":
+                points = quote["points"] if quote["points"] is not None else "未知"
+                raise ImageClientError(f"Muse Image 报价 {quote['status']}，积分 {points}，未提交")
+            if quote["basis"].get("action") != action:
+                raise ImageClientError("Muse 报价操作不符，未提交")
+            save()
+            reply = call_mcp_tool(base, token, tool, dict(data, idempotency_key=key))
+            task = _muse_image_task(reply, project)
+            save(task)
+    except (OSError, ValueError) as exc:
+        raise ImageClientError("无法确认 Muse 图片记录，请用原键核查") from exc
+    print(f"Muse Image 任务 {task}，状态 {reply['status']}")
+    return _receive_image(args, base, token, project, task, muse=True)
+
+
 def cmd_generate(args: argparse.Namespace) -> int:
     """提交 Studio Image MCP 任务。"""
     reject_controls(vars(args))
     if _personal_muse(vars(args)):
-        raise ImageClientError("Muse Image 2 目前仅支持报价，未提交生成请求")
+        return _generate_muse(args)
     base_url, token = load_config()
     if not is_mcp_endpoint(base_url):
         raise ImageClientError("请使用 Studio MCP，禁止旧接口传输图片")
@@ -1000,6 +1128,10 @@ def cmd_generate(args: argparse.Namespace) -> int:
     initial_status = res.get("status")
     print(f"[+] 任务已成功提交! Task ID: {task_id}, 初始状态: {initial_status}")
 
+    return _receive_image(args, base_url, token, project_id, task_id)
+
+
+def _receive_image(args, base_url, token, project_id, task_id, *, muse=False):
     should_wait = args.wait or bool(args.output)
     if not should_wait:
         print(f"[*] 可使用以下命令查询状态:")
@@ -1014,6 +1146,7 @@ def cmd_generate(args: argparse.Namespace) -> int:
             task_id=task_id,
             project_id=project_id,
             timeout=args.timeout,
+            **({"expected_engine": "muse"} if muse else {}),
         )
     except ImageClientError as e:
         print(f"[-] {e}", file=sys.stderr)
