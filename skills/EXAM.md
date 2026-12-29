@@ -13,13 +13,13 @@
 | [verdantflare-exam-socialresearch](verdantflare-exam-socialresearch/SKILL.md) | 传播与观众理解 |
 | [verdantflare-exam-librosa](verdantflare-exam-librosa/SKILL.md)               | 拍点与剪点     |
 | [verdantflare-exam-openverse](verdantflare-exam-openverse/SKILL.md)           | 素材溯源       |
-| [verdantflare-exam-blender](verdantflare-exam-blender/SKILL.md)               | 看图自检       |
+| [verdantflare-exam-blender](verdantflare-exam-blender/SKILL.md)               | 看图查错与预演 |
 | [verdantflare-exam-moge](verdantflare-exam-moge/SKILL.md)                     | 单图反推空间   |
 | [verdantflare-exam-camerashakify](verdantflare-exam-camerashakify/SKILL.md)   | 手持晃动       |
 
 ## 2. 使用与维护
 
-前三项收录上游技能文本。Nuwa 的 15 个示例和社媒研究的 13 个子技能保留在各自档案内。其余五项是为源码学习编写的导读。各入口的研读指南链接到固定提交和许可。选取的文本保存在各自的 `assets/source/`，统一追加 `.txt`，避免嵌套技能被发现或脚本被直接执行。
+前三项收录上游技能文本。Nuwa 的 15 个示例和社媒研究的 13 个子技能保留在各自档案内。其余五项是为源码学习编写的导读。后三项按能力拆分入口，一项能力一份文档。各入口的研读指南链接到固定提交和许可。选取的文本保存在各自的 `assets/source/`，统一追加 `.txt`，避免嵌套技能被发现或脚本被直接执行。
 
 Nuwa 示例中出现的个人主目录已替换为 `%USERPROFILE%`。原始材料可按提交号核对。
 
